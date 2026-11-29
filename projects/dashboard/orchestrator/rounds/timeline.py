@@ -85,21 +85,47 @@ def log_ref(attempt) -> dict:
     return {"ref": str(attempt.uuid), "size": attempt.log_size or 0}
 
 
+# A power event's state (simulations.py POWER, the same).
+POWER = {"vm_started": "running", "vm_stopped": "stopped", "vm_suspended": "paused", "vm_resumed": "running"}
+
+
+def _end_drain() -> float:
+    """The conductor's drain between stopping the VMs and the teardown (conductor.CONFIG's
+    end_drain, settings.ROUND_CONDUCTOR overriding it, as the conductor reads it)."""
+    from django.conf import settings
+
+    return float(getattr(settings, "ROUND_CONDUCTOR", {}).get("end_drain", 120))
+
+
+def _stopped_at(ending, tearing_down, drain):
+    """When the conductor stopped an attempt's VMs: at ENDING, the drain following until the
+    teardown. A dev test's session that held them running past their end (conductor.hold) stopped
+    them later: its attempts before 2026-11-29 entered ENDING before the hold, and their teardown,
+    a drain after the stop, says when (the drain ends at once if the hold outlasted it). Seconds
+    or datetimes alike, `drain` the same."""
+    if ending is None or tearing_down is None:
+        return ending
+    return max(ending, tearing_down - drain)
+
+
 def _vm_status(vms, events, t_min):
     """Each VM's power state over time: built (running) once prepare is done,
-    then the game plan's stops/starts, all stopped at ENDING, destroyed at
-    teardown."""
+    then the game plan's stops, starts, suspends (paused) and resumes, all
+    stopped when the conductor stopped them (_stopped_at: at ENDING, a held dev
+    test's later), destroyed at teardown."""
     status = {str(vm.uuid): [] for vm in vms}
     built = next((e["t"] for e in events if e["kind"] == "state" and e["data"].get("state") == "checking"), t_min)
+    states = {e["data"].get("state"): e["t"] for e in events if e["kind"] == "state"}  # the last of each
+    stopped = _stopped_at(states.get("ending"), states.get("tearing_down"), _end_drain())
     for vm_id in status:
         status[vm_id].append([built, "running"])
     for e in events:
-        if e["kind"] in ("vm_stopped", "vm_started") and e["vm"] in status:
-            status[e["vm"]].append([e["t"], "stopped" if e["kind"] == "vm_stopped" else "running"])
+        if e["kind"] in POWER and e["vm"] in status:
+            status[e["vm"]].append([e["t"], POWER[e["kind"]]])
         elif e["kind"] == "state" and e["data"].get("state") in ("ending", "finished", "failed"):
-            state = "stopped" if e["data"]["state"] == "ending" else "destroyed"
+            at, state = (stopped, "stopped") if e["data"]["state"] == "ending" else (e["t"], "destroyed")
             for vm_id in status:
-                status[vm_id].append([e["t"], state])
+                status[vm_id].append([at, state])
     for points in status.values():
         points.sort(key=lambda p: p[0])
     return status
@@ -108,7 +134,9 @@ def _vm_status(vms, events, t_min):
 def run_window(run: RoundRun, event_times=None):
     """(start, end) of a run's activity: from its first event (prepare) or the
     worm's start, to its end plus the monitor's drain. (None, None) before the
-    run began. Flows, flag submissions and logs of the run fall in here."""
+    run began. Flows, flag submissions and logs of the run fall in here. Its end:
+    when its time was up, or later, when its VMs were stopped (_stopped_at), if a
+    dev test's session held them running past it (conductor.hold)."""
     if event_times is None:
         agg = run.events.aggregate(first=Min("ts"), last=Max("ts"))
         event_times = [t for t in (agg["first"], agg["last"]) if t is not None]
@@ -116,6 +144,11 @@ def run_window(run: RoundRun, event_times=None):
     if not starts:
         return None, None
     end = run.ends_at or max(event_times, default=min(starts))
+    states = dict(run.events.filter(kind=RunEvent.Kind.STATE, data__state__in=[RoundRun.State.ENDING, RoundRun.State.TEARING_DOWN])
+                  .order_by("ts").values_list("data__state", "ts"))  # fmt: skip
+    stopped = _stopped_at(states.get(RoundRun.State.ENDING), states.get(RoundRun.State.TEARING_DOWN), timedelta(seconds=_end_drain()))
+    if stopped is not None and stopped > end:
+        end = stopped
     return min(starts), end + FLOW_DRAIN
 
 

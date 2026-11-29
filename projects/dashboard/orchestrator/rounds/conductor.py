@@ -578,7 +578,7 @@ class Conductor:
         self.on_watch = on_watch
         self.stopping = False  # Ctrl-C: the attempt under way fails at its next wait
         # `worms round dev-test`'s session (worms_cli/rounds.py _hold): hold(run) once an attempt's
-        # time is up (ENDING), before its VMs are stopped: they run until it returns.
+        # time is up, before its VMs are stopped (it stays RUNNING): they run until it returns.
         self.hold = None
         # The operator's yes to continuing an unfinished sandbox build (worms_cli/rounds.py): the
         # next build does (scripts/round_agent/handlers.py, build), once.
@@ -924,7 +924,8 @@ class Conductor:
             for note in notes:
                 log.info("run %s: %s", run.uuid, note)
             if self.hold is not None:
-                self.set_state(run, S.ENDING)
+                # Its VMs run on: the attempt stays RUNNING until end() stops them (ENDING), as the
+                # timeline and the dashboard read it (timeline._vm_status: stopped at ENDING).
                 self.hold(run)
         except (RoundError, Stopping, AttemptFailed) as error:
             self.fail(run, str(error), counts=not isinstance(error, Stopping), ours=isinstance(error, AttemptFailed),

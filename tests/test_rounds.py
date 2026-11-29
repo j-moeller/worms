@@ -935,9 +935,10 @@ def test_a_dev_test_replays_the_same_gameplan_with_another_zip_and_never_starts_
 
 
 def test_a_dev_tests_attempt_ends_with_its_vms_running_until_the_operator_says(one_run, gameplans):
-    """The conductor's hold (a dev test's session sets it): once the attempt's time is up it is
-    ENDING, its VMs still run, nothing stopped them; after the hold they stop and it ends as any."""
-    from core.models.rounds import RoundRun
+    """The conductor's hold (a dev test's session sets it): once the attempt's time is up its VMs
+    still run, nothing stopped them, and it is still RUNNING (ENDING is when they stop: the
+    timeline shows them running until then); after the hold they stop and it ends as any."""
+    from core.models.rounds import RoundRun, RunEvent
 
     power = fake_power()
     conductor, agent, clock = make_conductor(gameplans, power)
@@ -945,16 +946,75 @@ def test_a_dev_tests_attempt_ends_with_its_vms_running_until_the_operator_says(o
 
     def hold(run):
         names = sorted(run.virtual_machines.values_list("vm_identifier", flat=True))
-        seen.append((RoundRun.objects.get(pk=run.pk).state, {name: api.state[name] for name in names}, list(api.stopped)))
+        ending = RunEvent.objects.filter(run=run, kind=RunEvent.Kind.STATE, data__state="ending").exists()
+        seen.append((RoundRun.objects.get(pk=run.pk).state, {name: api.state[name] for name in names}, list(api.stopped), ending))
 
     conductor.hold = hold
     assert run_round(conductor, one_run["round"])[1] is None
-    [(state, states, stopped)] = seen
-    assert state == RoundRun.State.ENDING
+    [(state, states, stopped, ending)] = seen
+    assert state == RoundRun.State.RUNNING and not ending
     vm0, vm1 = sorted(states)
     assert states[vm1] == "running" and stopped == [vm0]  # vm0: the gameplan stopped it
     assert api.stopped[len(stopped):] == [vm1]  # after the hold
     assert RoundRun.objects.get(pk=one_run["run"].pk).state == RoundRun.State.FINISHED
+    assert RunEvent.objects.filter(run=one_run["run"], kind=RunEvent.Kind.STATE, data__state="ending").exists()
+
+
+def test_the_timeline_shows_a_suspended_vm_paused_and_a_resumed_one_running():
+    """A VM's power over a run (timeline._vm_status): the gameplan's suspends are "paused" (the
+    player draws it off), its resumes and starts "running" again, as a simulation's are."""
+    from orchestrator.rounds.timeline import _vm_status
+
+    a, b, c = (SimpleNamespace(uuid=x) for x in "abc")
+    events = [
+        {"t": -60.0, "kind": "state", "vm": None, "data": {"state": "checking"}},
+        *({"t": 100.0, "kind": "vm_suspended", "vm": x, "data": {"how": "suspend"}} for x in "abc"),  # freeze all
+        {"t": 110.0, "kind": "vm_stopped", "vm": "a", "data": {"how": "stop"}},  # A shut down
+        {"t": 120.0, "kind": "vm_resumed", "vm": "b", "data": {"how": "resume"}},  # the others go on
+        {"t": 121.0, "kind": "vm_started", "vm": "c", "data": {"how": "start"}},
+        {"t": 300.0, "kind": "state", "vm": None, "data": {"state": "ending"}},
+    ]
+    status = _vm_status([a, b, c], events, -60.0)
+    assert status["a"] == [[-60.0, "running"], [100.0, "paused"], [110.0, "stopped"], [300.0, "stopped"]]
+    assert status["b"] == [[-60.0, "running"], [100.0, "paused"], [120.0, "running"], [300.0, "stopped"]]
+    assert status["c"] == [[-60.0, "running"], [100.0, "paused"], [121.0, "running"], [300.0, "stopped"]]
+
+    # A dev test's attempt from before 2026-11-29: ENDING when its time was up, its VMs held
+    # running 13 minutes more; the teardown, the drain (120 s) after they stopped, says when.
+    held = [{"t": -60.0, "kind": "state", "vm": None, "data": {"state": "checking"}},
+            {"t": 306.0, "kind": "state", "vm": None, "data": {"state": "ending"}},
+            {"t": 1094.0, "kind": "state", "vm": None, "data": {"state": "tearing_down"}},
+            {"t": 1107.0, "kind": "state", "vm": None, "data": {"state": "finished"}}]  # fmt: skip
+    assert _vm_status([a], held, -60.0)["a"] == [[-60.0, "running"], [974.0, "stopped"], [1107.0, "destroyed"]]
+    # Any other: the teardown a drain after ENDING; stopped at ENDING.
+    held[2]["t"] = 426.0
+    assert _vm_status([a], held, -60.0)["a"] == [[-60.0, "running"], [306.0, "stopped"], [1107.0, "destroyed"]]
+
+
+def test_a_held_attempts_traffic_counts_until_its_vms_stop(one_run):
+    """The run's window (its flows, submissions and logs): to its time's end plus the monitor's
+    drain, or, a dev test's attempt held past it, to when its VMs stopped (ENDING) plus the drain."""
+    from datetime import timedelta
+
+    from core.models.rounds import RoundRun, RunEvent
+    from django.utils import timezone
+    from orchestrator.rounds import timeline
+
+    run = one_run["run"]
+    ends = timezone.now() - timedelta(hours=1)
+    RoundRun.objects.filter(pk=run.pk).update(ends_at=ends, worm_start_at=ends - timedelta(minutes=5))
+    run.refresh_from_db()
+    RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "running"}, ts=ends - timedelta(minutes=5))
+    assert timeline.run_window(run)[1] == ends + timeline.FLOW_DRAIN
+    # Before 2026-11-29 a held attempt entered ENDING at its end: its teardown, a drain after its VMs stopped.
+    ending = RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "ending"}, ts=ends)
+    RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "tearing_down"}, ts=ends + timedelta(minutes=15))
+    assert timeline.run_window(run)[1] == ends + timedelta(minutes=13) + timeline.FLOW_DRAIN
+    # Since: ENDING when they stop.
+    RunEvent.objects.filter(run=run, kind=RunEvent.Kind.STATE, data__state="tearing_down").delete()
+    stopped = ends + timedelta(minutes=13)
+    RunEvent.objects.filter(pk=ending.pk).update(ts=stopped)
+    assert timeline.run_window(run)[1] == stopped + timeline.FLOW_DRAIN
 
 
 class _Terminal:

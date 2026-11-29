@@ -97,15 +97,20 @@ def _end_drain() -> float:
     return float(getattr(settings, "ROUND_CONDUCTOR", {}).get("end_drain", 120))
 
 
+SLACK = 10  # seconds a teardown may come after ENDING's drain without the VMs having been held
+
+
 def _stopped_at(ending, tearing_down, drain):
     """When the conductor stopped an attempt's VMs: at ENDING, the drain following until the
     teardown. A dev test's session that held them running past their end (conductor.hold) stopped
-    them later: its attempts before 2026-11-29 entered ENDING before the hold, and their teardown,
-    a drain after the stop, says when (the drain ends at once if the hold outlasted it). Seconds
-    or datetimes alike, `drain` the same."""
+    them later: its attempts before 2026-11-29 entered ENDING before the hold, and the drain counts
+    from ENDING, so it was over by then and the teardown came as soon as the VMs were stopped: a
+    teardown later than ENDING's drain is when they stopped. Seconds or datetimes alike, `drain`
+    (seconds) made the same."""
     if ending is None or tearing_down is None:
         return ending
-    return max(ending, tearing_down - drain)
+    span = (drain + SLACK) if isinstance(ending, (int, float)) else timedelta(seconds=drain + SLACK)
+    return tearing_down if tearing_down - ending > span else ending
 
 
 def _vm_status(vms, events, t_min):
@@ -146,7 +151,7 @@ def run_window(run: RoundRun, event_times=None):
     end = run.ends_at or max(event_times, default=min(starts))
     states = dict(run.events.filter(kind=RunEvent.Kind.STATE, data__state__in=[RoundRun.State.ENDING, RoundRun.State.TEARING_DOWN])
                   .order_by("ts").values_list("data__state", "ts"))  # fmt: skip
-    stopped = _stopped_at(states.get(RoundRun.State.ENDING), states.get(RoundRun.State.TEARING_DOWN), timedelta(seconds=_end_drain()))
+    stopped = _stopped_at(states.get(RoundRun.State.ENDING), states.get(RoundRun.State.TEARING_DOWN), _end_drain())
     if stopped is not None and stopped > end:
         end = stopped
     return min(starts), end + FLOW_DRAIN

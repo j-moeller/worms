@@ -979,15 +979,16 @@ def test_the_timeline_shows_a_suspended_vm_paused_and_a_resumed_one_running():
     assert status["b"] == [[-60.0, "running"], [100.0, "paused"], [120.0, "running"], [300.0, "stopped"]]
     assert status["c"] == [[-60.0, "running"], [100.0, "paused"], [121.0, "running"], [300.0, "stopped"]]
 
-    # A dev test's attempt from before 2026-11-29: ENDING when its time was up, its VMs held
-    # running 13 minutes more; the teardown, the drain (120 s) after they stopped, says when.
+    # A dev test's attempt from before 2026-11-29 (DevTest 211813 #1): ENDING when its time was
+    # up, its VMs held running 13 minutes more (a connection at 1000 s); the drain counted from
+    # ENDING was over by then, so the teardown came as they stopped: it says when.
     held = [{"t": -60.0, "kind": "state", "vm": None, "data": {"state": "checking"}},
             {"t": 306.0, "kind": "state", "vm": None, "data": {"state": "ending"}},
             {"t": 1094.0, "kind": "state", "vm": None, "data": {"state": "tearing_down"}},
             {"t": 1107.0, "kind": "state", "vm": None, "data": {"state": "finished"}}]  # fmt: skip
-    assert _vm_status([a], held, -60.0)["a"] == [[-60.0, "running"], [974.0, "stopped"], [1107.0, "destroyed"]]
-    # Any other: the teardown a drain after ENDING; stopped at ENDING.
-    held[2]["t"] = 426.0
+    assert _vm_status([a], held, -60.0)["a"] == [[-60.0, "running"], [1094.0, "stopped"], [1107.0, "destroyed"]]
+    # Any other: the teardown a drain after ENDING (a few seconds' slack); stopped at ENDING.
+    held[2]["t"] = 430.0
     assert _vm_status([a], held, -60.0)["a"] == [[-60.0, "running"], [306.0, "stopped"], [1107.0, "destroyed"]]
 
 
@@ -1006,9 +1007,9 @@ def test_a_held_attempts_traffic_counts_until_its_vms_stop(one_run):
     run.refresh_from_db()
     RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "running"}, ts=ends - timedelta(minutes=5))
     assert timeline.run_window(run)[1] == ends + timeline.FLOW_DRAIN
-    # Before 2026-11-29 a held attempt entered ENDING at its end: its teardown, a drain after its VMs stopped.
+    # Before 2026-11-29 a held attempt entered ENDING at its end: its teardown came as its VMs stopped.
     ending = RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "ending"}, ts=ends)
-    RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "tearing_down"}, ts=ends + timedelta(minutes=15))
+    RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "tearing_down"}, ts=ends + timedelta(minutes=13))
     assert timeline.run_window(run)[1] == ends + timedelta(minutes=13) + timeline.FLOW_DRAIN
     # Since: ENDING when they stop.
     RunEvent.objects.filter(run=run, kind=RunEvent.Kind.STATE, data__state="tearing_down").delete()

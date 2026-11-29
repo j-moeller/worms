@@ -62,3 +62,4 @@
     - role: login_sessions
       vars:
         login_sessions_linger: "{{ ['root', 'debian'] + (sandbox_vm_config[inventory_hostname] | default({})).users | default([]) }}"
+    - role: report_health

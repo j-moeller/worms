@@ -1,0 +1,56 @@
+---
+# report-health on the VMs teams log into (sandbox and devbox): any user runs it, and it registers
+# a systemd polling service, as root, that reports the VM healthy to the logging service every
+# minute (files/report-health). A user's call leaves a request in /run/report-health (anyone may
+# write there, no one may list it); root's systemd watches the folder and runs the registration
+# as root. No sudo, no setuid program: the script's setuid bit is set as asked, and Linux ignores
+# it on scripts.
+
+- name: Install report-health (setuid root)
+  ansible.builtin.copy:
+    src: report-health
+    dest: /usr/local/bin/report-health
+    owner: root
+    group: root
+    mode: "4755"
+
+- name: Register report-health when a user asks (its requests)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/report-health-request.path
+    content: |
+      [Unit]
+      Description=A user asked for report-health (a file in /run/report-health)
+
+      [Path]
+      DirectoryNotEmpty=/run/report-health
+      MakeDirectory=yes
+      DirectoryMode=1733
+      Unit=report-health-register.service
+
+      [Install]
+      WantedBy=paths.target
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Register report-health, as root
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/report-health-register.service
+    content: |
+      [Unit]
+      Description=Register report-health's polling service (a user asked for it)
+      StartLimitIntervalSec=0
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/report-health register
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Watch for the requests, now and at every boot
+  ansible.builtin.systemd:
+    name: report-health-request.path
+    enabled: true
+    state: started
+    daemon_reload: true

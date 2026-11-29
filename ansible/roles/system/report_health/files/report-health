@@ -1,0 +1,112 @@
+#!/bin/bash
+# report-health: report this VM as healthy to the logging service, every minute, from now on.
+# Installed on every sandbox and devbox VM as /usr/local/bin/report-health (role report_health).
+#
+#   report-health        any user: registers the polling service (as root) and returns
+#
+# Registering is root's: root runs it at once; any other user's call leaves a request in
+# /run/report-health, which root's systemd watches (report-health-request.path), and systemd runs
+# `report-health register` as root (the setuid bit is set too, but Linux ignores it on scripts).
+# Registered, report-health.timer starts report-health.service every minute, as root, under
+# systemd: nothing of the user's session is in it, so a logout, a dropped SSH connection or a
+# killed shell does not end it, and it starts again after a reboot. A report that fails (the
+# logging service unreachable, a timeout, an error answer) is in the journal and the next minute's
+# goes on. Each report:
+#     {"log_data": {"type": "health", "hostname": "<this VM's>", "timestamp": "<UTC, ISO 8601>"}}
+# to https://logging.worms.internal/submit. Its reports: journalctl -u report-health.
+set -uo pipefail
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+SELF=/usr/local/bin/report-health
+URL=https://logging.worms.internal/submit
+UNITS=/etc/systemd/system
+REQUESTS=/run/report-health
+WAIT=30 # seconds a user's call waits to see the polling service running
+
+# The report: JSON, the hostname escaped (a VM's root may set any hostname).
+body() {
+    local host
+    host=$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)
+    host=${host//\\/\\\\}
+    host=${host//\"/\\\"}
+    printf '{"log_data":{"type":"health","hostname":"%s","timestamp":"%s"}}' "$host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+# One report, with curl, or Python's own HTTPS if curl is gone; at most 20 s.
+send() {
+    local data
+    data=$(body)
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsS --max-time 20 -o /dev/null -X POST "$URL" -H 'Content-Type: application/json' --data "$data" || return 1
+    else
+        python3 -c 'import sys, urllib.request
+urllib.request.urlopen(urllib.request.Request(sys.argv[1], sys.argv[2].encode(), {"Content-Type": "application/json"}), timeout=20)' "$URL" "$data" || return 1
+    fi
+    echo "reported: $data"
+}
+
+# Root: the requests that asked for it cleared first (a failure must not have systemd run this
+# again and again), then the polling service written, enabled and started: again the same on
+# every call.
+register() {
+    rm -f "$REQUESTS"/* 2>/dev/null
+    cat >"$UNITS/report-health.service" <<EOF
+[Unit]
+Description=Report this VM as healthy to the logging service (report-health)
+# Never refused for starting too often.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=$SELF send
+TimeoutStartSec=50
+EOF
+    cat >"$UNITS/report-health.timer" <<EOF
+[Unit]
+Description=Report this VM as healthy every minute (report-health)
+
+[Timer]
+# At once, then on every minute of the clock, whatever the last report did.
+OnActiveSec=0
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+EOF
+    if ! { systemctl daemon-reload && systemctl enable --quiet report-health.timer && systemctl start report-health.timer; }; then
+        echo "report-health: systemd did not take the polling service (systemctl status report-health.timer)" >&2
+        return 1
+    fi
+    echo "report-health: registered; this VM reports itself healthy every minute (journalctl -u report-health)"
+}
+
+# Any other user: a request root's systemd acts on, then a look until the polling service runs.
+request() {
+    if ! : >"$REQUESTS/$(id -u).$$" 2>/dev/null; then
+        echo "report-health: cannot ask for it ($REQUESTS is not writable here)" >&2
+        return 1
+    fi
+    local i
+    for ((i = 0; i < WAIT; i++)); do
+        if systemctl is-enabled --quiet report-health.timer 2>/dev/null && systemctl is-active --quiet report-health.timer 2>/dev/null; then
+            echo "report-health: registered; this VM reports itself healthy every minute, also after you log out (journalctl -u report-health)"
+            return 0
+        fi
+        sleep 1
+    done
+    echo "report-health: asked for it, but it is not running after ${WAIT} s; its request stays in $REQUESTS" >&2
+    return 1
+}
+
+main() {
+    case "${1:-}" in
+        send) send ;;
+        *) if [ "$(id -u)" -eq 0 ]; then register; else request; fi ;;
+    esac
+}
+
+# Sourced (the tests'): only the functions.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi

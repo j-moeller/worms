@@ -87,6 +87,8 @@ curl -sS -X POST https://logging.worms.internal/submit -H 'Content-Type: applica
 | Body | `{"vm_flag": "<1–64 printable characters>"}`, at most 2 KiB | `{"log_data": {…}}`: a non-empty JSON object, at most 8 KiB compact, depth 8, 256 items; body at most 16 KiB |
 | Success | `201 {"status":"success","message":"Submission stored."}` | the same |
 
+- **`report-health`.** Every sandbox and devbox VM has it (`/usr/local/bin/report-health`), for any user. Run once, it registers a service of the VM's own (systemd, as root) that sends `{"log_data": {"type": "health", "hostname": "<the VM's>", "timestamp": "<UTC>"}}` to logging every minute, from then on: after you log out, after your SSH connection drops, after a reboot. A report that does not arrive (logging not reachable, an error answer) leaves the next minute's be. It says when it is registered (a few seconds); running it again changes nothing. Its reports: `journalctl -u report-health`.
+
 - **`capture-vm`.** Every sandbox and devbox VM has it (`/usr/bin/capture-vm`): it sends the scoring request above for that VM's flag, in the background, and returns at once. It keeps going after you log out or your SSH connection drops. Without a flag file yet, or without a success (any answer but 2xx, scoring not reachable, curl missing), it tries again a minute later; a success ends it. What it tried: `journalctl -t capture-vm`.
 
 - **Answers.**
@@ -97,7 +99,7 @@ curl -sS -X POST https://logging.worms.internal/submit -H 'Content-Type: applica
 - **Limits.**
   - Scoring: about 30 requests a minute per team, with bursts of 10; 100 rejected requests within a minute bring a 5-minute ban.
   - Logging: about 10,000 requests a minute per team, with bursts of 1000; only 20,000 rejected requests within a minute bring a ban, of a minute. Underneath, the logging service takes at most 170 requests a second from the sandbox (bursts of 1000), and each VM opens at most 170 new connections a second to the services (bursts of 1000). Log as you would print, but a loop that logs as fast as it can is refused (`429` with `Retry-After`).
-  - New connections to the services are limited to 20 a second per VM.
+  - New connections to the services are limited to 170 a second per VM, with bursts of 1000.
 
 ## What your VMs can reach
 

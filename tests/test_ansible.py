@@ -74,19 +74,21 @@ def test_every_vm_group_is_in_the_inventory():
     assert "monitor" in groups["network_monitor_hosts"]["children"]
 
 
-def test_login_sessions_change_the_sandbox_and_devbox_vms_only():
-    """Role login_sessions (KillUserProcesses=no, RemoveIPC=no, lingering) on the VMs teams log
-    into and nowhere else: only the plays of the `sandbox` and `devbox` groups name it, and those
-    groups hold no gateway (scripts/generate_inventory.py). Every other VM keeps logind's defaults."""
+@pytest.mark.parametrize("name", ["login_sessions", "report_health"])
+def test_login_sessions_change_the_sandbox_and_devbox_vms_only(name):
+    """Roles login_sessions (KillUserProcesses=no, RemoveIPC=no, lingering) and report_health (a
+    setuid script and its sudo rule) on the VMs teams log into and nowhere else: only the plays of
+    the `sandbox` and `devbox` groups name them, and those groups hold no gateway
+    (scripts/generate_inventory.py). Every other VM keeps the defaults."""
     import importlib.util
 
-    role = ANSIBLE / "roles" / "system" / "login_sessions"
+    role = ANSIBLE / "roles" / "system" / name
     naming = sorted(str(path.relative_to(ANSIBLE)) for path in ANSIBLE.rglob("*.yml")
-                    if role not in path.parents and "login_sessions" in path.read_text())  # fmt: skip
+                    if role not in path.parents and name in path.read_text())  # fmt: skip
     assert naming == ["SetupDevbox.yml", "SetupSandbox.yml"]
     for playbook, group in (("SetupSandbox.yml", "sandbox"), ("SetupDevbox.yml", "devbox")):
         plays = [play for play in yaml.safe_load((ANSIBLE / playbook).read_text())
-                 if "login_sessions" in yaml.safe_dump(play)]  # fmt: skip
+                 if name in yaml.safe_dump(play)]  # fmt: skip
         assert [play["hosts"] for play in plays] == [group], playbook
     spec = importlib.util.spec_from_file_location("generate_inventory", REPO / "scripts" / "generate_inventory.py")
     inventory = importlib.util.module_from_spec(spec)

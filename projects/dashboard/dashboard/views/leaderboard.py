@@ -11,6 +11,7 @@ from dashboard.views.util import (
     get_flag_captures,
     get_rounds,
     get_teams,
+    hidden_team_ids,
     render_with_base_info,
 )
 from django.http import HttpRequest
@@ -22,6 +23,13 @@ SCORING_METHOD_ROUNDS_WON = "rounds_won"
 SCORING_METHOD_FORMULA_ONE = "formula_one"
 
 FORMULA_ONE_POINTS = (25, 18, 15, 12, 10, 8, 6, 4, 2, 1)
+
+
+def _standings(round: Round, teams: list[Team]) -> list[tuple[int, int]]:
+    """A round's (team_id, score), the best first, of these teams only: one left out of the ranking
+    (hidden_team_ids) takes no place, point or badge from the others."""
+    ranked = {team.id for team in teams}
+    return [(team_id, score) for team_id, score in FlagCapture.get_round_standings(round) if team_id in ranked]
 
 
 def score_flag_captures(
@@ -73,7 +81,7 @@ def score_rounds_won(
         if not round.is_finished(clock.now()):
             continue
 
-        standings = FlagCapture.get_round_standings(round)
+        standings = _standings(round, teams)
 
         if not standings:
             continue
@@ -146,7 +154,7 @@ def score_formula_one(
     current_points = defaultdict(int)
 
     for round in rounds:
-        standings = FlagCapture.get_round_standings(round)
+        standings = _standings(round, teams)
 
         if not standings:
             continue
@@ -218,7 +226,7 @@ def add_round_winners(
         if not round.is_finished(clock.now()):
             continue
 
-        standings = FlagCapture.get_round_standings(round)
+        standings = _standings(round, teams)
 
         if not standings:
             continue
@@ -244,7 +252,7 @@ def add_current_round_leaders(
     if not current_round:
         return
 
-    standings = FlagCapture.get_round_standings(current_round)
+    standings = _standings(current_round, teams)
 
     if not standings:
         return
@@ -289,9 +297,11 @@ def leaderboard(request: HttpRequest, competition: Competition):
             None,
         )
     tabs = leaderboard_tabs(request, rounds, now, selected)
+    # The organisers' team, for everyone not in it: as if it had not played (settings.ADMIN_TEAM_NAME).
+    hidden = hidden_team_ids(request, active_competition)
 
     if selected is not None:
-        result = round_result(active_competition, selected, now)
+        result = round_result(active_competition, selected, now, hidden)
         return render_with_base_info(
             request,
             "leaderboard.html",
@@ -302,8 +312,8 @@ def leaderboard(request: HttpRequest, competition: Competition):
             },
         )
 
-    team_results = get_teams(active_competition, request)
-    captures = get_flag_captures(active_competition)
+    team_results = [team for team in get_teams(active_competition, request) if team.id not in hidden]
+    captures = [capture for capture in get_flag_captures(active_competition) if capture.team_id not in hidden]
     current_round = get_current_round(rounds, now)
 
     score_teams(teams=team_results, rounds=rounds, captures=captures, current_round=current_round)
@@ -325,15 +335,16 @@ def leaderboard(request: HttpRequest, competition: Competition):
     )
 
 
-def round_result(competition, round, now) -> dict:
+def round_result(competition, round, now, hidden=frozenset()) -> dict:
     """One round's ranking: every team of the competition by the VMs it
     captured (equal counts share a place), with the round's points
     (FORMULA_ONE_POINTS) and the size of its sandbox. The leader(s) of a
-    running round get the 🔥 badge; the winner(s) of a finished one the ⭐️."""
+    running round get the 🔥 badge; the winner(s) of a finished one the ⭐️.
+    `hidden`: teams left out, as if they had not played (hidden_team_ids)."""
     from core.models.rounds import RoundRun
     from django.db.models import Count
 
-    teams = list(Team.objects.filter(competition=competition).order_by("name")) if competition else []
+    teams = list(Team.objects.filter(competition=competition).exclude(id__in=hidden).order_by("name")) if competition else []
     captured = dict(FlagCapture.get_round_standings(round))
     # A team's finished attempt stands for it, else its latest (RoundRun.for_team).
     runs = {}

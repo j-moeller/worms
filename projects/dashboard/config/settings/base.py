@@ -164,6 +164,11 @@ if DEBUG:
     }
 
 
+# The organisers' own team (staff who play along): out of the leaderboards and the teams' places
+# for everyone not in it, as if it had not played; its members see it ranked with the others
+# (dashboard/views/util.py, hidden_team_ids). By its name, in the competition shown.
+ADMIN_TEAM_NAME = env("DASHBOARD_ADMIN_TEAM_NAME", "Mighty Admins")
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 

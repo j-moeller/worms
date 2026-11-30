@@ -153,7 +153,7 @@ The run's clock starts at `armed_at + 15 s` and ends after the round's duration 
 - it arrived between `worm_start_at − 120 s` and `ends_at + 120 s`;
 - the team has not captured that VM before.
 
-Flags released late are credited for submissions up to 900 s earlier. The round score is the number of VMs captured. The leaderboard turns places into points (25, 18, 15, …).
+Flags released late are credited for submissions up to 900 s earlier. The round score is the number of VMs captured. The leaderboard turns places into points (25, 18, 15, …). The organisers' own team (`ADMIN_TEAM_NAME` in [`config/settings/base.py`](../projects/dashboard/config/settings/base.py), "Mighty Admins"; `DASHBOARD_ADMIN_TEAM_NAME` in the dashboard's environment overrides it) is out of the leaderboard and the teams' places for everyone not in it, as if it had not played: its captures take no place, point or badge from the others. Its members see it ranked with them.
 
 ### Timing settings
 

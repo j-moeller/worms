@@ -44,6 +44,19 @@ def get_current_round(rounds: list[Round], now) -> Round | None:
     )
 
 
+def hidden_team_ids(request: HttpRequest, competition: Competition | None) -> set[int]:
+    """The teams out of the rankings for this viewer: the organisers' own (settings.ADMIN_TEAM_NAME)
+    for everyone not in it, as if it had not played (its captures out of every place and point
+    too). Its members see it ranked with the others. The leaderboard and the profile's places."""
+    name = getattr(settings, "ADMIN_TEAM_NAME", "")
+    if not name or competition is None:
+        return set()
+    ids = set(Team.objects.filter(competition=competition, name=name).values_list("id", flat=True))
+    if ids and request.user.is_authenticated and TeamMembership.objects.filter(team_id__in=ids, user=request.user).exists():
+        return set()
+    return ids
+
+
 def get_teams(
     competition: Competition,
     request: HttpRequest,

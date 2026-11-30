@@ -2,7 +2,7 @@ from core.models.devbox import DevboxSSHKey, DevboxVM
 from core.models.team import AccessTokens, Team
 from dashboard.views.devbox import active_upload, captured_vm_ids
 from dashboard.views.leaderboard import add_places, leaderboard_tabs, round_result, score_teams
-from dashboard.views.util import get_current_round, get_flag_captures, get_rounds, get_teams, render_with_base_info
+from dashboard.views.util import get_current_round, get_flag_captures, get_rounds, get_teams, hidden_team_ids, render_with_base_info
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest
 
@@ -39,16 +39,18 @@ def _live_performance(request: HttpRequest, team: Team) -> dict | None:
     selected = next((r for r in started if str(r.uuid) == request.GET.get("round")), None)
     tabs = leaderboard_tabs(request, rounds, now, selected)
     tabs[0]["name"] = "Overall"
+    hidden = hidden_team_ids(request, competition)  # the leaderboard's places, as this viewer sees them
 
     if selected is not None:
-        result = round_result(competition, selected, now)
+        result = round_result(competition, selected, now, hidden)
         rows, label = [_own_row(result, team)], f"VMs captured in {selected.name}"
         place, entrants, points = rows[0]["place"], len(result["rows"]), rows[0]["points"]
     else:
-        rows = [_own_row(round_result(competition, r, now), team) for r in started]
+        rows = [_own_row(round_result(competition, r, now, hidden), team) for r in started]
         label = f"VMs captured over {len(started)} round{'s' if len(started) != 1 else ''}"
-        teams = get_teams(competition, request)
-        score_teams(teams=teams, rounds=rounds, captures=get_flag_captures(competition), current_round=get_current_round(rounds, now))
+        teams = [t for t in get_teams(competition, request) if t.id not in hidden]
+        captures = [c for c in get_flag_captures(competition) if c.team_id not in hidden]
+        score_teams(teams=teams, rounds=rounds, captures=captures, current_round=get_current_round(rounds, now))
         teams.sort(key=lambda t: (-t.total_points, t.name))
         add_places(teams)
         own = next(t for t in teams if t.id == team.id)

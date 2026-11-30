@@ -125,6 +125,32 @@ def test_the_default_is_the_overall_ranking_with_badges(site, board):  # noqa: F
     assert "leading</span>" not in page and ">running<" not in page
 
 
+def test_the_organisers_team_is_out_of_the_rankings_but_for_its_members(site, board):  # noqa: F811
+    """settings.ADMIN_TEAM_NAME ("Mighty Admins"): for everyone not in it, as if it had not played
+    (its captures take no place and no points from the others); its members see it ranked."""
+    from core.models.team import Team, TeamMembership
+    from core.models.user import User
+    from django.test import override_settings
+
+    admins = Team.objects.create(name="Mighty Admins", competition=board["teams"]["ants"].competition)
+    _captures(board["r1"], admins, 7)  # more than anyone in R1
+    r1 = f"/?round={board['r1'].uuid}"
+    assert _rows(_get(site, r1))[0] == ["01", f"bees {STAR}", "5 / 8", "25"]
+    overall = _rows(_get(site))
+    assert overall[0] == ["01", f"bees {STAR}", "25 +0"] and not any("Mighty Admins" in row[1] for row in overall)
+    with override_settings(ADMIN_TEAM_NAME="bees"):  # the setting says which team
+        assert [row[1] for row in _rows(_get(site, r1))][:1] == [f"Mighty Admins {STAR}"]
+
+    member = User.objects.create(username="organiser")
+    TeamMembership.objects.create(team=admins, user=member)
+    site.force_login(member)
+    session = site.session
+    session["is_dev_environment"] = False  # a team member's home is its devbox (Dev) until it switches to Live
+    session.save()
+    rows = _rows(_get(site, r1))
+    assert rows[0][0] == "01" and "Mighty Admins" in rows[0][1] and rows[1][:2] == ["02", "bees"] and rows[1][3] == "18"
+
+
 def test_no_running_badge_anywhere(site, board):  # noqa: F811
     for path in ("/", f"/?round={board['r1'].uuid}", f"/?round={board['r2'].uuid}"):
         page = _get(site, path)

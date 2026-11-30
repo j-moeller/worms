@@ -20,9 +20,9 @@ paragraphs; a gameplan without one shows only the facts.{% endcomment %}
 {% if not upload %}
 <p class="alert alert--warn">Your team has no upload yet: <a href="{% url 'upload' %}">upload your worm</a> before the start, or your team sits this round out.</p>
 {% elif upload_before_last_round %}
-<p class="alert alert--warn">Your team has not uploaded since the last round: your upload from <time datetime="{{ upload.created_at|date:'c' }}" data-localtime>{{ upload.created_at|date:"Y-m-d H:i" }} UTC</time> takes part again, unless you <a href="{% url 'upload' %}">upload a newer one</a> before the start.</p>
+<p class="alert alert--warn">Your team has not uploaded since the last round: your upload from <time datetime="{{ upload.created_at|date:'c' }}" data-localtime>{{ upload.created_at|date:"Y-m-d H:i T" }}</time> takes part again, unless you <a href="{% url 'upload' %}">upload a newer one</a> before the start.</p>
 {% else %}
-<p class="alert alert--info">Your upload from <time datetime="{{ upload.created_at|date:'c' }}" data-localtime>{{ upload.created_at|date:"Y-m-d H:i" }} UTC</time> takes part, unless you <a href="{% url 'upload' %}">upload a newer one</a> before the start.</p>
+<p class="alert alert--info">Your upload from <time datetime="{{ upload.created_at|date:'c' }}" data-localtime>{{ upload.created_at|date:"Y-m-d H:i T" }}</time> takes part, unless you <a href="{% url 'upload' %}">upload a newer one</a> before the start.</p>
 {% endif %}
 {% endif %}
 
@@ -37,8 +37,8 @@ paragraphs; a gameplan without one shows only the facts.{% endcomment %}
     <header class="panel__head"><h2 class="panel__title" id="round-facts-title">When</h2></header>
     <div class="panel__body">
         <dl class="kv">
-            {% if round.round_start %}<div><dt>Starts</dt><dd><time datetime="{{ round.round_start|date:'c' }}" data-localtime>{{ round.round_start|date:"Y-m-d H:i" }} UTC</time>{% if not running %} (the upload deadline){% endif %}</dd></div>{% endif %}
-            {% if round.round_end %}<div><dt>Ends</dt><dd><time datetime="{{ round.round_end|date:'c' }}" data-localtime>{{ round.round_end|date:"Y-m-d H:i" }} UTC</time></dd></div>{% endif %}
+            {% if round.round_start %}<div><dt>Starts</dt><dd><time datetime="{{ round.round_start|date:'c' }}" data-localtime>{{ round.round_start|date:"Y-m-d H:i T" }}</time>{% if not running %} (the upload deadline){% endif %}</dd></div>{% endif %}
+            {% if round.round_end %}<div><dt>Ends</dt><dd><time datetime="{{ round.round_end|date:'c' }}" data-localtime>{{ round.round_end|date:"Y-m-d H:i T" }}</time></dd></div>{% endif %}
             <div><dt>Your worm's run</dt><dd>{{ duration }} from the moment it starts</dd></div>
         </dl>
         <p class="form__note">The results are on <a href="{% url 'progression' %}">Progression</a> once your team's run is over.</p>

@@ -16,29 +16,60 @@ from core.models.notification import Notification
 from core.models.team import Team
 from django import forms
 from django.core.exceptions import ValidationError
-
-DATETIME_FORMAT = "%Y-%m-%dT%H:%M"
-
-
-class DateTimeLocal(forms.DateTimeInput):
-    input_type = "datetime-local"
-
-    def __init__(self, **kwargs):
-        super().__init__(format=DATETIME_FORMAT, **kwargs)
+from django.utils import timezone
 
 
-def _datetime(label, required=True, help_text="UTC"):
-    return forms.DateTimeField(label=label, required=required, widget=DateTimeLocal(), help_text=help_text)
+class DateTime24(forms.MultiWidget):
+    """A date and a time of day on 24 hours: the browser's date picker, and the time typed as HH:MM.
+    (A browser's own date-time input shows AM/PM in some locales, whatever the page asks.) In the
+    viewer's time zone (dashboard.middleware.TimeZoneMiddleware), which the field converts. One
+    value posted alone, "YYYY-MM-DDTHH:MM" as a script sends it, is taken as it is."""
+
+    TIME = "([01][0-9]|2[0-3]):[0-5][0-9]"
+
+    def __init__(self, attrs=None):
+        widgets = [
+            forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            forms.TextInput(attrs={"pattern": self.TIME, "placeholder": "HH:MM", "inputmode": "numeric",
+                                   "maxlength": "5", "size": "5", "title": "24-hour time, HH:MM"}),  # fmt: skip
+        ]
+        super().__init__(widgets, attrs)
+
+    def decompress(self, value):
+        if not value:
+            return [None, None]
+        if isinstance(value, str):  # posted back as it was entered
+            day, _, time = value.replace("T", " ").partition(" ")
+            return [day, time[:5]]
+        local = timezone.localtime(value) if timezone.is_aware(value) else value
+        return [local.date(), local.strftime("%H:%M")]
+
+    def value_from_datadict(self, data, files, name):
+        if name in data:
+            return data.get(name)
+        day, time = super().value_from_datadict(data, files, name)
+        return f"{day or ''} {time or ''}".strip()
+
+    def value_omitted_from_data(self, data, files, name):
+        return name not in data and super().value_omitted_from_data(data, files, name)
+
+
+def _datetime(label, required=True, help_text=""):
+    return forms.DateTimeField(label=label, required=required, widget=DateTime24(), help_text=help_text)
 
 
 class StyledForm(forms.Form):
-    """Gives every widget the site's input class (base.css)."""
+    """Gives every widget the site's input class (base.css); a date-time field says the zone its
+    time is in (the viewer's)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        zone = timezone.get_current_timezone_name()
         for field in self.fields.values():
             if not isinstance(field.widget, forms.CheckboxInput):
                 field.widget.attrs.setdefault("class", "input")
+            if isinstance(field.widget, DateTime24):
+                field.help_text = f"{field.help_text} Your time: {zone}, 24 hours.".strip()
 
 
 # -- competition ---------------------------------------------------------------
@@ -177,8 +208,8 @@ class RoundForm(StyledForm):
     after another (docs/05-live-environment.md)."""
 
     name = forms.CharField(max_length=100)
-    round_start = _datetime("Starts", help_text="UTC. The upload deadline.")
-    round_end = _datetime("Ends", help_text="UTC.")
+    round_start = _datetime("Starts", help_text="The upload deadline.")
+    round_end = _datetime("Ends")
     # Only gameplans the orchestrator and the host both hold, and find valid (docs/05-live-environment.md).
     gameplan = forms.ChoiceField(required=False, help_text="A valid file in gameplans/; it can be chosen later.")
     team_duration = _minutes(

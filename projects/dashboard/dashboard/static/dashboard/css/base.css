@@ -309,6 +309,11 @@ html[data-env="dev"] .envtoggle__label--sandbox { opacity: 0; }
     background: var(--bg); border: var(--border-w) solid var(--border-strong); border-radius: var(--radius-sm);
 }
 .input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-weak); }
+/* A date and a 24-hour time (forms.DateTime24), side by side: the date takes the room, the time
+   five characters. */
+.input[type="date"]:has(+ .input[placeholder="HH:MM"]) { width: calc(100% - 9ch - 6px); }
+.input[type="date"] + .input[placeholder="HH:MM"] { width: 9ch; margin-left: 6px; text-align: center; font-family: var(--font-mono); }
+@media (min-width: 640px) { .fields > .field:has(.input[placeholder="HH:MM"]) { grid-column: span 2; } }
 .field--invalid .input { border-color: var(--bad); }
 textarea.input { resize: vertical; min-height: 64px; }
 .form__actions { display: flex; gap: 10px; align-items: center; margin-top: 4px; }

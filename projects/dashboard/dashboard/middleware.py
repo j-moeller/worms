@@ -1,6 +1,8 @@
 import logging
+import zoneinfo
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from typing import List, Optional
 
 from core import clock
@@ -11,6 +13,7 @@ from django.conf import settings
 from django.http import HttpRequest
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils import timezone
 
 # Before competition (now < registration_start)
 # Registration open (registration_start <= now < registration_end)
@@ -228,3 +231,34 @@ class ForcePasswordChangeMiddleware:
                 return redirect("change_password")
 
         return self.get_response(request)
+
+
+# The viewer's time zone: the IANA name the browser reports (enhance.js writes it to this cookie on
+# every page).
+TZ_COOKIE = "tz"
+
+
+@lru_cache(maxsize=1)
+def _zones() -> frozenset:
+    return frozenset(zoneinfo.available_timezones())
+
+
+class TimeZoneMiddleware:
+    """Dates in the viewer's time zone: the browser's, when it is a known zone name; else UTC
+    (without JavaScript, or on the first page before the cookie). Templates (|date, and their zone
+    with "T"), forms (a date entered is in it) and the staff pages' own texts (round_progress.at)
+    follow it. What the server stores and compares stays UTC."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest):
+        name = request.COOKIES.get(TZ_COOKIE, "")
+        if name in _zones():
+            timezone.activate(zoneinfo.ZoneInfo(name))
+        else:
+            timezone.deactivate()
+        try:
+            return self.get_response(request)
+        finally:
+            timezone.deactivate()

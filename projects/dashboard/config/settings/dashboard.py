@@ -3,7 +3,7 @@ import ssl
 from django.utils.csp import CSP
 
 from config.settings.base import *  # noqa: F401,F403
-from config.settings.base import DEBUG, LOG_LEVEL, LOGGING, MIDDLEWARE, env, postgres_database
+from config.settings.base import DEBUG, LOG_LEVEL, LOGGING, MIDDLEWARE, TEMPLATES, env, postgres_database
 
 # Application definition
 
@@ -74,4 +74,8 @@ MIDDLEWARE += [
     # After UserMetadataMiddleware (needs request.user): force students off
     # their one-time password before they can use anything else.
     "dashboard.middleware.ForcePasswordChangeMiddleware",
+    # The viewer's time zone for the dates on the pages and in the forms.
+    "dashboard.middleware.TimeZoneMiddleware",
 ]
+TEMPLATES[0]["OPTIONS"]["context_processors"] = [
+    *TEMPLATES[0]["OPTIONS"]["context_processors"], "dashboard.context_processors.time_zone"]

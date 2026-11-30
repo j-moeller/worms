@@ -339,6 +339,33 @@ def valid_gameplan(name="round_one.py", valid=True):
         GameplanFile.objects.update_or_create(filename=name, defaults={"valid": valid})
 
 
+def test_dates_are_in_the_viewers_time_zone_and_entered_on_24_hours(staff_site):
+    """The browser's zone (the `tz` cookie, enhance.js): a date entered is in it, and the pages say
+    dates in it, with its abbreviation. A date-time field is a date picker and a 24-hour HH:MM box
+    (a browser's own date-time input shows AM/PM in some locales); one value posted alone, as a
+    script sends it, still works. A zone it does not know: UTC."""
+    from datetime import timezone as tz
+
+    from core.models.competition import Round
+
+    staff_site.cookies["tz"] = "Europe/Berlin"
+    page = get(staff_site, "/staff/rounds/").content.decode()
+    assert 'type="date"' in page and 'name="round_start_0"' in page and 'name="round_start_1"' in page
+    assert 'placeholder="HH:MM"' in page and "datetime-local" not in page
+    assert "Your time: Europe/Berlin, 24 hours." in page
+    data = {key: value for key, value in round_data(name="Berlin").items() if key not in ("round_start", "round_end")}
+    data.update({"round_start_0": "2030-01-15", "round_start_1": "10:00", "round_end_0": "2030-01-15", "round_end_1": "18:00"})
+    assert post(staff_site, "/staff/rounds/", data, page="/staff/rounds/").status_code == 302
+    berlin = Round.objects.get(name="Berlin")
+    assert berlin.round_start.astimezone(tz.utc).hour == 9  # 10:00 CET
+    page = get(staff_site, f"/staff/rounds/{berlin.uuid}/").content.decode()
+    assert "2030-01-15 18:00 CET" in page and 'value="10:00"' in page  # said, and back in the form, in Berlin's time
+
+    staff_site.cookies["tz"] = "Mars/Olympus_Mons"
+    page = get(staff_site, f"/staff/rounds/{berlin.uuid}/").content.decode()
+    assert "2030-01-15 17:00 UTC" in page and 'value="09:00"' in page
+
+
 def test_create_a_round(staff_site):
     """A round needs no gameplan to be created: it is shown, and waits for one."""
     from core.models.competition import Round

@@ -46,11 +46,8 @@ def site(db_clean, monkeypatch, tmp_path):
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [str(REPO / "projects" / "dashboard" / "dashboard" / "templates")],
         "APP_DIRS": True,
-        "OPTIONS": {"context_processors": [
-            "django.template.context_processors.request",
-            "django.contrib.auth.context_processors.auth",
-            "django.contrib.messages.context_processors.messages",
-        ]},
+        # Its context processors, as deployed too (the viewer's time zone among them).
+        "OPTIONS": {"context_processors": list(dashboard_settings.TEMPLATES[0]["OPTIONS"]["context_processors"])},
     }]  # fmt: skip
     with override_settings(
         ROOT_URLCONF="dashboard.urls",

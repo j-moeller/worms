@@ -8,7 +8,7 @@
         {% if following %}<a class="btn btn--ghost btn--sm" href="{% url 'staff_round' following.uuid %}" rel="next">{{ following.name }} →</a>{% else %}<span class="btn btn--ghost btn--sm is-disabled" aria-disabled="true">no later round →</span>{% endif %}
     </nav>
     <h1 class="page-head__title">{{ round.name }} <span class="badge{% if status == 'active' %} badge--accent{% endif %}">{{ status }}</span>{% if round.results_published_at %} <span class="badge">published</span>{% endif %}</h1>
-    <p class="page-head__lead">{{ round.round_start|date:"Y-m-d H:i" }} – {{ round.round_end|date:"Y-m-d H:i" }} UTC{% if running %} · <code>worms round start</code> runs it now (seen {{ round.session_seen_at|date:"H:i:s" }} UTC){% elif not round.gameplan %} · no gameplan yet{% endif %}</p>
+    <p class="page-head__lead">{{ round.round_start|date:"Y-m-d H:i" }} – {{ round.round_end|date:"Y-m-d H:i T" }}{% if running %} · <code>worms round start</code> runs it now (seen {{ round.session_seen_at|date:"H:i:s T" }}){% elif not round.gameplan %} · no gameplan yet{% endif %}</p>
     {% if round.note %}<p class="round-note round-note--head">{{ round.note }}</p>{% endif %}
 </header>
 {% include "staff/_tabs.html" with section="rounds" %}
@@ -23,13 +23,13 @@
     <div class="panel__body">
         {% for job in step_failures %}
         <article class="failure" id="failure-job-{{ job.id }}">
-            <h3 class="failure__title">the round's {{ job.kind }} step failed <span class="muted">· {{ job.finished_at|date:"Y-m-d H:i:s" }} UTC; no attempt was used up</span></h3>
+            <h3 class="failure__title">the round's {{ job.kind }} step failed <span class="muted">· {{ job.finished_at|date:"Y-m-d H:i:s T" }}; no attempt was used up</span></h3>
             {% if job.result.failure %}{% include "staff/_failure.html" with f=job.result.failure open=forloop.first %}{% else %}<p class="failure__why">{{ job.error }}</p>{% endif %}
         </article>
         {% endfor %}
         {% for run in failures %}
         <article class="failure" id="failure-{{ run.uuid }}">
-            <h3 class="failure__title">#{{ run.position|add:1 }} {{ run.team.name }}, attempt {{ run.attempt|add:1 }}: {% if run.state == "failed" %}failed{% else %}{{ run.state }}, with an error{% endif %} {{ run.failure_phase }}{% if run.finished_at %} <span class="muted">· {{ run.finished_at|date:"Y-m-d H:i:s" }} UTC</span>{% endif %}</h3>
+            <h3 class="failure__title">#{{ run.position|add:1 }} {{ run.team.name }}, attempt {{ run.attempt|add:1 }}: {% if run.state == "failed" %}failed{% else %}{{ run.state }}, with an error{% endif %} {{ run.failure_phase }}{% if run.finished_at %} <span class="muted">· {{ run.finished_at|date:"Y-m-d H:i:s T" }}</span>{% endif %}</h3>
             {% include "staff/_failure.html" with f=run.failure open=forloop.first %}
         </article>
         {% endfor %}
@@ -45,7 +45,7 @@
             {% if version.sha256 %}<div><dt>Version</dt><dd><a class="mono" href="{% url 'staff_gameplans' %}#v-{{ version.sha256 }}" title="{{ version.sha256 }}">{{ version.sha256|slice:":12" }}</a> {% if version.pinned %}<span class="badge badge--accent">pinned</span>{% else %}<span class="badge">current</span>{% endif %}</dd></div>{% endif %}
             <div><dt>Duration</dt><dd>{{ round.team_duration }} s per team</dd></div>
             <div><dt>Schedule</dt><dd>{{ estimate.teams }} team{{ estimate.teams|pluralize }} one after another, {{ estimate.slot|floatformat:0 }} s each; room for {{ estimate.max_teams|default:"none" }}</dd></div>
-            <div><dt>Results</dt><dd>{% if round.results_published_at %}published {{ round.results_published_at|date:"Y-m-d H:i" }} UTC (<code>worms round unpublish {{ round.id }}</code>){% else %}not published (<code>worms round publish {{ round.id }}</code>){% endif %}</dd></div>
+            <div><dt>Results</dt><dd>{% if round.results_published_at %}published {{ round.results_published_at|date:"Y-m-d H:i T" }} (<code>worms round unpublish {{ round.id }}</code>){% else %}not published (<code>worms round publish {{ round.id }}</code>){% endif %}</dd></div>
         </dl>
     </div>
 </details>
@@ -63,7 +63,7 @@
 
 {% if form %}
 <section class="panel" aria-labelledby="edit-title">
-    <header class="panel__head"><h2 class="panel__title" id="edit-title">Edit</h2><p class="panel__meta">times in UTC{% if ran %} · a change reaches the teams that ran at the next <code>worms round start</code>, asked{% endif %}</p></header>
+    <header class="panel__head"><h2 class="panel__title" id="edit-title">Edit</h2><p class="panel__meta">times in {{ time_zone }}{% if ran %} · a change reaches the teams that ran at the next <code>worms round start</code>, asked{% endif %}</p></header>
     <form method="post" class="panel__body form">
         {% csrf_token %}
         {% include "staff/_errors.html" %}

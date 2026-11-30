@@ -92,7 +92,7 @@ def _session_text(round_) -> str:
            .order_by("-id").first())  # fmt: skip
     if job is None:
         return "`worms round start` runs it: between its steps (the gameplan's check, the host's preflight, or between two teams)."
-    since = f", since {job.started_at:%H:%M} UTC" if job.started_at else ""
+    since = f", since {at(job.started_at, '%H:%M')}" if job.started_at else ""
     return f"`worms round start` runs it: {SESSION_STEPS.get(job.kind, job.kind)} (#{job.id}{since})."
 
 
@@ -165,7 +165,7 @@ def warnings(competition) -> list[dict]:
         runs = list(round_.runs.only("state", "gameplan_sha256", "upload_id"))
         ph = phase(round_, runs, window_now)
         if ph.key == "scheduled":
-            when = f"{round_.round_start:%Y-%m-%d %H:%M} UTC"
+            when = f"{at(round_.round_start, '%Y-%m-%d %H:%M')}"
             if not round_.gameplan:
                 text = (f"has no gameplan. It starts {when}: if it has none by then, its runs are planned with the "
                         "uploads from before the start, and it waits for one, alone.")  # fmt: skip
@@ -173,9 +173,9 @@ def warnings(competition) -> list[dict]:
                 text = f"has a gameplan that is not valid ({round_.gameplan}). Choose a valid one before {when}, or it waits."
             out.append({"round": round_, "phase": ph, "text": text, "tone": "warn"})
         elif ph.key in ("planning", "waiting"):
-            since = f"{round_.round_start:%Y-%m-%d %H:%M} UTC"
+            since = f"{at(round_.round_start, '%Y-%m-%d %H:%M')}"
             what = "has no gameplan" if not round_.gameplan else f"has a gameplan that is not valid ({round_.gameplan})"
-            looked = f" The orchestrator last looked at {round_.gameplan_checked_at:%H:%M} UTC." if round_.gameplan_checked_at else ""
+            looked = f" The orchestrator last looked at {at(round_.gameplan_checked_at, '%H:%M')}." if round_.gameplan_checked_at else ""
             text = (f"{what} and waits since its start ({since}). Its teams' uploads from before the start are kept; "
                     f"the rounds after it go ahead.{looked}")  # fmt: skip
             out.append({"round": round_, "phase": ph, "text": text, "tone": "error"})
@@ -210,8 +210,21 @@ def _span(seconds):
     return f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
 
 
+def at(when, fmt="%H:%M"):
+    """A time as the viewer reads it: in their time zone (dashboard.middleware.TimeZoneMiddleware),
+    with its abbreviation (CET, UTC, ...)."""
+    local = timezone.localtime(when)
+    return f"{local.strftime(fmt)} {local.strftime('%Z')}"
+
+
+def between(start, end, fmt="%H:%M"):
+    """Two times as the viewer reads them, the zone said once: "14:00–14:30 CET"."""
+    a, b = timezone.localtime(start), timezone.localtime(end)
+    return f"{a.strftime(fmt)}–{b.strftime(fmt)} {b.strftime('%Z')}"
+
+
 class Axis:
-    """Times to percentages of a time axis, with a few labelled ticks (UTC)."""
+    """Times to percentages of a time axis, with a few labelled ticks (the viewer's time zone)."""
 
     def __init__(self, start, end):
         self.start = start
@@ -233,7 +246,7 @@ class Axis:
         fmt = "%m-%d %H:%M" if self.seconds > 86400 else "%H:%M"
         out = []
         for i in range(count):
-            when = self.start + timedelta(seconds=self.seconds * i / (count - 1))
+            when = timezone.localtime(self.start + timedelta(seconds=self.seconds * i / (count - 1)))
             anchor = "start" if i == 0 else "end" if i == count - 1 else "middle"
             out.append({"x": _pct(100 * i / (count - 1)), "text": when.strftime(fmt), "anchor": anchor})
         return out
@@ -264,7 +277,7 @@ def _jobs(round_, now):
         rows.append({
             "job": job, "start": start, "end": end, "took": took, "failure": failure, "who": who,
             "cls": "job-failed" if failed else "job-running" if going else "job",
-            "title": f"#{job.id} {job.kind} ({who}): {job.state} · {start:%H:%M:%S}–{end:%H:%M:%S} UTC" + (f" · {took}" if took else "") + why,
+            "title": f"#{job.id} {job.kind} ({who}): {job.state} · {between(start, end, '%H:%M:%S')}" + (f" · {took}" if took else "") + why,
         })  # fmt: skip
     return rows
 
@@ -368,14 +381,14 @@ def progress(round_, now=None, window_now=None, current=None):
         else:
             cls, title = "active", f"#{run.position + 1} {run.team.name}, attempt {run.attempt + 1}: {run.state}"
         label = ("✕ " if run.state == S.FAILED else "") + run.team.name
-        blocks.append(axis.block(start, end, cls=cls, label=label, title=f"{title} · {start:%H:%M}–{end:%H:%M} UTC", href=f"#run-{run.uuid}"))
+        blocks.append(axis.block(start, end, cls=cls, label=label, title=f"{title} · {between(start, end, '%H:%M')}", href=f"#run-{run.uuid}"))
     for run, start, end in projected:
         label = f"{run.team.name}" + (f" (attempt {run.attempt + 1})" if run.attempt else "")
         blocks.append(axis.block(start, end, cls="planned", label=label, href=f"#run-{run.uuid}",
-                                 title=f"#{run.position + 1} {label}: to come, about {start:%H:%M}–{end:%H:%M} UTC (an estimate)"))  # fmt: skip
-    marks.append(axis.mark(round_.round_end, cls="end", label="end", title=f"The round's end: {round_.round_end:%Y-%m-%d %H:%M} UTC"))
+                                 title=f"#{run.position + 1} {label}: to come, about {between(start, end, '%H:%M')} (an estimate)"))  # fmt: skip
+    marks.append(axis.mark(round_.round_end, cls="end", label="end", title=f"The round's end: {at(round_.round_end, '%Y-%m-%d %H:%M')}"))
     if ph.key != "done":
-        marks.append(axis.mark(now, cls="now", label="now", title=f"Now: {now:%H:%M} UTC"))
+        marks.append(axis.mark(now, cls="now", label="now", title=f"Now: {at(now, '%H:%M')}"))
     # The host's steps under the attempts: the round's own (its sandbox's build and snapshot, its
     # teardown) and each attempt's.
     host = [axis.block(row["start"], row["end"], cls=row["cls"], label=row["job"].kind, href=f"#job-{row['job'].id}", title=row["title"])
@@ -434,12 +447,12 @@ def _attempt(run, states, flags, now, timing):
             continue
         end = states[i + 1][0] if i + 1 < len(states) else now
         label = next((label for key, label, _ in STEPS if key == state), state)
-        segments.append(axis.block(ts, end, cls=f"step-{state}", label=label, title=f"{label}: {ts:%H:%M:%S}–{end:%H:%M:%S} UTC"))
-    marks = [axis.mark(now, cls="now", label="now", title=f"Now: {now:%H:%M:%S} UTC")]
+        segments.append(axis.block(ts, end, cls=f"step-{state}", label=label, title=f"{label}: {between(ts, end, '%H:%M:%S')}"))
+    marks = [axis.mark(now, cls="now", label="now", title=f"Now: {at(now, '%H:%M:%S')}")]
     if run.worm_start_at:
-        marks.append(axis.mark(run.worm_start_at, cls="worm", label="worm", title=f"The worm started: {run.worm_start_at:%H:%M:%S} UTC"))
+        marks.append(axis.mark(run.worm_start_at, cls="worm", label="worm", title=f"The worm started: {at(run.worm_start_at, '%H:%M:%S')}"))
     if run.ends_at:
-        marks.append(axis.mark(run.ends_at, cls="end", label="run ends", title=f"The run ends: {run.ends_at:%H:%M:%S} UTC"))
+        marks.append(axis.mark(run.ends_at, cls="end", label="run ends", title=f"The run ends: {at(run.ends_at, '%H:%M:%S')}"))
 
     def offset(ts):
         seconds = int((ts - (run.worm_start_at or began)).total_seconds())

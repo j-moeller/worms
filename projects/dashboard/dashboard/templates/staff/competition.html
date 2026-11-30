@@ -44,7 +44,7 @@
 <section class="panel" aria-labelledby="settings-title">
     <header class="panel__head">
         <h2 class="panel__title" id="settings-title">Competition</h2>
-        <p class="panel__meta">times in UTC</p>
+        <p class="panel__meta">times in {{ time_zone }}</p>
     </header>
     <form method="post" class="panel__body form">
         {% csrf_token %}

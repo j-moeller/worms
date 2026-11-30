@@ -37,7 +37,7 @@
     const serverNow = () => Date.now() + clockOffset;
 
     // ---- local time ------------------------------------------------------
-    // Re-render <time data-localtime datetime="ISO"> in the viewer's locale.
+    // Re-render <time data-localtime datetime="ISO"> in the viewer's locale, on 24 hours.
     function localTimes(root) {
         $$("time[data-localtime]", root).forEach((el) => {
             const iso = el.getAttribute("datetime");
@@ -46,9 +46,20 @@
             if (isNaN(d)) return;
             el.textContent = d.toLocaleString([], {
                 year: "numeric", month: "short", day: "2-digit",
-                hour: "2-digit", minute: "2-digit",
+                hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short",
             });
         });
+    }
+
+    // The viewer's time zone, for the server (dashboard.middleware.TimeZoneMiddleware): the
+    // dates it renders, and those entered in its forms, are in it from the next page on. An IANA
+    // name, kept as it is (a cookie may hold "/" and "+").
+    function timeZoneCookie() {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!zone || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) return;
+        if (document.cookie.split("; ").includes(`tz=${zone}`)) return;
+        const secure = location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `tz=${zone}; path=/; max-age=31536000; SameSite=Lax${secure}`;
     }
 
     // ---- countdowns ------------------------------------------------------
@@ -302,7 +313,7 @@
 
     function init() {
         [
-            () => localTimes(), startCountdowns, () => copyButtons(),
+            timeZoneCookie, () => localTimes(), startCountdowns, () => copyButtons(),
             envToggle, () => staffMenu(), () => uploadForm(), autoRefresh, openTarget,
         ].forEach((fn) => {
             try { fn(); } catch (e) { /* one broken enhancement must not stop the others */ }

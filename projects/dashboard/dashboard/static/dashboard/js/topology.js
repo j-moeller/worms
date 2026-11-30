@@ -145,9 +145,13 @@
     }
 
     // A date for display; a string that is not one is shown as it is.
+    // A date in the viewer's time zone and locale, on 24 hours.
     function fmtDate(iso) {
         const d = new Date(iso);
-        return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+        return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString([], {
+            year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+            hourCycle: "h23", timeZoneName: "short",
+        });
     }
 
     function shorten(text, max) {

@@ -16,6 +16,8 @@ This page covers:
 | **Dev** | your devbox: develop and try your worm | the devbox: your VMs A–B–C, how to connect, captured tokens, **Reset devbox** |
 | **Live** | the competition: rounds | the leaderboard |
 
+Times on the dashboard are in your browser's time zone, on 24 hours, with the zone's abbreviation (CET, UTC, ...); a page opened before any other, or without JavaScript, shows UTC.
+
 | Page | Shows |
 |---|---|
 | Leaderboard (`/`, public) | **All**: points per team over finished rounds (Formula 1: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 by VMs captured; ties share a place; 0 captures, 0 points), ⭐ per round won. One tab per round: VMs captured / sandbox VMs. A round counts only once every team's run has finished |

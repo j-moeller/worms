@@ -70,7 +70,7 @@ def _check_window(form, competition, start, end, exclude=None):
         return
     clash = overlapping_round(competition, start, end, exclude=exclude)
     if clash is not None:
-        form.add_error("round_start", f"Overlaps {clash.name} ({clash.round_start:%Y-%m-%d %H:%M} – {clash.round_end:%Y-%m-%d %H:%M} UTC).")
+        form.add_error("round_start", f"Overlaps {clash.name} ({round_progress.between(clash.round_start, clash.round_end, '%Y-%m-%d %H:%M')}).")
 
 
 def _check_fit(form, start, end, team_duration, teams):

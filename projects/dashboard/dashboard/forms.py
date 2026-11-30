@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 
-from core import accounts, clock, schedule
+from core import accounts, schedule
 from core.models.competition import Round
 from core.models.notification import Notification
 from core.models.team import Team
@@ -225,10 +225,9 @@ class RoundForm(StyledForm):
         end = data.get("round_end")
         if start is not None and end is not None and end <= start:
             self.add_error("round_end", "The round must end after it starts.")
-        # A new round starts in the future (its start is the teams' upload deadline); an existing one
-        # may be moved anywhere, its runs take the uploads from before it (`worms round start`).
-        if self.instance is None and start is not None and start <= clock.now():
-            self.add_error("round_start", "Start the round in the future: its start is the teams' upload deadline.")
+        # Its start may be anywhere, a new round's too (until 2026-11-30 a new one's had to be in the
+        # future, from when rounds started themselves): its runs take the uploads from before it,
+        # and only `worms round start` runs it.
         return data
 
     # -- results ---------------------------------------------------------------

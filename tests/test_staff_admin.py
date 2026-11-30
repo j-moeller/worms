@@ -375,6 +375,11 @@ def test_create_a_round(staff_site):
                 page="/staff/rounds/").status_code == 302  # fmt: skip
     assert Round.objects.get(name="R4").note == "the dry run"
 
+    # Its start may be past, as an edited round's may: its runs take the uploads from before it.
+    assert post(staff_site, "/staff/rounds/", round_data(name="R5", round_start="2020-01-01T10:00", round_end="2020-01-01T23:00"),
+                page="/staff/rounds/").status_code == 302  # fmt: skip
+    assert Round.objects.get(name="R5").round_start.year == 2020
+
 
 def clock_window(days):
     from core import clock
@@ -384,7 +389,6 @@ def clock_window(days):
 
 
 @pytest.mark.parametrize("overrides, message", [
-    ({"round_start": "2000-01-01T10:00", "round_end": "2000-01-01T12:00"}, "Start the round in the future"),
     ({"team_duration": 0}, "greater than or equal to 1"),
     ({"team_duration": 7 * 24 * 60 + 1}, "less than or equal to 10080"),
     ({"gameplan": "../etc/passwd"}, "Select a valid choice"),

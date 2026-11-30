@@ -73,7 +73,7 @@ A gameplan version is its bytes, named by their SHA-256. Once recorded, a versio
 ## A round, step by step
 
 1. **Staff create the round** on **Staff → Rounds** ([`forms.py`](../projects/dashboard/dashboard/forms.py)).
-   - Fields: name, start (in the future for a new round), end, seed, a gameplan (optional: one of the valid ones, or none yet), and minutes per team (1–10080, default 60).
+   - Fields: name, start (the teams' upload deadline; any time, a past one too), end, seed, a gameplan (optional: one of the valid ones, or none yet), and minutes per team (1–10080, default 60).
    - Overlapping rounds are refused. So is a window shorter than teams × slot.
    - A slot is 15 s fuse + duration + 120 s drain + 900 s overhead ([`core/schedule.py`](../projects/dashboard/core/schedule.py)). Retries are not in the estimate.
    - A round can be changed whenever no `worms round start` runs it: fully before its runs are planned, then all but its seed (the teams' order). A running session marks its round (`session_seen_at`, renewed every 30 s, cleared at its end; a killed session's mark is stale after 2 min), and the dashboard refuses changes while the mark is fresh.

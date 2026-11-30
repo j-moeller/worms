@@ -611,6 +611,32 @@ def test_a_round_is_deleted_with_its_attempts_unless_a_session_runs_it(staff_sit
         assert cursor.fetchone() == (True, True, False)
 
 
+def test_the_round_pages_show_the_attempt_under_way_in_the_viewers_time(staff_site):
+    """An attempt under way: its steps, its own time axis and what it did (round_progress._attempt),
+    on the round's page and the rounds page, in the viewer's time zone (2026-11-30: a local name in
+    _attempt hid the `at` helper, and both pages failed while an attempt ran)."""
+    from core import clock
+    from core.models.competition import Round
+    from core.models.rounds import RoundRun, RunEvent
+    from core.models.team import Team
+
+    post(staff_site, "/staff/rounds/", round_data(name="R1"), page="/staff/rounds/")
+    r1 = Round.objects.get(name="R1")
+    now = clock.now()
+    with as_role("postgres"):
+        team = Team.objects.create(name="Blue", competition=competition())
+        run = RoundRun.objects.create(round=r1, team=team, position=0, seed=1, duration=3000, state=RoundRun.State.RUNNING,
+                                      worm_start_at=now - timedelta(minutes=5), ends_at=now + timedelta(minutes=45))  # fmt: skip
+        RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "preparing"}, ts=now - timedelta(minutes=8))
+        RunEvent.objects.create(run=run, kind=RunEvent.Kind.STATE, data={"state": "running"}, ts=now - timedelta(minutes=6))
+    for zone in ("Europe/Berlin", ""):
+        staff_site.cookies["tz"] = zone
+        for path in (f"/staff/rounds/{r1.uuid}/", "/staff/rounds/"):
+            page = get(staff_site, path)
+            assert page.status_code == 200, (zone, path)
+            assert "Now: #1 Blue, attempt 1" in page.content.decode(), (zone, path)
+
+
 def test_the_round_page_has_its_attempts_and_host_steps_on_its_timeline(staff_site):
     """The round page: the rounds before and after it; its timeline, each attempt's block linking
     its details (replay, upload) and the host's steps under them (a failed one with why); no runs

@@ -431,9 +431,9 @@ def _attempt(run, states, flags, now, timing):
     began = next((ts for ts, state in states if state == S.PREPARING), run.state_changed_at or now)
     reached = {state: ts for ts, state in states}
     order = [step for step, _, _ in STEPS]
-    at = order.index(run.state) if run.state in order else 0
+    current = order.index(run.state) if run.state in order else 0  # (not `at`: the helper above)
     steps = [{"key": key, "label": label, "help": help_, "at": reached.get(key),
-              "status": "done" if i < at else "current" if i == at else "todo"}
+              "status": "done" if i < current else "current" if i == current else "todo"}
              for i, (key, label, help_) in enumerate(STEPS)]  # fmt: skip
 
     if run.ends_at:

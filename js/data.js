@@ -24,10 +24,10 @@
 
   // Four kinds of systems, drawn as simple shapes, from least to most compute (prototype simplification)
   WG.KINDS = {
-    printer: { name: 'Printer / IoT', shape: 'triangle', cu: 1 },
-    router: { name: 'Router', shape: 'diamond', cu: 2 },
-    laptop: { name: 'Laptop / PC', shape: 'circle', cu: 4 },
-    server: { name: 'Server', shape: 'hexagon', cu: 8 },
+    printer: { name: 'Printer / IoT', icon: 'printer', cu: 1 },
+    router: { name: 'Router', icon: 'router', cu: 2 },
+    laptop: { name: 'Laptop / PC', icon: 'laptop', cu: 4 },
+    server: { name: 'Server', icon: 'database', cu: 8 },
   };
   // kind, cu, monitoring 0..3, patch cadence, value 0..3, default stack, short label
   WG.NODE_TYPES = {

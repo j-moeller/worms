@@ -41,8 +41,8 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 ## Game screen
 
-- The network is a graph. Four kinds of machines, from least to most compute: **printer** (triangle, 1 CU), **router** (diamond, 2 CU), **laptop / PC** (circle, 4 CU), **server** (hexagon, 8 CU; the GPU server 16).
-- Grey machines are clean. Machines running the worm are coloured: red in Worm mode, green in AI-Worm mode. Isolated machines get a dashed blue outline; unknown machines (AI fog of war) are a dashed "?".
+- The network is a graph. Four kinds of machines, from least to most compute, each with its own icon (drawn in `js/graph.js`, slightly bigger the more compute it has): **printer** (body, paper going in on top, paper coming out of the slot; 1 CU), **router** (flat body with two antennas and status lights; 2 CU), **laptop / PC** (screen over a keyboard base; 4 CU), **server** (database cylinder with rings; 8 CU, the GPU server 16).
+- Grey machines are clean. Machines running the worm are coloured: red in Worm mode, green in AI-Worm mode. Isolated machines turn blue inside a dashed blue ring; unknown machines (AI fog of war) are a dashed "?".
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
 - The **ring** around a machine is its suspicion, growing from green through yellow to red.
 - Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).

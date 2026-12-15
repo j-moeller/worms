@@ -7,21 +7,46 @@
   const WG = root.WG;
   const W = 1000, H = 560; // space the force layout is tuned for
 
-  /* ---------- shapes per kind (centered at 0,0) ---------- */
-  const SIZE = { printer: 15, router: 16, laptop: 17, server: 19 };
-  function poly(points) { return 'M' + points.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L') + 'Z'; }
+  /* ---------- icons per kind ----------
+   * Drawn in a 40 × 40 design box centred at 0,0, then scaled per kind (bigger = more compute).
+   *   sil    silhouette: background and clip for the compute fill
+   *   line   visible outline edges (hand-drawn so overlapping parts do not show through)
+   *   detail fine inner lines
+   *   top/bottom  range the compute fill rises through (design units)
+   *   ext    farthest point from the centre (design units); r = ext × scale (graph units) */
+  const ICONS = {
+    // printer: body, paper going in on top, paper coming out of the centre slot towards us
+    printer: {
+      scale: 0.92, ext: 19.5, top: -16, bottom: 16,
+      sil: 'M-9 -16H9V-6H-9Z M-13.5 -7H13.5Q17 -7 17 -3.5V4.5Q17 8 13.5 8H-13.5Q-17 8 -17 4.5V-3.5Q-17 -7 -13.5 -7Z M-8 1H8L11 16H-11Z',
+      line: 'M-9 -7V-16H9V-7 M-9.4 8H-13.5Q-17 8 -17 4.5V-3.5Q-17 -7 -13.5 -7H13.5Q17 -7 17 -3.5V4.5Q17 8 13.5 8H9.4 M-8 1L-11 16H11L8 1 M-11.5 1H11.5',
+      detail: 'M-5 -12.5H5 M-6 11H6 M-7 13.6H3 M12.5 -3h.01',
+    },
+    // router: flat body, two antennas, status lights
+    router: {
+      scale: 0.88, ext: 23, top: 0, bottom: 14,
+      sil: 'M-14 0H14Q18 0 18 4V10Q18 14 14 14H-14Q-18 14 -18 10V4Q-18 0 -14 0Z',
+      line: 'M-14 0H14Q18 0 18 4V10Q18 14 14 14H-14Q-18 14 -18 10V4Q-18 0 -14 0Z M-10 0L-13.5 -14 M10 0L13.5 -14',
+      detail: 'M-12 7h.01 M-7.5 7h.01 M-3 7h.01 M5 7H12',
+    },
+    // laptop: screen lid (rectangle) over a keyboard base (trapezoid)
+    laptop: {
+      scale: 0.95, ext: 23, top: -14, bottom: 13,
+      sil: 'M-11.5 -14H11.5Q14 -14 14 -11.5V2.5Q14 5 11.5 5H-11.5Q-14 5 -14 2.5V-11.5Q-14 -14 -11.5 -14Z M-15.5 7H15.5L18.6 11.8Q19.2 13 17.8 13H-17.8Q-19.2 13 -18.6 11.8Z',
+      line: 'M-11.5 -14H11.5Q14 -14 14 -11.5V2.5Q14 5 11.5 5H-11.5Q-14 5 -14 2.5V-11.5Q-14 -14 -11.5 -14Z M-15.5 7H15.5L18.6 11.8Q19.2 13 17.8 13H-17.8Q-19.2 13 -18.6 11.8Z',
+      detail: 'M-10.5 -10.5H10.5V1.5H-10.5Z M-4 10H4',
+    },
+    // server: database cylinder with rings
+    server: {
+      scale: 1.12, ext: 20, top: -17, bottom: 17,
+      sil: 'M-15 -12.5A15 4.5 0 0 1 15 -12.5V12.5A15 4.5 0 0 1 -15 12.5Z',
+      line: 'M-15 -12.5A15 4.5 0 0 1 15 -12.5V12.5A15 4.5 0 0 1 -15 12.5Z M-15 -12.5A15 4.5 0 0 0 15 -12.5 M-15 -4.2A15 4.5 0 0 0 15 -4.2 M-15 4.1A15 4.5 0 0 0 15 4.1',
+      detail: 'M10 -1h.01 M10 7.3h.01 M10 15.4h.01',
+    },
+  };
   function shape(kind) {
-    const s = SIZE[kind] || 17;
-    switch (WG.KINDS[kind].shape) {
-      case 'triangle': return { d: poly([[0, -1.2 * s], [1.15 * s, 0.8 * s], [-1.15 * s, 0.8 * s]]), top: -1.2 * s, bottom: 0.8 * s, r: 1.2 * s };
-      case 'diamond': return { d: poly([[0, -1.2 * s], [1.2 * s, 0], [0, 1.2 * s], [-1.2 * s, 0]]), top: -1.2 * s, bottom: 1.2 * s, r: 1.2 * s };
-      case 'hexagon': {
-        const r = 1.12 * s;
-        const pts = Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i - Math.PI / 2; return [r * Math.cos(a), r * Math.sin(a)]; });
-        return { d: poly(pts), top: -r, bottom: r, r };
-      }
-      default: return { d: `M${-s} 0a${s} ${s} 0 1 0 ${2 * s} 0a${s} ${s} 0 1 0 ${-2 * s} 0Z`, top: -s, bottom: s, r: s };
-    }
+    const ic = ICONS[kind] || ICONS.laptop;
+    return Object.assign({}, ic, { r: ic.ext * ic.scale });
   }
   WG.shapeOf = shape;
 
@@ -121,7 +146,7 @@
         let dx = a.x - b.x, dy = a.y - b.y;
         let d = Math.hypot(dx, dy);
         if (d < 0.01) { dx = 0.01 * (i - j); dy = 0.01; d = Math.hypot(dx, dy); }
-        const f = (k * k) / d + (d < 70 ? (70 - d) * 5 : 0);
+        const f = (k * k) / d + (d < 78 ? (78 - d) * 5 : 0);
         disp[i].x += (dx / d) * f; disp[i].y += (dy / d) * f;
         disp[j].x -= (dx / d) * f; disp[j].y -= (dy / d) * f;
       }

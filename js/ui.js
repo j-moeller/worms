@@ -113,10 +113,11 @@
   function legendHtml(short) {
     return Object.entries(WG.KINDS).map(([k, v]) => `<span class="lg">${shapeIcon(k, 'grey')}${esc(short ? v.name.split(' ')[0] : v.name)}</span>`).join('');
   }
-  function shapeIcon(kind, tone = 'grey', size = 18) {
+  function shapeIcon(kind, tone = 'grey', size = 22) {
     const sh = WG.shapeOf(kind);
-    const r = sh.r + 2;
-    return `<svg class="shape-ico ${tone}" width="${size}" height="${size}" viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true"><path d="${sh.d}"/></svg>`;
+    const r = sh.r + 1;
+    return `<svg class="shape-ico ${tone}" width="${size}" height="${size}" viewBox="${(-r).toFixed(1)} ${(-r).toFixed(1)} ${(2 * r).toFixed(1)} ${(2 * r).toFixed(1)}" aria-hidden="true">
+      <g transform="scale(${sh.scale})"><path class="b" d="${sh.sil}"/><path class="o" d="${sh.line}"/><path class="dt" d="${sh.detail}"/></g></svg>`;
   }
 
   function menuDrawer() {
@@ -308,7 +309,7 @@
   const ARC_GAP = 7;
 
   function graphSvg(sim, graph) {
-    const clips = Object.keys(WG.KINDS).map((k) => `<clipPath id="clip-${k}"><path d="${WG.shapeOf(k).d}"/></clipPath>`).join('');
+    const clips = Object.keys(WG.KINDS).map((k) => `<clipPath id="clip-${k}"><path d="${WG.shapeOf(k).sil}"/></clipPath>`).join('');
     const edges = graph.edges.map((e, i) => {
       const a = graph.byId[e.a], b = graph.byId[e.b];
       return `<line class="edge ${e.type}" data-edge="${i}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`;
@@ -323,9 +324,12 @@
         <circle class="sel-ring" r="${(R + 5).toFixed(1)}"/>
         <circle class="arc-track" r="${R.toFixed(1)}"/>
         <circle class="arc" r="${R.toFixed(1)}" transform="rotate(-90)" stroke-dasharray="0 ${C.toFixed(1)}" data-c="${C.toFixed(1)}"/>
-        <path class="body" d="${sh.d}"/>
-        <rect class="fill" clip-path="url(#clip-${gn.kind})" x="${(-sh.r - 1).toFixed(1)}" y="${sh.bottom.toFixed(1)}" width="${(2 * sh.r + 2).toFixed(1)}" height="0" data-top="${sh.top.toFixed(1)}" data-bottom="${sh.bottom.toFixed(1)}"/>
-        <path class="outline" d="${sh.d}"/>
+        <g class="icon" transform="scale(${sh.scale})">
+          <path class="body" d="${sh.sil}"/>
+          <rect class="fill" clip-path="url(#clip-${gn.kind})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0" data-top="${sh.top}" data-bottom="${sh.bottom}"/>
+          <path class="outline" d="${sh.line}"/>
+          <path class="detail" d="${sh.detail}"/>
+        </g>
         <circle class="fog-ring" r="15"/>
         <text class="unknown-mark" y="5">?</text>
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>

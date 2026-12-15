@@ -120,9 +120,10 @@ p { margin: 0; }
 .legend-block { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; color: var(--muted); }
 .lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .shape-ico { flex: none; overflow: visible; }
-.shape-ico path { stroke-width: 2.5; stroke-linejoin: round; }
-.shape-ico.grey path { fill: var(--surface-2); stroke: var(--grey); }
-.shape-ico.cap path { fill: var(--cap); stroke: var(--cap-light); }
+.shape-ico .b { fill: var(--surface-2); }
+.shape-ico .o { fill: none; stroke: #7A828F; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
+.shape-ico .dt { fill: none; stroke: #59606C; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.shape-ico.cap .b { fill: var(--cap); } .shape-ico.cap .o { stroke: var(--cap-light); } .shape-ico.cap .dt { stroke: rgba(255,255,255,.5); }
 
 /* =================== game =================== */
 .game { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(90% 80% at 50% 45%, #0F1115, var(--bg)); user-select: none; -webkit-user-select: none; }
@@ -158,7 +159,8 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd { cursor: pointer; outline: none; }
 .nd .hit { fill: transparent; }
 .nd .body { fill: var(--surface-2); }
-.nd .outline { fill: none; stroke: var(--grey); stroke-width: 2.2; stroke-linejoin: round; }
+.nd .outline { fill: none; stroke: #6A717D; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.nd .detail { fill: none; stroke: #4F5663; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .nd .fill { fill: var(--cap); transition: y .4s, height .4s; }
 .nd .arc-track { fill: none; stroke: rgba(255,255,255,.07); stroke-width: 3.5; display: none; }
 .nd .arc { fill: none; stroke-width: 3.5; stroke-linecap: round; display: none; transition: stroke-dasharray .3s linear; }
@@ -175,13 +177,17 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd.board .badge.brd { display: block; } .nd .badge.brd circle { fill: var(--ice); } .nd .badge.brd path { stroke: #0A0B0D; }
 .nd.captured .body { fill: var(--cap-dark); }
 .nd.captured .outline { stroke: var(--cap-light); }
+.nd.captured .detail { stroke: rgba(255,255,255,.45); }
 .nd.captured .nlabel { fill: var(--text); }
-.nd.isolated .outline { stroke: var(--ice); stroke-dasharray: 4 3; }
+.nd.isolated .outline { stroke: var(--ice); }
+.nd.isolated .detail { stroke: rgba(79,195,247,.45); }
+.nd.isolated .arc { display: none; }
+.nd.isolated .arc-track { display: block; stroke: var(--ice); stroke-opacity: .7; stroke-width: 2; stroke-dasharray: 3 4; }
 .nd.isolated .nlabel { fill: var(--ice); }
-.nd.unknown .body, .nd.unknown .outline, .nd.unknown .fill, .nd.unknown .nlabel { display: none; }
+.nd.unknown .icon, .nd.unknown .nlabel { display: none; }
 .nd.unknown .fog-ring { display: block; fill: #0E1014; stroke: #3A404B; stroke-width: 1.5; stroke-dasharray: 3 3; }
 .nd.unknown .unknown-mark { display: block; }
-.nd:hover .outline { stroke-width: 3; }
+.nd:hover .outline { stroke-width: 3.2; }
 
 /* rising icons */
 .pop { pointer-events: none; }

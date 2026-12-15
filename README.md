@@ -35,6 +35,8 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   Skills in four classes (attack, stealth, reconnaissance, coordination), each with a compute cost to run.
   Per-node compute setting (None/Low/Medium/High). Every idle copy waits for its own LLM prompt: the player picks any carried skill,
   the copy gathers its cost in compute, the skill takes effect, and the next prompt is ready. Carrying more than four skills makes the worm louder and less reliable at copying itself.
+  Board traffic is drawn on the map (green packets, more with more compute). Two days after *Found*, strict firewall rules block board traffic between segments
+  (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   recon / fog of war, message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, self-replicating prompt via mail,
   decoy, ticket flood, mail to spam, stolen credentials, re-code (variants vs. signatures), research of new zero-days.
 - Per-node suspicion, investigation meter → *Found* → Contained bar; incident states with countermeasures

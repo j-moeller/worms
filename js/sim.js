@@ -91,7 +91,7 @@
       // defenders
       this.def = {
         state: 'unknown', investigation: 0, contained: 0,
-        analysts: 3, decoys: [], spamUntil: -1, mailOfflineUntil: -1, passwordReset: false,
+        analysts: 3, decoys: [], spamUntil: -1, mailOfflineUntil: -1, passwordReset: false, firewallAt: -1, firewall: false,
         signatures: new Set(), cm: [], found: false,
       };
       this.timers = {}; // per vulnerability: CVE track
@@ -99,7 +99,7 @@
 
       // AI-worm state
       // each active copy is either waiting for a prompt (task null) or working on one skill (§7.9)
-      this.ai = this.mode === 'aiWorm' ? { known: new Set(), boardComp: {}, compSize: {}, lastRecode: -99, lastResearch: -99 } : null;
+      this.ai = this.mode === 'aiWorm' ? { known: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastRecode: -99, lastResearch: -99 } : null;
 
       // patient zero
       const pz = this.nodes[level.entry[0]];
@@ -354,6 +354,12 @@
         if (this.stateIdx() < STATE_IDX.suspicionRaised && d.investigation >= 50) this.setState('suspicionRaised');
         if (d.investigation >= 100) this.setState('found');
       } else {
+        if (this.ai && !d.firewall && this.tick >= d.firewallAt) {
+          d.firewall = true;
+          this.event('Countermeasure: strict firewall rules. Board traffic between segments is blocked.', 'defense');
+          this.card('firewall', 'Strict firewall rules', 'Once they know the worm, the defenders block all traffic between network segments that is not strictly needed. Copies can only reach message boards in their own segment: less shared compute, and findings stop spreading. The worm can still break in elsewhere, it just cannot coordinate.');
+          this.syncBoards();
+        }
         const known = Object.values(this.nodes).filter((n) => n.infection === 'detected' || n.infection === 'isolated').length;
         const cms = this.activeCMs().length;
         const since = (this.tick - d.foundTick) / 24;
@@ -376,6 +382,7 @@
       const out = [];
       if (this.links.some((l) => this.linkClosed(l))) out.push('Non-essential hops shut down');
       if (this.def.mailOfflineUntil > this.tick) out.push('Mail server offline');
+      if (this.def.firewall) out.push('Strict firewall rules');
       return out;
     }
 
@@ -388,6 +395,7 @@
       if (s === 'found') {
         d.found = true;
         d.foundTick = this.tick;
+        d.firewallAt = this.tick + T.firewallDelayDays * 24;
         d.investigation = 100;
         for (const n of this.activeNodes()) if (n.variant) d.signatures.add(n.variant);
         for (const t of Object.values(this.timers)) if (t.stage === 0) { t.stage = 1; t.next = this.tick + T.stageDays[2] * 24; }
@@ -519,6 +527,7 @@
       if (has('decoy')) add('decoy', si < STATE_IDX.suspicionRaised ? { why: 'only once the defenders are suspicious' } : {});
       if (has('ticketFlood')) add('ticketFlood', si < STATE_IDX.weirdBehavior ? { why: 'only once the defenders notice something' } : {});
       if (has('mailSpam')) add('mailSpam', n.role !== 'mailHub' ? { why: 'only on the mail server' } : this.def.spamUntil > this.tick ? { why: 'already running' } : {});
+      if (has('fwHole')) add('fwHole', !this.def.firewall ? { why: 'only once the defenders tighten the firewall' } : this.hasHole(n) ? { why: 'this segment already has a hole' } : { seg: n.segs[0] });
       if (has('recode')) add('recode', !this.def.found ? { why: 'only once the defenders have found you' } : this.pooledBusy(n, 'recode') || {});
       if (has('recon')) add('recon', this.revealable(n.segs, true).every((t) => this.isKnown(t)) ? { why: 'nothing new to find from here' } : {});
       if (has('research')) { const sw = this.researchTarget(n); add('research', !sw ? { why: 'no unknown software in sight' } : this.pooledBusy(n, 'research') || { software: sw }); }
@@ -585,6 +594,7 @@
         case 'decoy': return { title: 'Decoy', sub: 'tie up an analyst, sacrifice this node' };
         case 'ticketFlood': return { title: 'Ticket flood', sub: 'defenders −5 %' };
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
+        case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${T.fwHoleDays} days` };
         case 'credentials': return { title: 'Steal credentials', sub: 'log in to clients' };
         case 'recode': return { title: 'Re-code', sub: `new variant · Contained −${T.recodeDrop} %` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
@@ -630,6 +640,15 @@
           this.event('Security alerts now land in spam (5 days).', 'ai');
           break;
         case 'credentials': n.credentials = true; this.event('Domain credentials stolen: clients open up.', 'ai'); break;
+        case 'fwHole': {
+          if (!this.def.firewall) break;
+          for (const sg of n.segs) this.ai.holes[sg] = this.tick + T.fwHoleDays * 24;
+          this.heat(n, 15 * k);
+          this.event(`${n.id} found a gap in the firewall: ${n.segs.map((x) => this.segs[x].name).join(', ')} can reach boards elsewhere for ${T.fwHoleDays} days.`, 'ai');
+          this.card('fwHole', 'Firewalls are software too', 'Firewalls and routers run software with bugs and misconfigurations. A gap in the rules gives the worm its communication back, until the admins notice.');
+          this.syncBoards();
+          break;
+        }
         case 'recode': if (this.def.found) { this.recode(n); this.ai.lastRecode = this.day; } break;
         case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
@@ -658,22 +677,40 @@
       this.card('research', 'A new zero-day', 'AI can help find vulnerabilities. A new one opens new paths, but only the copy that found it knows it, until a message board spreads the word.');
     }
 
+    /** a hole in the firewall lets this copy's segment talk across segments again */
+    hasHole(n) { return n.segs.some((s) => (this.ai.holes[s] || -1) > this.tick); }
+    /** board traffic: any reachable pair, but only inside a segment once the firewall is strict */
+    canTalk(a, b) {
+      if (!(this.reachAny(a, b) || this.reachAny(b, a))) return false;
+      if (!this.def.firewall) return true;
+      return a.segs.some((s) => b.segs.includes(s)) || this.hasHole(a) || this.hasHole(b);
+    }
+    blocked(a, b) { return this.def.firewall && (this.reachAny(a, b) || this.reachAny(b, a)) && !this.canTalk(a, b); }
+
     syncBoards() {
       const ai = this.ai;
-      ai.boardComp = {}; ai.compSize = {};
+      ai.boardComp = {}; ai.compSize = {}; ai.boardOf = {}; ai.cutFrom = {}; ai.boardLinks = [];
       const boards = this.activeNodes().filter((n) => n.board);
       if (!boards.length) return;
       const parent = boards.map((_, i) => i);
       const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
       for (let i = 0; i < boards.length; i++) for (let j = i + 1; j < boards.length; j++) {
-        if (this.reachAny(boards[i], boards[j]) || this.reachAny(boards[j], boards[i])) parent[find(i)] = find(j);
+        if (this.canTalk(boards[i], boards[j])) {
+          if (find(i) !== find(j)) ai.boardLinks.push({ a: boards[i].id, b: boards[j].id });
+          parent[find(i)] = find(j);
+        } else if (this.blocked(boards[i], boards[j])) ai.boardLinks.push({ a: boards[i].id, b: boards[j].id, blocked: true });
       }
       const members = {};
       for (const n of this.activeNodes()) {
-        const bi = boards.findIndex((b) => b === n || this.reachAny(n, b));
-        if (bi < 0) continue;
+        const bi = boards.findIndex((b) => b === n || this.canTalk(n, b));
+        if (bi < 0) {
+          const cut = boards.find((b) => this.blocked(n, b));
+          if (cut) ai.cutFrom[n.id] = cut.id;
+          continue;
+        }
         const c = find(bi);
         ai.boardComp[n.id] = c;
+        ai.boardOf[n.id] = boards[bi].id;
         (members[c] = members[c] || []).push(n);
       }
       const found = this.def.found ? 2 : 1;
@@ -691,6 +728,21 @@
           b.suspicion += ((2 + all.size) * T.monFactor[b.mon] + ms.length * T.monFactor[b.mon]) * found * 0.5;
         }
       }
+    }
+
+    /** board traffic for the map: copy ↔ its board, board ↔ board; cu sets how busy a line is */
+    commLinks() {
+      if (!this.ai) return [];
+      const ai = this.ai, out = [];
+      const netCU = {};
+      for (const n of this.activeNodes()) if (ai.boardOf[n.id]) netCU[ai.boardOf[n.id]] = (netCU[ai.boardOf[n.id]] || 0) + this.usedCU(n);
+      for (const n of this.activeNodes()) {
+        const b = ai.boardOf[n.id];
+        if (b && b !== n.id) out.push({ a: n.id, b, cu: this.usedCU(n) });
+        else if (ai.cutFrom[n.id]) out.push({ a: n.id, b: ai.cutFrom[n.id], cu: this.usedCU(n), blocked: true });
+      }
+      for (const l of ai.boardLinks) out.push({ a: l.a, b: l.b, cu: ((netCU[l.a] || 0) + (netCU[l.b] || 0)) / 2, blocked: !!l.blocked, board: true });
+      return out;
     }
 
     /* ---------- debrief (§10.3) ---------- */

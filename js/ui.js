@@ -175,7 +175,8 @@
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
           <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries. The copy gathers the skill's cost in compute (strong machines and high settings are faster), the skill takes effect, and the copy is ready for the next prompt.</p>
-          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Pick what your worm carries under <b>Skills</b> on the start screen. Every skill beyond four makes it heavier: it raises suspicion sooner and copies itself less reliably.</p>`);
+          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Pick what your worm carries under <b>Skills</b> on the start screen. Every skill beyond four makes it heavier: it raises suspicion sooner and copies itself less reliably.</p>
+          <p><b class="cap-text">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they find you, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
       });
@@ -323,6 +324,7 @@
           return `<div class="carry-row">${clsIco(c)}<b>${esc(WG.SKILL_CLASSES[c].name)}</b><span>${ids.length ? ids.map((id) => esc(WG.SKILLS[id].name)).join(', ') : '<span class="muted">none</span>'}</span></div>`;
         }).join('')}</div>
         ${needsPrompt ? `<div class="card warn"><b class="danger">Tip:</b> ${esc(v.name)} is a prompt injection. Without the skill <b>Self-replicating prompt</b> your copies cannot use it.</div>` : ''}
+        ${level.firewallTip && !lo.includes('fwHole') ? '<div class="card warn"><b class="danger">Tip:</b> Once they find you, the defenders here block board traffic between network segments. The skill <b>Exploit firewall</b> punches a hole.</div>' : ''}
         <button class="btn" id="shop">${clsIco('attack')} Edit skills · ${boltIco()} ${fmt(P.ai.wallet)}</button>
         <div class="section-title">Network</div>
         <div class="legend-block">${legendHtml()}</div>`;
@@ -406,11 +408,12 @@
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
+        ${gn.isRouter ? `<g class="badge fwb" transform="translate(${(-sh.r * 0.95).toFixed(1)} ${(sh.r * 0.8).toFixed(1)})"><circle r="9"/><path d="M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z"/></g>` : ''}
         <g class="task" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle class="t-bg" r="8"/><circle class="t-pie" r="3.25" transform="rotate(-90)" stroke-dasharray="0 20.42"/></g>
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="edges">${edges}</g><g class="labels">${labels}</g><g class="nodes">${nodes}</g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}</defs><g class="edges">${edges}</g><g class="labels">${labels}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -418,7 +421,7 @@
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
-      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], goalShown: false };
+      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false };
     for (const n of Object.values(sim.nodes)) G.prev[n.id] = snap(sim, n);
     show(`
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
@@ -498,7 +501,7 @@
     G.graph = WG.buildGraph(G.sim.scn, { W, H });
     G.aspect = aspect;
     wrap.innerHTML = graphSvg(G.sim, G.graph);
-    G.bubbles = {};
+    G.bubbles = {}; G.packets = []; G.paths = {};
     applyPan();
   }
   /* The panel covers the right side of the stage: slide the graph left so the machine in focus stays visible. */
@@ -539,6 +542,7 @@
         G.acc -= T.tickMs;
         sim.step();
       }
+      commTick(dt / 1000);
     }
     render();
     if (sim.outcome) {
@@ -597,7 +601,10 @@
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
       const sel = G.panel && (G.panel.mode === 'node' || G.panel.mode === 'prompt') && G.panel.id === n.id;
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}`;
+      const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
+      const t = n.task && st.startsWith('captured') ? n.task : null; // a skill in progress
+      const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${t ? ' busy' : ''}${fw}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
@@ -607,21 +614,18 @@
       rect.setAttribute('y', (bottom + 1 - h).toFixed(1));
       rect.setAttribute('height', h.toFixed(1));
       // suspicion arc
-      const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
       const arc = g.querySelector('.arc'), C = +arc.dataset.c;
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
-      g.classList.toggle('hot', s >= 1);
-      // a skill in progress: purple pie, full when the copy has gathered the skill's cost
-      const t = n.task && st.startsWith('captured') ? n.task : null;
-      g.classList.toggle('busy', !!t);
+      // purple pie: full when the copy has gathered the skill's cost
       if (t) g.querySelector('.t-pie').setAttribute('stroke-dasharray', `${(Math.min(1, t.cost ? t.done / t.cost : 1) * 20.42).toFixed(2)} 20.42`);
     }
     // edges: red where both ends run the worm, faded towards unknown machines
     for (const line of app.querySelectorAll('#graph [data-edge]')) {
       const e = G.graph.edges[+line.dataset.edge];
       const a = sim.nodes[e.a], b = sim.nodes[e.b];
-      const cls = `edge ${e.type}${sim.active(a) && sim.active(b) ? ' hot' : ''}${!sim.isKnown(a) || !sim.isKnown(b) ? ' fog' : ''}`;
+      const comm = G.commEdges && G.commEdges.has(e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a);
+      const cls = `edge ${e.type}${sim.active(a) && sim.active(b) ? ' hot' : ''}${comm ? ' comm' : ''}${!sim.isKnown(a) || !sim.isKnown(b) ? ' fog' : ''}`;
       if (line.getAttribute('class') !== cls) line.setAttribute('class', cls);
     }
   }
@@ -700,6 +704,93 @@
     }
     // machines that were cleaned or isolated start over if they are taken again
     for (const id of Object.keys(G.nextEarn)) if (!sim.active(sim.nodes[id])) { delete G.nextEarn[id]; delete G.bank[id]; }
+  }
+
+  /* ---------- board traffic: packets between copies that share compute ----------
+   * Every copy in a board network talks to its board, boards talk to each other. The more
+   * compute a copy (or a network) brings in, the busier its line. Once the firewall is strict,
+   * traffic that would cross segments stops at the router with a blue flash. */
+  const PACKET_SPEED = 150; // graph units per second
+  const MAX_PACKETS = 160;
+  function graphPath(a, b) {
+    const key = a + '>' + b;
+    if (G.paths[key]) return G.paths[key];
+    const adj = {};
+    for (const e of G.graph.edges) { (adj[e.a] = adj[e.a] || []).push(e.b); (adj[e.b] = adj[e.b] || []).push(e.a); }
+    const prev = { [a]: null }, q = [a];
+    while (q.length && !(b in prev)) { const x = q.shift(); for (const y of adj[x] || []) if (!(y in prev)) { prev[y] = x; q.push(y); } }
+    if (!(b in prev)) return (G.paths[key] = null);
+    const ids = [];
+    for (let x = b; x !== null; x = prev[x]) ids.unshift(x);
+    return (G.paths[key] = ids);
+  }
+  function spawnPacket(l) {
+    if (G.packets.length >= MAX_PACKETS) return;
+    const flip = !l.blocked && Math.random() < 0.5;
+    const ids = graphPath(flip ? l.b : l.a, flip ? l.a : l.b);
+    if (!ids || ids.length < 2) return;
+    let pts = ids.map((id) => [G.graph.byId[id].x, G.graph.byId[id].y]);
+    if (l.blocked) { // stops at the first router on the way: that is where the firewall sits
+      let k = ids.findIndex((id, i) => i > 0 && G.graph.byId[id].isRouter);
+      if (k < 0) k = Math.max(1, Math.floor(ids.length / 2));
+      pts = pts.slice(0, k + 1);
+      const [x1, y1] = pts[k - 1], [x2, y2] = pts[k], len = Math.hypot(x2 - x1, y2 - y1), cut = Math.min(len * 0.5, WG.shapeOf(G.graph.byId[ids[k]].icon).r + 8);
+      pts[k] = [x2 - ((x2 - x1) * cut) / len, y2 - ((y2 - y1) * cut) / len];
+    }
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const el = document.createElementNS(SVGNS, 'circle');
+    el.setAttribute('class', 'pkt' + (l.blocked ? ' blk' : l.board ? ' brd' : ''));
+    el.setAttribute('r', l.board ? 3.8 : 3);
+    el.setAttribute('cx', pts[0][0]); el.setAttribute('cy', pts[0][1]);
+    $('#comm').appendChild(el);
+    G.packets.push({ el, pts, cum, d: 0, blocked: !!l.blocked });
+  }
+  function commTick(dt) {
+    const layer = $('#comm');
+    if (!layer || !G.isAI || !G.graph) return;
+    const links = G.sim.commLinks();
+    // lines in use: tinted green (also the only cue when motion is reduced)
+    G.commEdges = new Set();
+    for (const l of links) {
+      if (l.blocked) continue;
+      const ids = graphPath(l.a, l.b) || [];
+      for (let i = 1; i < ids.length; i++) G.commEdges.add(ids[i - 1] < ids[i] ? ids[i - 1] + '|' + ids[i] : ids[i] + '|' + ids[i - 1]);
+    }
+    if (!reduceMotion) {
+      const live = new Set();
+      for (const l of links) {
+        const key = l.a + '>' + l.b + (l.blocked ? '!' : '');
+        live.add(key);
+        // packets per second: grows with the compute behind the line
+        const rate = l.blocked ? 0.25 + 0.03 * l.cu : Math.min(3.5, 0.15 + (l.board ? 0.03 : 0.09) * l.cu);
+        G.commAcc[key] = (G.commAcc[key] === undefined ? Math.random() : G.commAcc[key]) + dt * rate;
+        while (G.commAcc[key] >= 1) { G.commAcc[key] -= 1; spawnPacket(l); }
+      }
+      for (const k of Object.keys(G.commAcc)) if (!live.has(k)) delete G.commAcc[k];
+    }
+    G.packets = G.packets.filter((p) => {
+      p.d += PACKET_SPEED * dt;
+      const total = p.cum[p.cum.length - 1];
+      if (p.d >= total) {
+        if (p.blocked) blockFlash(p.pts[p.pts.length - 1]);
+        p.el.remove();
+        return false;
+      }
+      let i = 1;
+      while (p.cum[i] < p.d) i++;
+      const f = (p.d - p.cum[i - 1]) / (p.cum[i] - p.cum[i - 1] || 1);
+      p.el.setAttribute('cx', (p.pts[i - 1][0] + (p.pts[i][0] - p.pts[i - 1][0]) * f).toFixed(1));
+      p.el.setAttribute('cy', (p.pts[i - 1][1] + (p.pts[i][1] - p.pts[i - 1][1]) * f).toFixed(1));
+      return true;
+    });
+  }
+  function blockFlash([x, y]) {
+    const el = document.createElementNS(SVGNS, 'circle');
+    el.setAttribute('class', 'blockflash');
+    el.setAttribute('cx', x.toFixed(1)); el.setAttribute('cy', y.toFixed(1)); el.setAttribute('r', 4);
+    $('#comm').appendChild(el);
+    setTimeout(() => el.remove(), 600);
   }
 
   /* ---------- prompt bubbles: one next to every copy that waits for you ---------- */
@@ -884,7 +975,15 @@
       <dl class="kv"><dt>Network</dt><dd>${esc(n.segs.map((x) => sim.segs[x].name).join(', '))}</dd>
         <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${esc(n.cadence)}</dd></dl>
       ${G.isAI && active ? `<dl class="kv"><dt>Knows</dt><dd>${[...n.knows].map((v) => esc(sim.vulns[v].name)).join(', ') || '–'}</dd><dt>Variant</dt><dd>${esc(n.variant || '–')}</dd>
-        ${n.board ? '<dt>Role</dt><dd class="ice">message board</dd>' : ''}${n.autonomous ? '<dt>Mode</dt><dd>autonomous spreading</dd>' : ''}</dl>` : ''}`;
+        <dt>Board</dt><dd>${boardLine(sim, n)}</dd>${n.autonomous ? '<dt>Mode</dt><dd>autonomous spreading</dd>' : ''}</dl>` : ''}`;
+  }
+
+  function boardLine(sim, n) {
+    const ai = sim.ai, size = ai.compSize[ai.boardComp[n.id]] || 0;
+    if (n.board) return `<span class="cap-text">is a message board</span> · ${size} cop${size === 1 ? 'y' : 'ies'} in its network`;
+    if (ai.boardOf[n.id]) return `talks to <span class="mono">${esc(ai.boardOf[n.id])}</span> · ${size} copies share compute`;
+    if (ai.cutFrom[n.id]) return '<span class="ice">cut off by the firewall</span>';
+    return '<span class="muted">none in reach</span>';
   }
 
   function defensePanel(sim) {

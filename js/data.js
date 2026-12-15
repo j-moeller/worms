@@ -71,6 +71,7 @@
     prompt: { name: 'Self-replicating prompt', cls: 'attack', kind: 'action', cost: 8, price: 400, info: 'Mail a prompt injection to an AI assistant. Infected assistants keep spreading it.' },
     credentials: { name: 'Steal credentials', cls: 'attack', kind: 'action', cost: 14, price: 600, info: 'On the directory server: log in to clients instead of breaking in.' },
     autonomous: { name: 'Autonomous spreading', cls: 'attack', kind: 'upgrade', cost: 16, price: 300, info: 'This copy scans and exploits on its own, like a classic worm. Noisy.' },
+    fwHole: { name: 'Exploit firewall', cls: 'attack', kind: 'action', cost: 16, price: 500, info: 'Once the defenders tighten the firewall: punch a hole for this copy\'s segment so its copies reach message boards elsewhere again. The admins close it after 6 days.' },
     kitPrinter: { name: 'Exploit kit: printers', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot (n-day, printers).' },
     kitTV: { name: 'Exploit kit: smart TVs', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static (n-day, smart TVs).' },
     kitRouter: { name: 'Exploit kit: routers', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass (n-day, routers).' },
@@ -108,6 +109,7 @@
     settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 },
     // load: every skill a worm carries beyond the four it starts with makes it noisier and copies less reliably
     loadBase: 4, loadNoisePer: 0.1, loadRelPer: 0.06,
+    firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules after Found (AI-worm): board traffic stays inside a segment
     recodeCooldownDays: 5, researchCooldownDays: 3, // one copy at a time, then a pause: pooled skills cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,
     containedRampPerDay: 0.15, // defenders escalate over time
@@ -242,11 +244,11 @@
     },
     {
       id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1000,
-      teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" in the shop to use the Parrot zero-day.',
+      teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" on the Skills screen to use the Parrot zero-day.',
     },
     {
-      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 4300,
-      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in.',
+      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 3000, firewallTip: true,
+      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in. Once they find you, the firewall splits your boards.',
     },
   ];
 

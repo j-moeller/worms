@@ -5,8 +5,10 @@
 > - Every skill belongs to one of four **classes**: attack, stealth, reconnaissance, coordination.
 > - **LLM prompts replace timed decision events.** Every copy waits for its own prompt; the player may pick **any carried skill**. The copy gathers the skill's **cost in compute**, the skill takes effect, and the next prompt is ready. No timer, no random picks.
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
+> - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
+> - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
 >
-> See §5.2, §7.9.2 and §7.10.
+> See §5.2, §7.9.2, §7.9.3, §7.10 and §7.15.4.
 >
 > **In 0.6:**
 > - Once the worm is **found**, one **Contained bar** runs. *Re-code* (mutation) and every newly found CVE push it back. When it is full, the round ends.
@@ -802,6 +804,8 @@ This is the stealth-vs-compute trade-off. Turning the GPU server to High makes t
   - **Being a board is risky in itself.** A board's suspicion rises every day, more so the more items (known exploits) it holds. A rich board is valuable and conspicuous (§8.4).
   - Sync traffic adds noise on the board, and also at the `via` node for syncs across segments.
   - Once the incident is *Found*, defenders recognise board traffic, and board noise doubles.
+  - **Strict firewall rules:** two days after *Found*, the defenders block board traffic between segments (§7.15.4). A copy then only reaches boards in its own segment; board networks split up, and with them the compute bonus, the pooled compute for re-code and research, and the shared findings. Infecting machines across segments still works: the worm can still spread, it just cannot coordinate. *Exploit firewall* (§7.10) opens a hole for the copy's segment for 6 days.
+- **On the map:** every copy in a board network sends small green packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted green. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
   - Isolating a board cuts its part of the worm off from new findings and from the compute bonus.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
 - **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has become too rich can be turned Off (it stops syncing, and its suspicion decays). A *Demote board* option that wipes its contents is an open idea (§12).
@@ -845,7 +849,7 @@ Every skill belongs to one **class**:
 
 | Class | What it is for | Skills |
 |---|---|---|
-| **Attack** | Spread to new machines | Exploit, Self-replicating prompt, Steal credentials, Autonomous spreading, exploit kits |
+| **Attack** | Spread to new machines | Exploit, Self-replicating prompt, Steal credentials, Autonomous spreading, Exploit firewall, exploit kits |
 | **Stealth** | Stay hidden, slow the defenders | Lie low, Decoy, Ticket flood, Mail to spam, Re-code, Low profile |
 | **Reconnaissance** | Find machines and weaknesses | Recon, Research vulnerability |
 | **Coordination** | Copies working together | Message board, Efficient scheduling |
@@ -887,7 +891,7 @@ interface Skill {
 | Self-replicating prompt | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
 | Re-code | action | 60 (to unlock) | Incident is *Found*; thinking node uses ≥ 20 CU | New variant for this node and every offspring reachable through boards; Contained bar −20 % (in proportion to the share rewritten); no cost (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
 | Compute link | upgrade | 60 | Another infected node is reachable | Lends CU to it (§7.9.4) | Distributed computing |
-| Open firewall | action | 50 | Node has `edgeControl` | Adds one channel to a link that the node enforces | Network devices are computers too |
+| Exploit firewall | action | 500 (prototype) | Strict firewall rules are up; this copy's segment has no hole yet | Board traffic from this copy's segment crosses the firewall again for 6 days; +15 heat on the copy. Run cost 16. | Firewalls and network devices are software too |
 | Steal credentials | action | 60 | Node is the AD server | `domainControl` (§7.4.2) | Why AD is the "keys to the kingdom" |
 | Hijack deployment | action | 60 | Node is the management server | `softwareDeploy` | Abusing legitimate admin tools |
 | Poison repository | action | 80 | Node is the git server | `codeHub` | Supply-chain attacks |
@@ -1147,6 +1151,7 @@ Countermeasures are what the blue team does to **stall the attacker** (the red t
 | Bring down the VPN | 4 | Remote-access links cut | Home office impossible |
 | Take the mail server offline | 4 | Mail relay stops: no mail exploits, no self-replicating prompts, no board syncs over mail, *Mail to spam* ends | Company unreachable by mail |
 | Shut non-essential hops | 4 | Links flagged `essential: false` are closed (e.g. Dev ↔ Office `print`) | Printing and other conveniences stop |
+| Strict firewall rules | 3 (+2 days) | AI-worm: board traffic between segments is blocked; board networks split per segment (§7.9.3). Lasts for the rest of the round; *Exploit firewall* opens temporary holes. | Cross-team tools and shares need firewall tickets |
 | Segment quarantine | 6 | A whole segment's links are closed | A department stops working |
 | Password reset (domain-wide) | 4+ | `domainControl` (stolen credentials) no longer works | Everyone has to log in again |
 | Reimage | 3+ | Clean node, apply all available patches (§8.5) | — |
@@ -1413,6 +1418,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Skill costs (CU) | Recon 3, Lie low 3, Exploit 6, Self-replicating prompt 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Steal credentials 14, Autonomous spreading 16, Re-code 24, Research 40 |
 | Pooled skills | Re-code, Research: board network's compute; one at a time; cooldown 5 d / 3 d |
 | Payload weight | 4 skills standard; per extra skill +10 % noise, −6 % replication |
+| Strict firewall rules | 2 days after *Found* (AI-worm); holes from *Exploit firewall* last 6 days |
 | Message board noise | Per day: (2 base + 1 per item held) × monitoringFactor, plus 1 × monitoringFactor per syncing node; ×2 once Found |
 | Message board compute bonus | +5 % per other offspring in the same board network, max +100 % |
 | Investigation meter | Base +2 % per day; +5 % per detected node (+10 % if value 3) |

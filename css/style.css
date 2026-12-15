@@ -152,6 +152,7 @@ p { margin: 0; }
 svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; touch-action: manipulation; transition: transform .25s ease-out; }
 .edge { stroke: #2A2F38; stroke-width: 2; }
 .edge.backbone { stroke: #353B46; stroke-width: 3; }
+.edge.comm { stroke: #2B5A37; }
 .edge.hot { stroke: var(--cap); stroke-opacity: .75; }
 .edge.fog { stroke-opacity: .25; }
 .seg-label { fill: var(--muted); font: 600 14px var(--mono); letter-spacing: .1em; text-transform: uppercase; text-anchor: middle; opacity: .5; pointer-events: none; }
@@ -174,7 +175,20 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd .badge circle { stroke: var(--bg); stroke-width: 2; }
 .nd .badge path { fill: none; stroke-width: 2; stroke-linecap: round; }
 .nd.detected .badge.det { display: block; } .nd .badge.det circle { fill: var(--danger); } .nd .badge.det path { stroke: #0A0B0D; }
-.nd.board .badge.brd { display: block; } .nd .badge.brd circle { fill: var(--ice); } .nd .badge.brd path { stroke: #0A0B0D; }
+.nd.board .badge.brd { display: block; } .nd .badge.brd circle { fill: var(--cap-light); } .nd .badge.brd path { stroke: #0A0B0D; }
+/* firewall: a shield on routers while the strict rules are up (dashed while a hole is open) */
+.nd.fw .badge.fwb { display: block; }
+.nd .badge.fwb circle { fill: var(--ice); }
+.nd .badge.fwb path { fill: #0A0B0D; stroke: none; }
+.nd.fw-open .badge.fwb circle { fill: var(--bg); stroke: var(--ice); stroke-dasharray: 3 2; }
+.nd.fw-open .badge.fwb path { fill: var(--ice); }
+/* board traffic: green packets, brighter between boards; blocked ones are blue and stop at the firewall */
+#comm { pointer-events: none; }
+.pkt { fill: var(--cap-light); stroke: rgba(76,227,107,.28); stroke-width: 4; paint-order: stroke; }
+.pkt.brd { fill: #C9FFD4; stroke: rgba(76,227,107,.35); }
+.pkt.blk { fill: var(--ice); stroke: rgba(79,195,247,.3); }
+.blockflash { fill: none; stroke: var(--ice); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: blockflash .6s ease-out forwards; }
+@keyframes blockflash { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(2.6); } }
 /* a skill in progress: purple pie in the lower right corner */
 .nd .task { display: none; pointer-events: none; }
 .nd.busy .task { display: block; }

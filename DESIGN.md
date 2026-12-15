@@ -784,7 +784,7 @@ This is the stealth-vs-compute trade-off. Turning the GPU server to High makes t
   - After stage 2 of any timer, defenders recognise board traffic, and board noise doubles.
   - Isolating a board cuts its part of the worm off from new findings.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
-- **Trade-off:** several small boards are harder to spot than one large one, but findings take longer to reach everyone. The player may want to retire a board that has become too rich: demote it, or let it go dormant.
+- **Trade-off:** several small boards are harder to spot than one large one, but findings take longer to reach everyone. A board that has become too rich can be turned Off (it stops syncing, and its suspicion decays). A *Demote board* option that wipes its contents is an open idea (§12).
 - **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and both traffic and stored data can be detected.
 
 #### 7.9.4 Compute links (draft, idea in progress)
@@ -1306,11 +1306,12 @@ There is no global difficulty setting. These values are the defaults; a level ca
    - Does pausing stop the 30-second countdown?
    - How many events per minute stay fun on a phone?
 8. **Compute links:** the design is still in progress (§7.9.4).
-9. **Knowledge per offspring:** only exploits are local for now. Should map knowledge be local too?
-10. **Shop vs. decision pool:** how large should the starting pool be? Does buying a skill only make it *possible* in decisions, or also more likely?
-11. **Sound design.**
-12. **Content of the institute and paper links** (§4.2, §10.4).
-13. **Languages** beyond English.
-14. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
+9. **Retiring boards:** add a *Demote board* option that wipes its contents, or is turning it Off enough?
+10. **Knowledge per offspring:** only exploits are local for now. Should map knowledge be local too?
+11. **Shop vs. decision pool:** how large should the starting pool be? Does buying a skill only make it *possible* in decisions, or also more likely?
+12. **Sound design.**
+13. **Content of the institute and paper links** (§4.2, §10.4).
+14. **Languages** beyond English.
+15. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
 
 *To be continued.*

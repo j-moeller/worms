@@ -1,7 +1,8 @@
 # Design Document — Educational Worm Game (working title TBD)
 
-> **Status:** Draft 0.4 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.4:** the AI-worm is decentralised. The player sets the compute of each infected node and answers timed **decision events** (random choice after 30 s). Findings spread through **message boards**, offspring can **mutate** against signatures, and **compute links** are a first draft (§5.2, §7.9, §7.10).
+> **Status:** Draft 0.5 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **New in 0.5:** the defenders work along **two dimensions**: the **detection track** (antivirus scanners kill known variants; only an expensive *Re-code* saves the worm) and the **CVE track** (patches block movement). See §7.15.
+> **Since 0.4:** the AI-worm is decentralised. The player sets the compute of each infected node and answers timed **decision events** (random choice after 30 s). Findings spread through **message boards**, offspring can **mutate** against signatures, and **compute links** are a first draft (§5.2, §7.9, §7.10).
 > **Since 0.3:** every level has a compute goal; both modes are open from the start; there is no global difficulty setting.
 > Sections marked **TBD** are open and will be continued.
 
@@ -280,8 +281,8 @@ After INFECT:
 │ │ share findings with Dev LAN  │ │
 │ └──────────────────────────────┘ │
 │ ┌──────────────────────────────┐ │
-│ │ REWRITE OFFSPRING            │ │  option 3
-│ │ new variant · evades sigs    │ │
+│ │ RE-CODE (emergency)          │ │  option 3
+│ │ new variant · −70 CU         │ │
 │ └──────────────────────────────┘ │
 │  no choice in time → random pick │
 └──────────────────────────────────┘
@@ -298,7 +299,7 @@ After INFECT:
 | How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **decisions of its LLMs**: every infected node thinks and offers choices (exploit a neighbour, share findings, mutate …) |
 | Behaviour | **Fixed at creation (static)** | **Adaptive:** decides per infected node |
 | Knows the network? | No; it scans blindly | Partly: each copy knows what it inherited or learned; message boards share findings |
-| Reacts to defence? | No | Yes: rewrites its offspring, lowers its compute, lies low, researches new vulnerabilities |
+| Reacts to defence? | No | Yes: re-codes itself, lowers its compute, lies low, researches new vulnerabilities |
 | Player role | Designer: build, release, watch | **The LLMs** of all its copies: set compute per node, answer decision events |
 | Compute (CU) | **The measure of success:** earned by infected machines; reaching the goal marks the level as played. Not a currency. | **The currency:** earned by infected machines; spent on skills and tools; reaching the goal unlocks the next level |
 | Real-world reference | Morris worm (1988), Code Red (2001), Slammer (2003), WannaCry (2017) | Morris II (2024, a research prototype that spreads through GenAI-powered apps) |
@@ -319,10 +320,12 @@ After INFECT:
   1. **Set compute per node** (Off, Low, Medium, High). More compute means more income and more thinking, but also more noise. This is the stealth-vs-compute trade-off.
   2. **Answer decision events.**
      - While the worm thinks, decision events pop up regularly, more often the more compute it uses.
-     - Each event offers three skills for one node: for example, exploit a neighbour, promote the node to a message board, or rewrite its offspring.
+     - Each event offers three skills for one node: for example, exploit a neighbour, promote the node to a message board, or re-code the worm.
      - The player has **30 seconds** to choose; otherwise **a random option is chosen**.
 - **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
-- **Mutation:** offspring can be rewritten so that signature-based detection (antivirus) no longer recognises them (§7.9.5).
+- **Two threats:**
+  - **Antivirus scanners** kill every offspring whose variant they know. Only an expensive **re-code** saves the worm (§7.9.5).
+  - **Patches** close the doors it uses to move (§7.15).
 - **Compute is the currency.**
   - Earned compute counts towards the level's goal; reaching it unlocks the next level.
   - It is also spent in the shop on new skills, which then appear in decision events (§7.10).
@@ -657,7 +660,7 @@ interface VulnTimer {
 |---|---|---|---|---|
 | 0 | **Unknown** (zero-day) | The vulnerability is first used | — | Zero-days |
 | 1 | **Misbehaviour detected** | Evidence ≥ threshold: detected nodes that were infected via this vulnerability (§8.4) | SOC on alert. Monitoring +1 in affected segments. Detected nodes get **isolated**. | Monitoring and anomaly detection |
-| 2 | **Behaviour analysed** | 3 days after stage 1 | **Signatures** for the malware variants seen on detected nodes (§7.9.5): endpoint security raises suspicion on every infected node. Cleanup (reimaging) starts. AI-worm message-board traffic is recognised (board noise ×2). | Malware analysis and signatures |
+| 2 | **Behaviour analysed** | 3 days after stage 1 | Cleanup (reimaging) starts. *Signatures and scanners belong to the detection track (§7.15.1).* AI-worm message-board traffic is recognised (board noise ×2). | Malware analysis and signatures |
 | 3 | **Responsible disclosure started** | 2 days after stage 2 | None yet (the vendor is working on a fix) | Coordinated disclosure and embargo |
 | 4 | **CVE assigned** | 7 days after stage 3 | Advisory published; nodes with `fast` patch cadence apply a **workaround** (they count as patched) | The CVE system |
 | 5 | **Patch released** | 10 days after stage 4 | **Rollout:** each node gets patched after a delay set by its cadence (§11.1). Patched nodes are immune. | Patch management |
@@ -666,7 +669,7 @@ interface VulnTimer {
 Notes:
 
 - **Durations of time-based stages** come from the tunables (a level may override them) and are shortened by pressure: more detected nodes, or detections on high-value nodes (§11.1).
-- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. Stage 2 also produces *signatures* of the malware variants seen so far. An AI-worm can **rewrite its offspring** to make those signatures useless, and can slow down analysis during stage 1, **but nothing undoes a patch.** That is the key learning moment.
+- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. The *malware* is handled by the separate detection track (§7.15.1). An AI-worm can **re-code** itself to escape the scanners, **but nothing undoes a patch.** That is the key learning moment.
 - **Patching doesn't clean an infection.** It prevents re-infection. Exception: malware without `persistence` is wiped by the reboot that comes with a patch.
 - **N-day timers** start directly at stage 6.
 - **UI:** one compact row per active vulnerability with six stage pips. The current stage is yellow, and a fill shows progress towards the next one. Tapping a row opens the explanation.
@@ -805,13 +808,15 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 #### 7.9.5 Mutation & variants
 
 - **Variants:** every offspring runs a variant of the worm's code, inherited from its parent. In worm mode there is only one variant.
-- **Rewrite offspring** (a decision): the node rewrites its own code and that of its future offspring. This creates a **new variant**.
-- **Signatures** (antivirus, endpoint security):
-  - From stage 2, defenders hold a signature for every variant seen on a detected node. Nodes running a known variant get signature pressure (§8.4).
-  - A new variant stays unknown until one of its nodes is detected; analysts then need a day to create its signature.
-- **Rewrite during stage 1:** a rewrite while a timer is in stage 1 also sets that timer back by 50 %.
+- **Antivirus scanners kill.** Once a signature for a variant is deployed, scanners remove that variant from every node they scan (§7.15.1). The node becomes clean, though not patched. If every offspring is killed, the round is over.
+- **Re-code** (a decision) is the only escape. It is deliberately **expensive**:
+  - **Who is rewritten:** the thinking node, plus **every offspring it can reach through message boards**. All of them, and their future offspring, get a **new variant**. Offspring that can't be reached keep the old variant and stay exposed.
+  - **Requirements:** the thinking node needs at least 20 used CU, which in practice means a GPU node on High.
+  - **Price:** paid from the wallet: 30 CU plus 5 CU per offspring rewritten.
+  - **Always offered:** when a signature exists for a variant that is still running, every decision event carries a *Re-code* option, if it is affordable and the thinking node is strong enough. So it is a guaranteed emergency option, not luck.
+- **A new variant is unknown again.** The detection track has to start over for it: a new sample from a detected node, then a new signature (§7.15.1).
 - **Debrief:** a **family tree** of offspring, coloured by variant, shows how the worm spread and mutated.
-- **Lesson:** polymorphic code defeats signatures, but not patches, and it can't hide behaviour forever.
+- **Lesson:** polymorphic code defeats signatures, but it costs a lot of computing power, it needs communication to reach every copy, and it doesn't undo patches.
 
 ### 7.10 Skills: pool & shop
 
@@ -854,7 +859,7 @@ interface Skill {
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board (§7.9.3) | Decentralised command and control |
 | Autonomous spreading | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
 | Self-replicating prompt | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
-| Rewrite offspring | action | 60 | — | New variant for this node and its future offspring (§7.9.5) | Signatures vs. polymorphism |
+| Re-code | action | 60 (to unlock) | A signature exists for a running variant; thinking node uses ≥ 20 CU; affordable | New variant for this node and every offspring reachable through boards; costs 30 CU + 5 CU per offspring (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
 | Compute link | upgrade | 60 | Another infected node is reachable | Lends CU to it (§7.9.4) | Distributed computing |
 | Open firewall | action | 50 | Node has `edgeControl` | Adds one channel to a link that the node enforces | Network devices are computers too |
 | Steal credentials | action | 60 | Node is the AD server | `domainControl` (§7.4.2) | Why AD is the "keys to the kingdom" |
@@ -1049,11 +1054,29 @@ interface InfoCard {
 
 ### 7.15 Incident response: the defender's state machine (draft)
 
-> Draft from the design discussion, still in progress. It adds a **global** company response to the **per-node** suspicion ("heat"). How it merges with the per-vulnerability timeline (§7.7) is open (§12).
+> Draft from the design discussion, still in progress. It adds a **global** company response to the **per-node** suspicion ("heat"). The response works along **two dimensions** (§7.15.1).
 
 **Why.** Suspicion per node is realistic, and every network request raises it. But on its own it has a loophole: a worm that spreads widely with low compute keeps every node cool and is never caught. The game needs a **global clock that always runs**, so that stealth buys time but never immunity.
 
-#### 7.15.1 Investigation meter & the internal security team
+#### 7.15.1 Two dimensions: detection and CVE
+
+Once the security team has found the worm (state *Found*, §7.15.3), it attacks it on two independent tracks:
+
+| | **Detection track** (the malware) | **CVE track** (the vulnerability) |
+|---|---|---|
+| Question | Can scanners recognise the worm's code? | Can the worm still get in? |
+| Starts | Analysts take a **sample** from a detected node | The vulnerability is reported to the vendor |
+| Steps | Sample → signature deployed (≈ 2 days) → scans roll out node by node | Disclosure → CVE → patch → rollout (§7.7) |
+| Effect | **Kills** every offspring of a known variant on scanned nodes. When all are gone, the **round ends**. | **Blocks movement:** patched nodes can't be infected through that vulnerability. Infected nodes stay infected. |
+| Per | Malware **variant** | **Vulnerability** |
+| Counter-play | ***Re-code*** (expensive, §7.9.5): a new variant, and the track starts over | Research a **new vulnerability** (§7.10): a new CVE track starts |
+| Can't be escaped by | Patches | Re-coding |
+
+- **Scan rollout:** each node running a signed variant is scanned after a delay set by its monitoring: level 3 after half a day, level 2 after 1 day, level 1 after 3 days. **Unmonitored devices (level 0) are never scanned.** Infected printers and TVs therefore survive, which is realistic and a debrief lesson.
+- **UI:** two bars in the top area, *Detection* (per variant) and *Patch* (per vulnerability).
+- **Worm mode:** a worm can't re-code, so once its signature is out, it dies everywhere except on unscanned devices.
+
+#### 7.15.2 Investigation meter & the internal security team
 
 - **One global investigation meter** (0–100 %), driven by the company's internal security team: SOC analysts and internal pentesters (the blue team).
 - **It always advances at a slow base rate** (routine audits, scheduled pentests), even when the worm is silent.
@@ -1067,7 +1090,7 @@ interface InfoCard {
   - Lesson: alert fatigue, and the limits of a security team.
 - **The meter's thresholds move the incident through the states below.** The step to *Found* is the ultimate round timer: once the team has found the vulnerability and the worm, the end of the round is in sight.
 
-#### 7.15.2 States
+#### 7.15.3 States
 
 ```
 Unknown → Weird behaviour → Suspicion raised → Found → High priority
@@ -1079,17 +1102,17 @@ Unknown → Weird behaviour → Suspicion raised → Found → High priority
 | 0 | **Unknown** | Round start | None. The meter runs at its base rate. |
 | 1 | **Weird behaviour** | A node's heat crosses 50 %, or the meter reaches 10 % | Helpdesk tickets ("my PC is slow"). Monitoring +1 on the affected nodes. |
 | 2 | **Suspicion raised** | First detected node, or meter 25 % | SOC opens an incident, and analysts start working leads. Detected nodes are isolated. |
-| 3 | **Found** | Meter 50 %: the team has found the worm and the vulnerability it uses | Signatures for all variants seen so far (§7.9.5). The vulnerability goes to the vendor (disclosure, §7.7). Cleanup starts. |
+| 3 | **Found** | Meter 50 %: the team has found the worm and the vulnerability it uses Both tracks start (§7.15.1): a sample goes to the antivirus vendor, and the vulnerability goes to the software vendor. Cleanup starts. |
 | 4 | **High priority** | Meter 70 %, or an incident on a high-value node | Management escalates. **Non-essential hops are shut down** (see the countermeasure catalog below). Analyst capacity +1. |
-| 5 | **Patches applied / worm detection** | Meter 85 %; patches where available, otherwise workarounds | Patches or workarounds rolled out; signature scans on every node. Patched nodes are immune. |
+| 5 | **Patches applied / worm detection** | The first signature or the first patch is rolled out | The two tracks are in full effect: scanners kill known variants, and patched nodes are immune. |
 | 6 | **Contained** | Meter 100 % | Every infected node that is known is isolated, and segments are quarantined. The worm can't spread any more and earns only on nodes that were never found. |
 | 7 | **Cleaned** | All isolated nodes reimaged | Services restored. The round ends (eradicated, §8.7). |
 
 - **Thresholds for states 1 and 2** can also be reached early through heat or detections. That's the "you got sloppy" path.
 - **State 3 (Found)** is the turning point. Before it, stealth matters most. After it, it's a race for the compute goal.
-- **Mapping to the current design:** state 3 replaces the evidence threshold that starts the per-vulnerability timer (§7.7 stage 1), and state 5 absorbs the effects of patch rollout and signatures.
+- **Mapping to the current design:** state 3 starts both tracks. It replaces the evidence threshold that started the per-vulnerability timer (§7.7 stage 1).
 
-#### 7.15.3 Countermeasures (catalog)
+#### 7.15.4 Countermeasures (catalog)
 
 Countermeasures are what the blue team does to **stall the attacker** (the red team: the player). Most of them **hurt the company too**, so they are **temporary**, e.g. 2–5 days. Waiting one out can be a valid strategy.
 
@@ -1119,11 +1142,18 @@ interface Countermeasure {
   info: string;                   // the real-world response it teaches
 }
 
+interface DetectionTrack {        // one per malware variant
+  variant: VariantId;
+  stage: 'unknown' | 'sampled' | 'signed';
+  signedAt?: number;              // scans roll out from here (§7.15.1)
+}
+
 interface IncidentStateRun {      // part of DefenderState (§7.13)
   state: IncidentState;
   meter: number;                  // 0..100 investigation progress
   analysts: { busyWith?: NodeId | SegmentId | VulnId; until?: number }[];
   active: { id: CountermeasureId; until?: number }[];
+  detection: Record<VariantId, DetectionTrack>;   // CVE track: VulnTimer (§7.7)
 }
 ```
 
@@ -1193,7 +1223,7 @@ board (AI-worm)         : +(2 + 1 × items on board) × monitoringFactor per day
                           (all ×2 after stage 2; cross-segment syncs also at `via`)
 compute link (AI-worm)  : +0.05 × lent CU × monitoringFactor per day on both ends
 daily decay             : −5 per day (×3 with compute setting Off)
-signature pressure      : +10 × monitoringFactor per day on nodes running a known variant
+scanned with a known variant  → offspring killed (detection track, §7.15.1)
 ```
 
 - At **suspicion ≥ 100** the node becomes **detected**. The vulnerability timer that infected it gains 1 evidence, and `alert` rises by `5 × (1 + value)`.
@@ -1322,7 +1352,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | First decision event | The player as the LLM: how AI agents choose actions |
 | First decision timeout | Autonomous AI acting without human oversight |
 | First message board | Decentralised malware and command-and-control |
-| First *Rewrite offspring* | Signatures vs. polymorphic code |
+| First signature deployed, first *Re-code* | Antivirus signatures vs. polymorphic code |
 | First compute link, first *Research* | Distributed computing; AI-assisted vulnerability discovery |
 | Each skill bought | The real-world concept behind it (from the skill's `info`) |
 
@@ -1355,7 +1385,9 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
 | Suspicion decay | −5 per day (×3 with compute setting Off) |
 | Compute noise | 0.1 × node CU × monitoringFactor per day |
-| Signature pressure | +10 × monitoringFactor per day |
+| Signature after sample | ≈ 2 days |
+| Scan delay by monitoring 3 / 2 / 1 / 0 | 0.5 d / 1 d / 3 d / never |
+| Re-code | Thinking node ≥ 20 used CU; 30 CU + 5 CU per offspring rewritten |
 | Evidence threshold (stage 0 → 1) | 2 detected nodes |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d |
 | Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
@@ -1369,7 +1401,6 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Message board noise | Per day: (2 base + 1 per item held) × monitoringFactor, plus 1 × monitoringFactor per syncing node; ×2 after stage 2 |
 | Message-board sync | Once per day |
 | Compute link noise | 0.05 × lent CU × monitoringFactor per day, on both ends |
-| Signature for a new variant | 1 day after its first detection (from stage 2) |
 | Worm build budget (default) | 10 points |
 | Compute goals | Worm: per level, TBD with the level design. AI-worm: 100 / 250 / 500 / 800 / 1500 CU (draft, §7.12.2). |
 
@@ -1396,7 +1427,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 14. **Languages** beyond English.
 15. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
 16. **Incident state machine (§7.15):**
-    - Does it replace the per-vulnerability timeline (§7.7), or run alongside it, with the CVE track as the "external" clock?
+    - Detection and CVE run as two tracks alongside each other (decided, §7.15.1).
     - Final thresholds per state.
     - Does it also apply to worm tutorial levels?
 17. **Decoys and ticket floods:** add them as skills (§7.10), and decide what they cost.

@@ -36,18 +36,42 @@
       line: 'M-11.5 -14H11.5Q14 -14 14 -11.5V2.5Q14 5 11.5 5H-11.5Q-14 5 -14 2.5V-11.5Q-14 -14 -11.5 -14Z M-15.5 7H15.5L18.6 11.8Q19.2 13 17.8 13H-17.8Q-19.2 13 -18.6 11.8Z',
       detail: 'M-10.5 -10.5H10.5V1.5H-10.5Z M-4 10H4',
     },
-    // server: database cylinder with rings
-    server: {
-      scale: 1.12, ext: 20, top: -17, bottom: 17,
-      sil: 'M-15 -12.5A15 4.5 0 0 1 15 -12.5V12.5A15 4.5 0 0 1 -15 12.5Z',
-      line: 'M-15 -12.5A15 4.5 0 0 1 15 -12.5V12.5A15 4.5 0 0 1 -15 12.5Z M-15 -12.5A15 4.5 0 0 0 15 -12.5 M-15 -4.2A15 4.5 0 0 0 15 -4.2 M-15 4.1A15 4.5 0 0 0 15 4.1',
-      detail: 'M10 -1h.01 M10 7.3h.01 M10 15.4h.01',
-    },
   };
-  function shape(kind) {
-    const ic = ICONS[kind] || ICONS.laptop;
+  /* Server: a database cylinder of stacked discs. Every ring doubles the compute:
+   * 1 ring = 8 CU (mail, web, VPN …), 2 rings = 16 CU (backend), 3 rings = 32 CU (GPU backend).
+   * More rings make the cylinder taller, so capacity reads even at small sizes. */
+  function cylinder(rings) {
+    const n = rings + 1, h = 8.4, H = (n * h) / 2, rx = 15, ry = 4.5;
+    const f = (v) => +v.toFixed(2);
+    const arc = (y, sweep) => `A${rx} ${ry} 0 0 ${sweep} ${rx} ${f(y)}`;
+    const ringYs = Array.from({ length: rings }, (_, k) => -H + (k + 1) * h);
+    const sag = ry * Math.sqrt(1 - (10 / rx) ** 2); // how far a ring curves down at x = 10
+    return {
+      scale: 1.05, ext: f(Math.max(Math.hypot(rx, H), H + ry)), top: f(-H - ry), bottom: f(H + ry),
+      sil: `M${-rx} ${f(-H)}${arc(-H, 1)}V${f(H)}A${rx} ${ry} 0 0 1 ${-rx} ${f(H)}Z`,
+      line: `M${-rx} ${f(-H)}${arc(-H, 1)}V${f(H)}A${rx} ${ry} 0 0 1 ${-rx} ${f(H)}Z M${-rx} ${f(-H)}${arc(-H, 0)}` +
+        ringYs.map((y) => ` M${-rx} ${f(y)}${arc(y, 0)}`).join(''),
+      // one status light per disc
+      detail: Array.from({ length: n }, (_, k) => `M10 ${f(-H + (k + 0.5) * h + sag)}h.01`).join(' '),
+    };
+  }
+  ICONS.server1 = cylinder(1);
+  ICONS.server2 = cylinder(2);
+  ICONS.server3 = cylinder(3);
+  ICONS.server = ICONS.server1;
+
+  /* Icon of a node type: its kind, servers by capacity (rings). */
+  function iconKey(typeId) {
+    const t = WG.NODE_TYPES[typeId];
+    if (t.kind !== 'server') return t.kind;
+    return 'server' + (t.cu >= 32 ? 3 : t.cu >= 16 ? 2 : 1);
+  }
+  function shape(key) {
+    const ic = ICONS[key] || ICONS.laptop;
     return Object.assign({}, ic, { r: ic.ext * ic.scale });
   }
+  WG.iconKey = iconKey;
+  WG.ICON_KEYS = Object.keys(ICONS);
   WG.shapeOf = shape;
 
   /* ---------- graph ---------- */
@@ -64,7 +88,7 @@
       const kind = WG.NODE_TYPES[d.type].kind;
       const segs = d.seg ? [d.seg] : [...new Set(links.filter((l) => l.via === d.id).flatMap((l) => [l.a, l.b]))];
       const anchor = d.seg ? segAnchor(d.seg) : tx(d.x, d.y);
-      return { id: d.id, kind, seg: d.seg, segs, isRouter: kind === 'router', anchor, x: 0, y: 0 };
+      return { id: d.id, kind, icon: iconKey(d.type), seg: d.seg, segs, isRouter: kind === 'router', anchor, x: 0, y: 0 };
     });
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
 
@@ -184,7 +208,7 @@
   function clashes(box, nodes, placed, self) {
     return nodes.some((o) => {
       if (o === self) return false;
-      const r = shape(o.kind).r + 9; // body plus suspicion ring
+      const r = shape(o.icon).r + 9; // body plus suspicion ring
       const cx = Math.max(box.x1, Math.min(o.x, box.x2)), cy = Math.max(box.y1, Math.min(o.y, box.y2));
       return Math.hypot(o.x - cx, o.y - cy) < r;
     }) || placed.some((b) => hitsBox(box, b));
@@ -192,7 +216,7 @@
   function placeLabels(nodes, OW, OH) {
     const placed = [];
     for (const n of nodes) {
-      const sh = shape(n.kind), R = sh.r + 7, w = n.id.length * 8 + 4, h = 15;
+      const sh = shape(n.icon), R = sh.r + 7, w = n.id.length * 8 + 4, h = 15;
       const cands = [
         { dx: 0, dy: R + 17, anchor: 'middle' },
         { dx: 0, dy: -R - 7, anchor: 'middle' },

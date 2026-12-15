@@ -40,9 +40,9 @@
     webServer: { name: 'Web server', abbr: 'WEB', kind: 'server', cu: 8, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'webApp', 'database'] },
     gitServer: { name: 'Git server', abbr: 'GIT', kind: 'server', cu: 8, mon: 2, patch: 'normal', value: 3, stack: ['serverOS', 'gitService', 'webApp'] },
     mgmtServer: { name: 'Management server', abbr: 'MGT', kind: 'server', cu: 8, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'webApp'] },
-    dataServer: { name: 'Data server', abbr: 'DAT', kind: 'server', cu: 8, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'fileShare', 'database'] },
-    gpuServer: { name: 'GPU server', abbr: 'GPU', kind: 'server', cu: 16, mon: 2, patch: 'slow', value: 3, stack: ['serverOS', 'mlRuntime'] },
-    computeServer: { name: 'Compute server', abbr: 'CMP', kind: 'server', cu: 8, mon: 1, patch: 'slow', value: 2, stack: ['serverOS', 'fileShare'] },
+    dataServer: { name: 'Data server', abbr: 'DAT', kind: 'server', cu: 16, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'fileShare', 'database'] },
+    gpuServer: { name: 'GPU server', abbr: 'GPU', kind: 'server', cu: 32, mon: 2, patch: 'slow', value: 3, stack: ['serverOS', 'mlRuntime'] },
+    computeServer: { name: 'Compute server', abbr: 'CMP', kind: 'server', cu: 16, mon: 1, patch: 'slow', value: 2, stack: ['serverOS', 'fileShare'] },
     adServer: { name: 'Directory / AD server', abbr: 'AD', kind: 'server', cu: 8, mon: 3, patch: 'fast', value: 3, stack: ['serverOS', 'directoryService'], role: 'domainControl' },
     mailServer: { name: 'Mail server', abbr: 'MAIL', kind: 'server', cu: 8, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'mailService', 'aiAssistant'], role: 'mailHub' },
     vpnServer: { name: 'VPN server', abbr: 'VPN', kind: 'server', cu: 8, mon: 3, patch: 'normal', value: 2, stack: ['vpnService'] },
@@ -238,7 +238,7 @@
       teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" in the shop to use the Parrot zero-day.',
     },
     {
-      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 4000,
+      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 4300,
       teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in.',
     },
   ];

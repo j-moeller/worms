@@ -41,7 +41,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 ## Game screen
 
-- The network is a graph. Four kinds of machines, from least to most compute, each with its own icon (drawn in `js/graph.js`, slightly bigger the more compute it has): **printer** (body, paper going in on top, paper coming out of the slot; 1 CU), **router** (flat body with two antennas and status lights; 2 CU), **laptop / PC** (screen over a keyboard base; 4 CU), **server** (database cylinder with rings; 8 CU, the GPU server 16).
+- The network is a graph. Four kinds of machines, from least to most compute, each with its own icon (drawn in `js/graph.js`, slightly bigger the more compute it has): **printer** (body, paper going in on top, paper coming out of the slot; 1 CU), **router** (flat body with two antennas and status lights; 2 CU), **laptop / PC** (screen over a keyboard base; 4 CU), **server** (database cylinder; every ring doubles the compute: 1 ring = 8 CU for mail, web, VPN, git, management and directory servers, 2 rings = 16 CU for the backend data and compute servers, 3 rings = 32 CU for the GPU server; more rings make the cylinder taller). The legend shows *Server* and *Backend* separately.
 - Grey machines are clean. Machines running the worm are coloured: red in Worm mode, green in AI-Worm mode. Isolated machines turn blue inside a dashed blue ring; unknown machines (AI fog of war) are a dashed "?".
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
 - The **ring** around a machine is its suspicion, growing from green through yellow to red.

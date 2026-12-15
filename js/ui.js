@@ -110,11 +110,23 @@
     });
   }
 
+  // icon, short label (game header), long label (briefing, how to play)
+  const LEGEND = [
+    ['printer', 'Printer', 'Printer / IoT'],
+    ['router', 'Router', 'Router'],
+    ['laptop', 'Laptop', 'Laptop / PC'],
+    ['server1', 'Server', 'Server (mail, web, VPN …)'],
+    ['server3', 'Backend', 'Backend server: every ring doubles the compute'],
+  ];
   function legendHtml(short) {
-    return Object.entries(WG.KINDS).map(([k, v]) => `<span class="lg">${shapeIcon(k, 'grey')}${esc(short ? v.name.split(' ')[0] : v.name)}</span>`).join('');
+    return LEGEND.map(([k, s, l]) => `<span class="lg">${shapeIcon(k, 'grey')}${esc(short ? s : l)}</span>`).join('');
   }
-  function shapeIcon(kind, tone = 'grey', size = 22) {
-    const sh = WG.shapeOf(kind);
+  // what kind of machine this is, in words; servers by their rings
+  function kindLabel(icon) {
+    return { printer: 'Printer / IoT', router: 'Router', laptop: 'Laptop / PC', server1: 'Server · 1 ring', server2: 'Backend server · 2 rings', server3: 'Backend server · 3 rings' }[icon] || '';
+  }
+  function shapeIcon(icon, tone = 'grey', size = 22) {
+    const sh = WG.shapeOf(icon);
     const r = sh.r + 1;
     return `<svg class="shape-ico ${tone}" width="${size}" height="${size}" viewBox="${(-r).toFixed(1)} ${(-r).toFixed(1)} ${(2 * r).toFixed(1)} ${(2 * r).toFixed(1)}" aria-hidden="true">
       <g transform="scale(${sh.scale})"><path class="b" d="${sh.sil}"/><path class="o" d="${sh.line}"/><path class="dt" d="${sh.detail}"/></g></svg>`;
@@ -309,14 +321,14 @@
   const ARC_GAP = 7;
 
   function graphSvg(sim, graph) {
-    const clips = Object.keys(WG.KINDS).map((k) => `<clipPath id="clip-${k}"><path d="${WG.shapeOf(k).sil}"/></clipPath>`).join('');
+    const clips = WG.ICON_KEYS.map((k) => `<clipPath id="clip-${k}"><path d="${WG.shapeOf(k).sil}"/></clipPath>`).join('');
     const edges = graph.edges.map((e, i) => {
       const a = graph.byId[e.a], b = graph.byId[e.b];
       return `<line class="edge ${e.type}" data-edge="${i}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`;
     }).join('');
     const labels = graph.labels.map((l) => `<text class="seg-label" data-seg="${l.seg}" x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}">${esc(l.name)}</text>`).join('');
     const nodes = graph.nodes.map((gn) => {
-      const sh = WG.shapeOf(gn.kind);
+      const sh = WG.shapeOf(gn.icon);
       const R = sh.r + ARC_GAP;
       const C = 2 * Math.PI * R;
       return `<g class="nd clean" data-node="${gn.id}" transform="translate(${gn.x.toFixed(1)} ${gn.y.toFixed(1)})" role="button" tabindex="0" aria-label="${gn.id}">
@@ -326,7 +338,7 @@
         <circle class="arc" r="${R.toFixed(1)}" transform="rotate(-90)" stroke-dasharray="0 ${C.toFixed(1)}" data-c="${C.toFixed(1)}"/>
         <g class="icon" transform="scale(${sh.scale})">
           <path class="body" d="${sh.sil}"/>
-          <rect class="fill" clip-path="url(#clip-${gn.kind})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0" data-top="${sh.top}" data-bottom="${sh.bottom}"/>
+          <rect class="fill" clip-path="url(#clip-${gn.icon})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0" data-top="${sh.top}" data-bottom="${sh.bottom}"/>
           <path class="outline" d="${sh.line}"/>
           <path class="detail" d="${sh.detail}"/>
         </g>
@@ -561,7 +573,7 @@
     if (slot < 0) return; // already busy: skip rather than pile up
     used.add(slot);
     setTimeout(() => used.delete(slot), 1300);
-    const sh = WG.shapeOf(gn.kind);
+    const sh = WG.shapeOf(gn.icon);
     const dx = SLOTS[slot];
     const outer = document.createElementNS(SVGNS, 'g');
     outer.setAttribute('transform', `translate(${(gn.x + dx).toFixed(1)} ${(gn.y - sh.r - 16).toFixed(1)})`);
@@ -658,7 +670,7 @@
 
   /* Put the bubble where it covers the fewest other machines and stays on the board. */
   function bubbleSpot(gn) {
-    const sh = WG.shapeOf(gn.kind), D = sh.r + 50, W = G.graph.W, H = G.graph.H;
+    const sh = WG.shapeOf(gn.icon), D = sh.r + 50, W = G.graph.W, H = G.graph.H;
     let best = null;
     [-45, -135, -90, 0, 180, 45, 135, 90].forEach((deg, order) => {
       const a = (deg * Math.PI) / 180, bx = gn.x + D * Math.cos(a), by = gn.y + D * Math.sin(a);
@@ -761,7 +773,6 @@
     }
     const st = nodeState(sim, n);
     const active = sim.active(n);
-    const kind = WG.KINDS[gn.kind];
     const status = active ? (n.infection === 'detected' ? '<span class="danger">worm running · detected</span>' : '<span class="cap-text">worm running</span>')
       : n.infection === 'isolated' ? '<span class="ice">isolated by the defenders</span>' : n.timesCleaned ? 'clean (reimaged)' : 'clean';
     const used = sim.usedCU(n);
@@ -777,8 +788,8 @@
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>
       <p class="small muted">${G.isAI ? 'More compute: more income and more ideas, but more noise.' : 'A classic worm always runs at full power. It cannot turn itself down: that is what the AI-worm can do.'}</p>` : '';
-    return `<div class="phead"><h3>${shapeIcon(gn.kind, tone, 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
-      <p class="sub">${esc(n.t.name)} · ${esc(kind.name)} · ${status}</p>
+    return `<div class="phead"><h3>${shapeIcon(gn.icon, tone, 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
+      <p class="sub">${esc(n.t.name)} · ${esc(kindLabel(gn.icon))} · ${status}</p>
       ${idea ? `<button class="btn decide" data-decide>${I.brain} Has an idea: decide</button>` : ''}
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         <div class="bar compute"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>

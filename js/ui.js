@@ -18,7 +18,6 @@
     exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
-    pause: '<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M5 12l5 5L20 7"/></svg>',
     brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></svg>',
@@ -356,9 +355,6 @@
           <div class="legend">${legendHtml(true)}</div>
           <div class="ctrl">
             <span class="day" id="day">Day 1</span>
-            <div class="speed" role="group" aria-label="Speed">
-              <button data-speed="0" aria-label="Pause">${I.pause}</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
-            </div>
             <button class="icon-btn" id="leave" aria-label="Leave level">${I.exit}</button>
           </div>
         </header>
@@ -378,26 +374,32 @@
       on(svg, '[data-node]', 'click', (g) => openPanel({ mode: 'node', id: g.dataset.node }));
       on(svg, '[data-bubble]', 'click', () => openPanel({ mode: 'decision' }));
       svg.addEventListener('keydown', (e) => { const g = e.target.closest('[data-node]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); } });
-      on(app, '[data-speed]', 'click', (b) => { G.speed = +b.dataset.speed; });
       $('#leave').onclick = leaveDrawer;
       const det = $('#detect');
       det.onclick = () => openPanel({ mode: 'defense' });
       det.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'defense' }); } };
       const panel = $('#panel');
       on(panel, '[data-pclose]', 'click', () => closePanel());
-      on(panel, '[data-set]', 'click', (b) => { if (!G) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
+      on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
       on(panel, '[data-opt]', 'click', (b) => chooseOption(+b.dataset.opt));
       on(panel, '[data-decide]', 'click', () => openPanel({ mode: 'decision' }));
       panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
+      $('#game').addEventListener('click', (e) => {
+        if (!G || !G.panel) return;
+        if (e.target.closest('#panel, [data-node], [data-bubble], #detect, button')) return;
+        closePanel();
+      });
+      const onEsc = (e) => { if (e.key === 'Escape' && G && G.panel && !drawer && !G.teachOpen) closePanel(); };
+      document.addEventListener('keydown', onEsc);
       window.addEventListener('pointerup', onPointerUp);
-      const vis = () => { if (document.hidden && G) G.speed = 0; };
+      const vis = () => { if (G) G.last = performance.now(); }; // no catch-up burst after the tab was hidden
       document.addEventListener('visibilitychange', vis);
       let rt = 0;
       const resize = () => { clearTimeout(rt); rt = setTimeout(() => { if (G) mountGraph(); }, 150); };
       window.addEventListener('resize', resize);
       G.last = performance.now();
       G.raf = requestAnimationFrame(frame);
-      return () => { if (G) cancelAnimationFrame(G.raf); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('resize', resize); };
+      return () => { if (G) cancelAnimationFrame(G.raf); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('resize', resize); document.removeEventListener('keydown', onEsc); };
     });
   }
   /* Lay the graph out for the stage's shape: graph units ≈ pixels on big screens, and
@@ -442,7 +444,8 @@
   }
   function onPointerUp() { if (G) setTimeout(() => { if (G) G.pointerInPanel = false; }, 0); }
 
-  function paused() { return !G || G.speed === 0 || G.teachOpen || G.menuOpen; }
+  // The game runs at one fixed pace; it only pauses for teaching cards, the leave dialog and a hidden tab.
+  function paused() { return !G || G.teachOpen || G.menuOpen || document.hidden; }
 
   function frame(now) {
     if (!G) return;
@@ -485,7 +488,6 @@
     if (sim.goalReached && !G.goalShown) { G.goalShown = true; $('.compute').classList.add('flash'); }
     // top right
     $('#day').textContent = `Day ${Math.floor(sim.day) + 1}`;
-    for (const b of app.querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', String(+b.dataset.speed === G.speed));
     // bottom: detection level
     const si = sim.stateIdx();
     const chip = $('#det-state');
@@ -656,10 +658,9 @@
 
   function chooseOption(i) {
     if (!G || !G.sim.ai || !G.sim.ai.decision) return;
-    const node = G.sim.ai.decision.node;
     G.sim.choose(i);
     G.bubbleKey = null; $('#bubbles').innerHTML = '';
-    openPanel({ mode: 'node', id: node });
+    closePanel();
   }
 
   function onTimeout(dec) {
@@ -751,17 +752,18 @@
     const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && (G.isAI ? knows.has(id) : sim.malware.exploits.has(id)));
     const tone = st.startsWith('captured') ? 'cap' : 'grey';
     const idea = sim.ai && sim.ai.decision && sim.ai.decision.node === n.id;
+    // compute power: AI copies can be throttled; a classic worm is locked at full power
+    const levels = [['off', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].filter(([k]) => k in T.settingShare);
+    const current = G.isAI ? n.setting : 'high';
+    const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
+      `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>
+      <p class="small muted">${G.isAI ? 'More compute: more income and more ideas, but more noise.' : 'A classic worm always runs at full power. It cannot turn itself down: that is what the AI-worm can do.'}</p>` : '';
     return `<div class="phead"><h3>${shapeIcon(gn.kind, tone, 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
-      <p class="sub">${esc(n.t.name)} · ${esc(kind.name)}</p>
+      <p class="sub">${esc(n.t.name)} · ${esc(kind.name)} · ${status}</p>
       ${idea ? `<button class="btn decide" data-decide>${I.brain} Has an idea: decide</button>` : ''}
-      <dl class="kv"><dt>Status</dt><dd>${status}</dd>
-        <dt>Network</dt><dd>${esc(n.segs.map((x) => sim.segs[x].name).join(', '))}</dd>
-        <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${esc(n.cadence)}</dd></dl>
-      <div class="meter"><div class="mrow"><span>${boltIco()} Compute</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
+      <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         <div class="bar compute"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
-      ${G.isAI && active ? `<div class="seg-ctl" role="group" aria-label="Compute setting">${['off', 'low', 'medium', 'high'].filter((k) => k in T.settingShare).map((k) => `<button data-set="${k}" data-node="${n.id}" aria-pressed="${n.setting === k}">${k === 'medium' ? 'Med' : k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
-        <p class="small muted">More compute: more income and more ideas, but more noise.</p>` : ''}
-      ${!G.isAI && active ? '<p class="small muted">A worm always runs at full power. It cannot turn itself down.</p>' : ''}
+      ${computeCtl}
       <div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${s} %</span></div>
         <div class="bar"><i style="width:${s}%;background:${heatColor(s)}"></i></div></div>
       <div class="small muted">Software</div>
@@ -770,6 +772,8 @@
         const open = vs.filter(([id]) => !n.patched.has(id));
         return `<span class="chip ${open.length ? 'vuln' : ''} ${vs.length && !open.length ? 'patched' : ''}">${esc(WG.SOFTWARE[sw].name)}${vs.length ? ' · ' + vs.map(([, v]) => esc(v.name)).join(', ') : ''}</span>`;
       }).join('')}</div>
+      <dl class="kv"><dt>Network</dt><dd>${esc(n.segs.map((x) => sim.segs[x].name).join(', '))}</dd>
+        <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${esc(n.cadence)}</dd></dl>
       ${G.isAI && active ? `<dl class="kv"><dt>Knows</dt><dd>${[...n.knows].map((v) => esc(sim.vulns[v].name)).join(', ') || '–'}</dd><dt>Variant</dt><dd>${esc(n.variant || '–')}</dd>
         ${n.board ? '<dt>Role</dt><dd class="ice">message board</dd>' : ''}${n.autonomous ? '<dt>Mode</dt><dd>autonomous spreading</dd>' : ''}</dl>` : ''}`;
   }
@@ -803,6 +807,7 @@
     const btn = $('button', el);
     btn.focus();
     btn.onclick = () => { el.remove(); if (G) G.teachOpen = false; };
+    el.addEventListener('click', (e) => { if (e.target === el) btn.onclick(); });
   }
 
   function leaveDrawer() {

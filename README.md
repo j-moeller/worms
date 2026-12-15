@@ -47,8 +47,10 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - The **ring** around a machine is its suspicion, growing from green through yellow to red.
 - Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).
 - No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low, daily +CU).
-- Tap a machine: its menu opens on the right (status, compute, setting Off/Low/Med/High in AI mode, suspicion, software with known holes).
-- AI-Worm decisions: a bubble with a countdown ring pops up next to the machine; tap it to choose on the right.
+- Tap a machine: its menu opens on the right, starting with its **compute power** selector (None / Low / Medium / High). In AI-Worm mode it sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Below: suspicion, software with known holes, network details.
+- A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a decision or when a machine is taken over.
+- AI-Worm decisions: a bubble with a countdown ring pops up next to the machine; tap it to choose on the right. Choosing closes the menu.
+- No speed controls: the game runs at one fixed pace (Worm levels a bit faster than AI-Worm levels) and only pauses while a teaching card or the leave dialog is open, or the tab is hidden.
 
 ## Not yet / simplified
 

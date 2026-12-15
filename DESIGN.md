@@ -290,7 +290,7 @@ After INFECT:
 │ └──────────────────────────────┘ │
 │ ┌──────────────────────────────┐ │
 │ │ RE-CODE (emergency)          │ │  option 3
-│ │ new variant · −70 CU         │ │
+│ │ new variant · Contained −20 %│ │
 │ └──────────────────────────────┘ │
 │  no choice in time → random pick │
 └──────────────────────────────────┘
@@ -589,13 +589,15 @@ Computing power is a fundamental mechanic. It stands for **GPU capacity in reali
 - **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces at full power. In AI-worm mode each node produces what its compute setting uses (§7.9.1). The rate is shown in the top bar.
 - **Earned compute:** every in-game day, the rate is added to the compute **earned** in this run. Earned compute is measured against the level's **compute goal** (§7.12) in both modes.
 
+**Compute only goes up.** Earned compute is never lost: not through mutations, detections or containment. The only way to spend it is buying skills and tools in the AI-worm shop.
+
 How compute is used in each mode:
 
 | | Worm | AI-Worm |
 |---|---|---|
 | What it means | The measure of success; not a currency | **The currency** |
 | Earning | Every in-game day, the compute rate is added to `earned` | Same, and it is also added to the wallet |
-| Spending | — (the worm can't think) | **Skills and tools** in the shop (§7.10). Thinking itself is paid for through the compute setting: used compute drives decision events (§7.9.2). |
+| Spending | — (the worm can't think) | **Only skills and tools in the shop** (§7.10). Decisions, re-codes and all other actions cost nothing. Thinking is limited by the compute setting: used compute drives decision events (§7.9.2). |
 | Goal reached (`earned ≥ computeGoal`) | The level counts as **played** and is highlighted | The **next level unlocks**. Spending never reduces `earned`. |
 | Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same; the compute setting per node controls it |
 
@@ -826,14 +828,13 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 #### 7.9.5 Mutation (re-code) & variants
 
 - **Variants:** every offspring runs a variant of the worm's code, inherited from its parent. In worm mode there is only one variant.
-- **Re-code** (a decision) rewrites the worm's code into a **new variant**, which the defenders' signatures and analysis no longer match. It **pushes the Contained bar back** (−20 %, §7.15.2). It is deliberately **expensive**:
+- **Re-code** (a decision) rewrites the worm's code into a **new variant**, which the defenders' signatures and analysis no longer match. Its only effect is to **push the Contained bar back** (−20 %, §7.15.2), and it is only available once the incident is *Found*. There is no score penalty and no compute cost. It is limited instead by:
   - **Who is rewritten:** the thinking node, plus **every offspring it can reach through message boards**. All of them, and their future offspring, get the new variant.
   - **Requirements:** the thinking node needs at least 20 used CU, which in practice means a GPU node on High.
-  - **Price:** paid from the wallet: 30 CU plus 5 CU per offspring rewritten.
   - **Smaller re-codes:** the bar drops in proportion to the share of offspring that were rewritten. Copies the re-code didn't reach still give the defenders something to hold on to.
-  - **Always offered:** once the incident is *Found*, every decision event carries a *Re-code* option, if it is affordable and the thinking node is strong enough. It is a guaranteed emergency option, not luck.
+  - **Always offered:** once the incident is *Found*, every decision event carries a *Re-code* option, provided the thinking node is strong enough. It is a guaranteed emergency option, not luck.
 - **Debrief:** a **family tree** of offspring, coloured by variant, shows how the worm spread and mutated.
-- **Lesson:** polymorphic code buys time against signatures, but it costs a lot of computing power, it needs communication to reach every copy, and it doesn't undo patches.
+- **Lesson:** polymorphic code buys time against signatures, but it needs a strong (GPU) node to think it up, it needs communication to reach every copy, and it doesn't undo patches.
 
 ### 7.10 Skills: pool & shop
 
@@ -876,7 +877,7 @@ interface Skill {
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Autonomous spreading | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
 | Self-replicating prompt | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
-| Re-code | action | 60 (to unlock) | Incident is *Found*; thinking node uses ≥ 20 CU; affordable | New variant for this node and every offspring reachable through boards; Contained bar −20 % (in proportion to the share rewritten); costs 30 CU + 5 CU per offspring (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
+| Re-code | action | 60 (to unlock) | Incident is *Found*; thinking node uses ≥ 20 CU | New variant for this node and every offspring reachable through boards; Contained bar −20 % (in proportion to the share rewritten); no cost (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
 | Compute link | upgrade | 60 | Another infected node is reachable | Lends CU to it (§7.9.4) | Distributed computing |
 | Open firewall | action | 50 | Node has `edgeControl` | Adds one channel to a link that the node enforces | Network devices are computers too |
 | Steal credentials | action | 60 | Node is the AD server | `domainControl` (§7.4.2) | Why AD is the "keys to the kingdom" |
@@ -950,7 +951,7 @@ Rules:
   - Only levels up to `unlockedIndex` can be played.
   - As soon as `earned ≥ computeGoal`, the next level is unlocked. This takes effect immediately and is saved at once. A banner announces it, and the player can **keep going** to earn more or leave the level.
   - Spending compute on actions or skills doesn't reduce progress towards the goal: earning and spending are counted separately.
-  - **All earned compute stays in the wallet**, even when the AI-worm is eradicated. A player who is stuck can replay, buy skills and try again (proposal, §12).
+  - **All earned compute stays in the wallet**, even when the AI-worm is eradicated. A player who is stuck can replay, buy skills and try again. Compute only goes up, except through shop purchases (§7.5).
 
 #### 7.12.1 Worm levels: one concept each (to be designed)
 
@@ -1036,7 +1037,7 @@ interface RunState {
 }
 ```
 
-The AI-worm wallet lives in `PlayerProgress` (§7.12). During a run, earnings and spending update it directly.
+The AI-worm wallet lives in `PlayerProgress` (§7.12). During a run, earnings and shop purchases update it directly.
 
 Node state machine:
 
@@ -1396,7 +1397,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
 | Suspicion decay | −5 per day (×3 with compute setting Off) |
 | Compute noise | 0.1 × node CU × monitoringFactor per day |
-| Re-code | Thinking node ≥ 20 used CU; 30 CU + 5 CU per offspring rewritten |
+| Re-code | Only after *Found*; thinking node ≥ 20 used CU; Contained bar −20 % (proportional); no cost |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d |
 | Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 % |
@@ -1442,7 +1443,6 @@ There is no global difficulty setting. These values are the defaults; a level ca
     - Decided: before *Found* the investigation meter runs; after it, one Contained bar (§7.15.2). Patches only remove movement options (§7.7).
     - Final thresholds per state.
     - Does it also apply to worm tutorial levels?
-17. **Re-code penalty:** should a re-code also cost score, or only compute? Right now it pushes the Contained bar back and costs compute.
-18. **Countermeasure choice:** fixed per state, or does the blue team pick the countermeasure that hurts the worm most (simple AI)?
+17. **Countermeasure choice:** fixed per state, or does the blue team pick the countermeasure that hurts the worm most (simple AI)?
 
 *To be continued.*

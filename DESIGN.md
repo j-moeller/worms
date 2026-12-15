@@ -339,7 +339,7 @@ After INFECT:
   - In every level: earn the level's **compute goal** before being found (§7.12).
     - In a **worm** level this marks the level as played.
     - In an **AI-worm** level it unlocks the next level, and every extra CU is currency for skills.
-- **Opponent:** the game itself. It runs one **response timer per active vulnerability** (the counterpart to *Plague Inc.*'s cure bar, §7.7), plus a simple **defender model**: suspicion, isolation and cleanup (§7.13, §8).
+- **Opponent:** the game itself. It runs one **response timer per active vulnerability** (the counterpart to *Plague Inc.*'s cure bar, §7.7), plus a simple **defender model**: suspicion per node, isolation and cleanup (§7.13, §8). *Draft:* a global **incident state machine** driven by the internal security team, with countermeasures, serves as the ultimate round clock (§7.15).
 - **Core tension:** spreading and computing create **noise**. Noise on monitored machines turns into **detection**, and detection feeds the response timers. The player trades speed and income against stealth.
 - **Fundamental resources and mechanics:**
   - **Computing power (CU):** what infected machines contribute. It decides whether a level's goal is reached, and in AI-worm mode it is also the currency (§7.5).
@@ -1047,6 +1047,88 @@ interface InfoCard {
 }
 ```
 
+### 7.15 Incident response: the defender's state machine (draft)
+
+> Draft from the design discussion, still in progress. It adds a **global** company response to the **per-node** suspicion ("heat"). How it merges with the per-vulnerability timeline (§7.7) is open (§12).
+
+**Why.** Suspicion per node is realistic, and every network request raises it. But on its own it has a loophole: a worm that spreads widely with low compute keeps every node cool and is never caught. The game needs a **global clock that always runs**, so that stealth buys time but never immunity.
+
+#### 7.15.1 Investigation meter & the internal security team
+
+- **One global investigation meter** (0–100 %), driven by the company's internal security team: SOC analysts and internal pentesters (the blue team).
+- **It always advances at a slow base rate** (routine audits, scheduled pentests), even when the worm is silent.
+- **Heat speeds it up.** Every detected node gives the team a lead. Detections on well-monitored or high-value nodes count more.
+- **The team has limited capacity,** e.g. 3 analysts, shown as small figures in the UI.
+  - Each analyst works on one lead (a node, a segment or a vulnerability).
+  - Busy analysts don't advance the meter elsewhere.
+- **Occupying their resources** becomes a decision skill (§7.10, to be added):
+  - *Decoy:* make one node deliberately loud. An analyst is tied up there for a few days and the meter slows, but that node will most likely be cleaned.
+  - *Ticket flood / false flag:* fake alerts elsewhere. Cheaper, but buys less time.
+  - Lesson: alert fatigue, and the limits of a security team.
+- **The meter's thresholds move the incident through the states below.** The step to *Found* is the ultimate round timer: once the team has found the vulnerability and the worm, the end of the round is in sight.
+
+#### 7.15.2 States
+
+```
+Unknown → Weird behaviour → Suspicion raised → Found → High priority
+        → Patches applied / worm detection → Contained → Cleaned
+```
+
+| # | State | Reached when (draft) | Countermeasures and effects |
+|---|---|---|---|
+| 0 | **Unknown** | Round start | None. The meter runs at its base rate. |
+| 1 | **Weird behaviour** | A node's heat crosses 50 %, or the meter reaches 10 % | Helpdesk tickets ("my PC is slow"). Monitoring +1 on the affected nodes. |
+| 2 | **Suspicion raised** | First detected node, or meter 25 % | SOC opens an incident, and analysts start working leads. Detected nodes are isolated. |
+| 3 | **Found** | Meter 50 %: the team has found the worm and the vulnerability it uses | Signatures for all variants seen so far (§7.9.5). The vulnerability goes to the vendor (disclosure, §7.7). Cleanup starts. |
+| 4 | **High priority** | Meter 70 %, or an incident on a high-value node | Management escalates. **Non-essential hops are shut down** (see the countermeasure catalog below). Analyst capacity +1. |
+| 5 | **Patches applied / worm detection** | Meter 85 %; patches where available, otherwise workarounds | Patches or workarounds rolled out; signature scans on every node. Patched nodes are immune. |
+| 6 | **Contained** | Meter 100 % | Every infected node that is known is isolated, and segments are quarantined. The worm can't spread any more and earns only on nodes that were never found. |
+| 7 | **Cleaned** | All isolated nodes reimaged | Services restored. The round ends (eradicated, §8.7). |
+
+- **Thresholds for states 1 and 2** can also be reached early through heat or detections. That's the "you got sloppy" path.
+- **State 3 (Found)** is the turning point. Before it, stealth matters most. After it, it's a race for the compute goal.
+- **Mapping to the current design:** state 3 replaces the evidence threshold that starts the per-vulnerability timer (§7.7 stage 1), and state 5 absorbs the effects of patch rollout and signatures.
+
+#### 7.15.3 Countermeasures (catalog)
+
+Countermeasures are what the blue team does to **stall the attacker** (the red team: the player). Most of them **hurt the company too**, so they are **temporary**, e.g. 2–5 days. Waiting one out can be a valid strategy.
+
+| Countermeasure | Typical state | Effect in the model | Business cost (flavour) |
+|---|---|---|---|
+| Isolate node | 2+ | Node unreachable, can't act | One user can't work |
+| Block outbound AI traffic | 3+ | `ai` channel removed from all internet links | AI tools stop working |
+| Bring down the VPN | 4 | Remote-access links cut | Home office impossible |
+| Take the mail server offline | 4 | Mail relay stops: no mail exploits, no self-replicating prompts, no board syncs over mail | Company unreachable by mail |
+| Shut non-essential hops | 4 | Links flagged `essential: false` are closed (e.g. Dev ↔ Office `print`) | Printing and other conveniences stop |
+| Segment quarantine | 6 | A whole segment's links are closed | A department stops working |
+| Password reset (domain-wide) | 4+ | `domainControl` (stolen credentials) no longer works | Everyone has to log in again |
+| Reimage | 3+ | Clean node, apply all available patches (§8.5) | — |
+
+Data model additions:
+
+```ts
+type IncidentState =
+  | 'unknown' | 'weirdBehavior' | 'suspicionRaised' | 'found'
+  | 'highPriority' | 'patched' | 'contained' | 'cleaned';
+
+interface Countermeasure {
+  id: CountermeasureId;
+  minState: IncidentState;        // earliest state in which the blue team may use it
+  effect: CountermeasureEffect;   // close links/channels, take node offline, revoke roles …
+  durationDays?: number;          // temporary; omitted = permanent (e.g. reimage)
+  info: string;                   // the real-world response it teaches
+}
+
+interface IncidentStateRun {      // part of DefenderState (§7.13)
+  state: IncidentState;
+  meter: number;                  // 0..100 investigation progress
+  analysts: { busyWith?: NodeId | SegmentId | VulnId; until?: number }[];
+  active: { id: CountermeasureId; until?: number }[];
+}
+```
+
+`Link` gets an optional `essential?: boolean`, and the scenario marks which hops the company can live without.
+
 ---
 
 ## 8. Simulation rules
@@ -1313,5 +1395,11 @@ There is no global difficulty setting. These values are the defaults; a level ca
 13. **Content of the institute and paper links** (§4.2, §10.4).
 14. **Languages** beyond English.
 15. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
+16. **Incident state machine (§7.15):**
+    - Does it replace the per-vulnerability timeline (§7.7), or run alongside it, with the CVE track as the "external" clock?
+    - Final thresholds per state.
+    - Does it also apply to worm tutorial levels?
+17. **Decoys and ticket floods:** add them as skills (§7.10), and decide what they cost.
+18. **Countermeasure choice:** fixed per state, or does the blue team pick the countermeasure that hurts the worm most (simple AI)?
 
 *To be continued.*

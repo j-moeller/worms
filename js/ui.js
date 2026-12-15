@@ -175,8 +175,9 @@
           <div class="legend-block">${legendHtml()}</div>
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. It is the chance that the defenders notice something at their daily check of that machine. Computing adds a base that follows the compute in use; network activity (exploits, recon, board traffic, mail) adds more, which fades over time. Once they have found you, they watch all network traffic and activity no longer fades. A notice (<span class="danger">eye</span>) moves the detection bar; a machine noticed twice in a few days is detected. A quiet worm is never noticed.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
+          <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode a copy only uses the holes it knows itself; message boards share them between copies once a day.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
-          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries: it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt. Big skills, long recharge.</p>
+          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries: it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge. The machine's menu shows how far it is.</p>
           <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Pick what your worm carries under <b>Skills</b> on the start screen. Every skill beyond four makes it heavier: it raises suspicion sooner and copies itself less reliably.</p>
           <p><b class="cap-text">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they find you, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
@@ -389,7 +390,10 @@
       const a = graph.byId[e.a], b = graph.byId[e.b];
       return `<line class="edge ${e.type}" data-edge="${i}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`;
     }).join('');
-    const labels = graph.labels.map((l) => `<text class="seg-label" data-seg="${l.seg}" x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}">${esc(l.name)}</text>`).join('');
+    // network segments: dashed rounded boxes, the name on the top border
+    const segs = graph.boxes.map((b) => `<g class="seg" data-seg="${b.seg}"><rect class="seg-box" x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" rx="16"/>
+      <rect class="seg-tab" x="${(b.x + 12).toFixed(1)}" y="${(b.y - 7).toFixed(1)}" width="${b.lw.toFixed(1)}" height="14" rx="4"/>
+      <text class="seg-label" x="${(b.x + 18).toFixed(1)}" y="${(b.y + 4).toFixed(1)}">${esc(b.name)}</text></g>`).join('');
     const nodes = graph.nodes.map((gn) => {
       const sh = WG.shapeOf(gn.icon);
       const R = sh.r + ARC_GAP;
@@ -407,16 +411,16 @@
         </g>
         <circle class="fog-ring" r="15"/>
         <text class="unknown-mark" y="5">?</text>
+        <g class="cves"></g>
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
         <g class="badge wat" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z"/></g>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
         ${gn.isRouter ? `<g class="badge fwb" transform="translate(${(-sh.r * 0.95).toFixed(1)} ${(sh.r * 0.8).toFixed(1)})"><circle r="9"/><path d="M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z"/></g>` : ''}
-        <g class="task" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle class="t-bg" r="8"/><circle class="t-pie" r="3.25" transform="rotate(-90)" stroke-dasharray="0 20.42"/></g>
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="edges">${edges}</g><g class="labels">${labels}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -424,8 +428,9 @@
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
-      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false };
+      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false, cveIdx: {}, cveKey: '' };
     for (const n of Object.values(sim.nodes)) G.prev[n.id] = snap(sim, n);
+    for (const v of sim.malware.exploits) cveColor(v);
     show(`
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
         <header class="hud">
@@ -433,7 +438,7 @@
             <span class="ico poison">${I.bolt}</span><b id="rate">0</b>
             <div class="goal" id="goal"><div class="track"><i id="goal-fill"></i></div><span id="goal-txt"></span></div>
           </div>
-          <div class="legend">${legendHtml(true)}</div>
+          <div class="legend"><span class="types">${legendHtml(true)}</span><span class="cve-legend" id="cves" aria-label="Holes the worm knows: machines still open"></span></div>
           <div class="ctrl">
             <span class="day" id="day">Day 1</span>
             <button class="icon-btn" id="leave" aria-label="Leave level">${I.exit}</button>
@@ -587,11 +592,62 @@
     $('#det-fill').style.width = Math.min(100, dv) + '%';
     $('#det-pct').textContent = Math.floor(dv) + ' %';
 
-    renderGraph();
+    const known = wormKnows(sim);
+    renderCves(sim, known);
+    renderGraph(known);
     renderPops();
     renderBubbles();
     if (G.panel && performance.now() - G.panelAt > 250) renderPanel();
     if (!G.teachOpen && sim.cards.length) teachCard(sim.cards.shift());
+  }
+
+  /* ---------- attack vectors: one colour per vulnerability the worm knows ----------
+   * Clean machines show a pip for every hole the worm could use there (hollow once patched);
+   * the legend counts the machines still open per vulnerability. Colours avoid the map's
+   * meanings (red/green = worm, yellow = danger, blue = defenders, purple = prompts). */
+  const CVE_COLORS = ['#FF9F45', '#36D6B5', '#8C9BFF', '#F2EEE6', '#FF8FB8', '#C8A27A', '#B7E46B'];
+  function wormKnows(sim) {
+    const out = new Set();
+    for (const n of sim.activeNodes()) if (n.knows) for (const v of n.knows) out.add(v);
+    return out;
+  }
+  function cveColor(vid) {
+    if (!(vid in G.cveIdx)) G.cveIdx[vid] = Object.keys(G.cveIdx).length;
+    return CVE_COLORS[G.cveIdx[vid] % CVE_COLORS.length];
+  }
+  const pip = (vid, patched) => `<i class="pip${patched ? ' patched' : ''}" style="--c:${cveColor(vid)}" aria-hidden="true"></i>`;
+  // holes the worm knows on this machine: [vid, patched], open ones first
+  function holesOn(sim, n, known) {
+    return [...known].filter((vid) => n.stack.includes(sim.vulns[vid].software))
+      .map((vid) => [vid, n.patched.has(vid)]).sort((a, b) => a[1] - b[1] || G.cveIdx[a[0]] - G.cveIdx[b[0]]);
+  }
+  function pipsSvg(gn, holes) {
+    const R = WG.shapeOf(gn.icon).r + ARC_GAP;
+    return holes.map(([vid, patched], i) => {
+      const a = ((14 + i * 19) * Math.PI) / 180; // along the ring, from the lower right
+      return `<circle class="cpip${patched ? ' patched' : ''}" cx="${(R * Math.cos(a)).toFixed(1)}" cy="${(R * Math.sin(a)).toFixed(1)}" r="3.6" style="--c:${cveColor(vid)}"/>`;
+    }).join('');
+  }
+  function renderCves(sim, known) {
+    for (const v of known) cveColor(v);
+    const rows = [...known].map((vid) => {
+      let open = 0, patched = 0;
+      for (const n of Object.values(sim.nodes)) {
+        if (!sim.isKnown(n) || !n.stack.includes(sim.vulns[vid].software)) continue;
+        if (n.patched.has(vid)) patched++;
+        else if (n.infection === 'clean') open++;
+      }
+      return { vid, open, patched };
+    }).sort((a, b) => G.cveIdx[a.vid] - G.cveIdx[b.vid]);
+    const key = rows.map((r) => `${r.vid}:${r.open}:${r.patched}`).join('|');
+    if (key === G.cveKey) return;
+    G.cveKey = key;
+    const el = $('#cves');
+    el.innerHTML = rows.map((r) => {
+      const gone = !r.open && r.patched;
+      return `<span class="cl${gone ? ' gone' : ''}" title="${esc(sim.vulns[r.vid].name)}: ${r.open} machine${r.open === 1 ? '' : 's'} open · ${r.patched} patched">${pip(r.vid, gone)}${esc(sim.vulns[r.vid].name)}<b>${r.open}</b></span>`;
+    }).join('');
+    $('.legend').classList.toggle('has-cves', rows.length > 0);
   }
 
   function nodeState(sim, n) {
@@ -601,17 +657,16 @@
     return 'clean';
   }
 
-  function renderGraph() {
+  function renderGraph(known) {
     const sim = G.sim;
     for (const g of app.querySelectorAll('#graph [data-node]')) {
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
       const sel = G.panel && (G.panel.mode === 'node' || G.panel.mode === 'prompt') && G.panel.id === n.id;
       const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
-      const t = n.cool && st.startsWith('captured') ? n.cool : null; // recharging after a skill
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = n.infection === 'infected' && n.watchedUntil > sim.tick ? ' watched' : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${t ? ' busy' : ''}${fw}${watched}`;
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
@@ -624,8 +679,10 @@
       const arc = g.querySelector('.arc'), C = +arc.dataset.c;
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
-      // purple pie: fills up while the copy recharges; full = next prompt
-      if (t) g.querySelector('.t-pie').setAttribute('stroke-dasharray', `${(Math.min(1, t.cost ? t.done / t.cost : 1) * 20.42).toFixed(2)} 20.42`);
+      // attack vectors: holes the worm knows on machines it has not taken yet
+      const holes = st === 'clean' && known ? holesOn(sim, n, known) : [];
+      const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();
+      if (g.dataset.holes !== hk) { g.dataset.holes = hk; g.querySelector('.cves').innerHTML = pipsSvg(G.graph.byId[n.id], holes); }
     }
     // edges: red where both ends run the worm, faded towards unknown machines
     for (const line of app.querySelectorAll('#graph [data-edge]')) {
@@ -927,7 +984,7 @@
       return `<div class="opt-group"><div class="og-head">${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</div>${items.map(([o, i]) => {
         const t = optText(sim, o), rate = sim.rechargeRate(n, o);
         return `<button class="opt-btn ${o.why ? 'off' : ''}" data-opt="${i}" ${o.why ? 'disabled' : ''}>
-          <span class="ob-main"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
+          <span class="ob-main"><b>${o.vuln && !o.why ? pip(o.vuln) : ''}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
           ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
         </button>`;
       }).join('')}</div>`;
@@ -950,8 +1007,8 @@
       : n.infection === 'isolated' ? '<span class="ice">isolated by the defenders</span>' : n.timesCleaned ? 'clean (reimaged)' : 'clean';
     const used = sim.usedCU(n);
     const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
-    const knows = n.knows || sim.malware.exploits;
-    const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && (G.isAI ? knows.has(id) : sim.malware.exploits.has(id)));
+    const known = wormKnows(sim);
+    const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && known.has(id));
     const tone = st.startsWith('captured') ? 'cap' : 'grey';
     let task = '';
     if (G.isAI && active) {
@@ -980,11 +1037,11 @@
       <div class="stack">${n.stack.map((sw) => {
         const vs = vulnFor(sw);
         const open = vs.filter(([id]) => !n.patched.has(id));
-        return `<span class="chip ${open.length ? 'vuln' : ''} ${vs.length && !open.length ? 'patched' : ''}">${esc(WG.SOFTWARE[sw].name)}${vs.length ? ' · ' + vs.map(([, v]) => esc(v.name)).join(', ') : ''}</span>`;
+        return `<span class="chip ${open.length ? 'vuln' : ''} ${vs.length && !open.length ? 'patched' : ''}">${esc(WG.SOFTWARE[sw].name)}${vs.length ? ' · ' + vs.map(([id, v]) => pip(id, n.patched.has(id)) + esc(v.name)).join(', ') : ''}</span>`;
       }).join('')}</div>
       <dl class="kv"><dt>Network</dt><dd>${esc(n.segs.map((x) => sim.segs[x].name).join(', '))}</dd>
         <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${esc(n.cadence)}</dd></dl>
-      ${G.isAI && active ? `<dl class="kv"><dt>Knows</dt><dd>${[...n.knows].map((v) => esc(sim.vulns[v].name)).join(', ') || '–'}</dd><dt>Variant</dt><dd>${esc(n.variant || '–')}</dd>
+      ${G.isAI && active ? `<dl class="kv"><dt>Knows</dt><dd>${[...n.knows].map((v) => pip(v) + esc(sim.vulns[v].name)).join(', ') || '–'}</dd><dt>Variant</dt><dd>${esc(n.variant || '–')}</dd>
         <dt>Board</dt><dd>${boardLine(sim, n)}</dd>${n.autonomous ? '<dt>Mode</dt><dd>autonomous spreading</dd>' : ''}</dl>` : ''}`;
   }
 
@@ -1021,7 +1078,7 @@
       <div class="small muted">Vulnerabilities in use</div>
       ${timers.length ? timers.map((t) => {
         const v = sim.vulns[t.vuln];
-        return `<div class="cve"><b>${esc(v.name)}</b><div class="steps">${[1, 2, 3, 4, 5, 6].map((k) => `<i class="${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}"></i>`).join('')}</div>
+        return `<div class="cve"><b>${t.vuln in G.cveIdx ? pip(t.vuln) : ''}${esc(v.name)}</b><div class="steps">${[1, 2, 3, 4, 5, 6].map((k) => `<i class="${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}"></i>`).join('')}</div>
           <span class="st">${t.stage === 0 ? 'unknown to the defenders' : v.origin === 'nDay' ? 'public n-day, patch exists' : esc(WG.CVE_STAGES[t.stage])}</span></div>`;
       }).join('') : '<p class="small muted">None yet.</p>'}`;
   }

@@ -102,7 +102,8 @@
       if (inside) { hub[s.id] = inside.id; continue; }
       if (routers.length) {
         const count = (r) => links.filter((l) => l.via === r.id && (l.a === s.id || l.b === s.id)).length;
-        hub[s.id] = routers.slice().sort((a, b) => count(b) - count(a))[0].id;
+        const a = segAnchor(s.id), dist = (r) => Math.hypot(r.anchor.x - a.x, r.anchor.y - a.y);
+        hub[s.id] = routers.slice().sort((p, q) => count(q) - count(p) || dist(p) - dist(q))[0].id;
         continue;
       }
       const rank = { server: 3, laptop: 2, router: 1, printer: 0 };
@@ -125,29 +126,11 @@
     }
 
     layout(nodes, edges, byId, OW, OH);
-    const taken = placeLabels(nodes, OW, OH);
+    separate(nodes, OW, OH);
+    placeLabels(nodes, OW, OH);
 
-    // faint segment labels above each cluster
-    const labels = [];
-    for (const s of scn.segments) {
-      const members = nodes.filter((n) => n.seg === s.id && !n.isRouter);
-      if (!members.length) continue;
-      const cx = members.reduce((a, n) => a + n.x, 0) / members.length;
-      const top = Math.min(...members.map((n) => n.y)), bottom = Math.max(...members.map((n) => n.y));
-      const left = Math.min(...members.map((n) => n.x)), right = Math.max(...members.map((n) => n.x));
-      const w = s.name.length * 10 + 8, h = 16;
-      // above the cluster, below it, then beside it: first spot clear of machines and name tags
-      const cands = [[cx, top - 46], [cx, bottom + 62], [cx, top - 70], [left - 40 - w / 2, (top + bottom) / 2], [right + 40 + w / 2, (top + bottom) / 2], [cx, bottom + 86]];
-      let pick = null;
-      for (const [x, y] of cands) {
-        const box = { x1: x - w / 2, x2: x + w / 2, y1: y - h + 3, y2: y + 3 };
-        if (box.x1 < 4 || box.x2 > OW - 4 || box.y1 < 4 || box.y2 > OH - 2) continue;
-        if (clashes(box, nodes, taken)) continue;
-        pick = { x, y }; taken.push(box); break;
-      }
-      if (pick) labels.push({ seg: s.id, name: s.name, x: pick.x, y: pick.y });
-    }
-    return { W: OW, H: OH, nodes, edges, labels, byId, hub };
+    const boxes = segmentBoxes(scn, nodes, OW, OH);
+    return { W: OW, H: OH, nodes, edges, boxes, byId, hub };
   }
 
   function layout(nodes, edges, byId, OW, OH) {
@@ -162,15 +145,22 @@
     }
     const k = 78; // ideal edge length
     const iters = 700;
+    // segments are drawn as boxes: keep each segment a compact cluster, keep clusters apart,
+    // and keep routers between segments off the clusters (they sit between the boxes)
+    const SEP = 150, RSEP = 95;
     for (let it = 0; it < iters; it++) {
       const temp = 40 * (1 - it / iters) + 0.5;
       const disp = nodes.map(() => ({ x: 0, y: 0 }));
+      const cen = {};
+      for (const n of nodes) if (n.seg) { const c = (cen[n.seg] = cen[n.seg] || { x: 0, y: 0, k: 0 }); c.x += n.x; c.y += n.y; c.k++; }
       for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
         const a = nodes[i], b = nodes[j];
         let dx = a.x - b.x, dy = a.y - b.y;
         let d = Math.hypot(dx, dy);
         if (d < 0.01) { dx = 0.01 * (i - j); dy = 0.01; d = Math.hypot(dx, dy); }
-        const f = (k * k) / d + (d < 78 ? (78 - d) * 5 : 0);
+        let f = (k * k) / d + (d < 78 ? (78 - d) * 5 : 0);
+        if (a.seg && b.seg && a.seg !== b.seg && d < SEP) f += (SEP - d) * 4;
+        else if (!a.seg !== !b.seg && d < RSEP) f += (RSEP - d) * 3;
         disp[i].x += (dx / d) * f; disp[i].y += (dy / d) * f;
         disp[j].x -= (dx / d) * f; disp[j].y -= (dy / d) * f;
       }
@@ -186,13 +176,14 @@
         const g = n.isRouter ? 2.2 : 0.9; // keep segments where the design map put them
         disp[i].x += (n.anchor.x - n.x) * g;
         disp[i].y += (n.anchor.y - n.y) * g;
+        if (n.seg) { const c = cen[n.seg]; disp[i].x += (c.x / c.k - n.x) * 0.8; disp[i].y += (c.y / c.k - n.y) * 0.8; }
         const d = Math.hypot(disp[i].x, disp[i].y) || 1;
         n.x += (disp[i].x / d) * Math.min(d, temp);
         n.y += (disp[i].y / d) * Math.min(d, temp);
       });
     }
     // fit into the drawing area
-    const pad = { l: 64, r: 64, t: 56, b: 50 };
+    const pad = { l: 60, r: 60, t: 66, b: 62 };
     const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
     const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
@@ -200,6 +191,47 @@
     const sx = Math.min((OW - pad.l - pad.r) / bw, 2.4), sy = Math.min((OH - pad.t - pad.b) / bh, 2.4);
     const ox = pad.l + (OW - pad.l - pad.r - bw * sx) / 2, oy = pad.t + (OH - pad.t - pad.b - bh * sy) / 2;
     for (const n of nodes) { n.x = ox + (n.x - minX) * sx; n.y = oy + (n.y - minY) * sy; }
+  }
+
+  /* Final touch for the segment boxes (final coordinates): boxes must not overlap, and a router
+   * between segments must not sit inside a box it does not belong to. Moves whole segments
+   * apart and routers out of foreign boxes, a little at a time. */
+  function separate(nodes, OW, OH) {
+    const GAP = 16, M = { l: 44, r: 44, t: 50, b: 62 }; // room for rings, name tags and box padding
+    const segs = [...new Set(nodes.filter((n) => n.seg).map((n) => n.seg))];
+    const members = Object.fromEntries(segs.map((id) => [id, nodes.filter((n) => n.seg === id)]));
+    const free = nodes.filter((n) => !n.seg);
+    const box = (id) => extent(members[id], 10); // name tags as placed right now
+    const shift = (list, dx, dy) => { for (const n of list) { n.x += dx; n.y += dy; } };
+    const clamp = () => { for (const n of nodes) { n.x = Math.max(M.l, Math.min(OW - M.r, n.x)); n.y = Math.max(M.t, Math.min(OH - M.b, n.y)); } };
+    for (let it = 0; it < 80; it++) {
+      let moved = false;
+      placeLabels(nodes, OW, OH);
+      const B = Object.fromEntries(segs.map((id) => [id, box(id)]));
+      for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+        const a = B[segs[i]], b = B[segs[j]];
+        const ox = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) + GAP, oy = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) + GAP;
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        if (ox < oy) { const d = Math.sign(a.x1 + a.x2 - b.x1 - b.x2) || 1; shift(members[segs[i]], (d * ox) / 4, 0); shift(members[segs[j]], (-d * ox) / 4, 0); }
+        else { const d = Math.sign(a.y1 + a.y2 - b.y1 - b.y2) || 1; shift(members[segs[i]], 0, (d * oy) / 4); shift(members[segs[j]], 0, (-d * oy) / 4); }
+      }
+      for (const r of free) {
+        const e = extent([r], 4); // the router with its ring and name tag
+        for (const id of segs) {
+          const b = B[id];
+          const pen = [e.x2 - b.x1, b.x2 - e.x1, e.y2 - b.y1, b.y2 - e.y1]; // to leave left, right, up, down
+          if (Math.min(...pen) <= 0) continue;
+          moved = true;
+          const k = pen.indexOf(Math.min(...pen)), step = Math.min(...pen) / 2 + 1;
+          // the router steps out, the segment steps back
+          const dx = k === 0 ? -step : k === 1 ? step : 0, dy = k === 2 ? -step : k === 3 ? step : 0;
+          r.x += dx; r.y += dy; shift(members[id], -dx / 2, -dy / 2);
+        }
+      }
+      clamp();
+      if (!moved) break;
+    }
   }
 
   /* Name tags: below the machine if there is room, else above, right or left (first spot that is clear).
@@ -227,12 +259,47 @@
       for (const c of cands) {
         const x1 = n.x + c.dx - (c.anchor === 'middle' ? w / 2 : c.anchor === 'end' ? w : 0);
         const box = { x1, x2: x1 + w, y1: n.y + c.dy - h + 3, y2: n.y + c.dy + 3 };
-        if (box.x1 < 0 || box.x2 > OW || box.y1 < 0 || box.y2 > OH) continue;
+        if (box.x1 < 4 || box.x2 > OW - 4 || box.y1 < 24 || box.y2 > OH - 6) continue; // room for the segment box
         if (!clashes(box, nodes, placed, n)) { pick = c; placed.push(box); break; }
       }
       n.label = pick;
     }
     return placed;
+  }
+
+  /* Segment boxes: a dashed rounded rectangle around the machines of each segment, their
+   * suspicion rings and name tags. Routers between segments stay outside. The name sits on
+   * the top border, like a legend. */
+  function segmentBoxes(scn, nodes, OW, OH) {
+    const out = [];
+    for (const s of scn.segments) {
+      const members = nodes.filter((n) => n.seg === s.id);
+      if (!members.length) continue;
+      const e = extent(members, 10);
+      const x1 = Math.max(3, e.x1), y1 = Math.max(10, e.y1);
+      let x2 = Math.min(OW - 3, e.x2);
+      const y2 = Math.min(OH - 3, e.y2);
+      const lw = s.name.length * 7.2 + 12; // legend width (11 px mono, caps)
+      if (x2 - x1 < lw + 24) x2 = Math.min(OW - 3, x1 + lw + 24);
+      out.push({ seg: s.id, name: s.name, x: x1, y: y1, w: x2 - x1, h: y2 - y1, lw });
+    }
+    return out;
+  }
+  /* Bounding box of machines with their suspicion rings and name tags, plus padding
+   * (a little more on top, for the segment's name). */
+  function extent(list, pad) {
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const n of list) {
+      const r = shape(n.icon).r + 9, lb = labelBox(n);
+      x1 = Math.min(x1, n.x - r, lb.x1); x2 = Math.max(x2, n.x + r, lb.x2);
+      y1 = Math.min(y1, n.y - r, lb.y1); y2 = Math.max(y2, n.y + r, lb.y2);
+    }
+    return { x1: x1 - pad, y1: y1 - pad - 4, x2: x2 + pad, y2: y2 + pad };
+  }
+  function labelBox(n) {
+    const c = n.label, w = n.id.length * 8 + 4, h = 15;
+    const x1 = n.x + c.dx - (c.anchor === 'middle' ? w / 2 : c.anchor === 'end' ? w : 0);
+    return { x1, x2: x1 + w, y1: n.y + c.dy - h + 3, y2: n.y + c.dy + 3 };
   }
 
   WG.buildGraph = buildGraph;

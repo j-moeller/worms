@@ -7,6 +7,7 @@
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
+> - **Map:** network segments are dashed boxes; every known vulnerability has a colour, and clean machines show a dot for each hole the worm could use there (hollow once patched). No countdown clocks on the map (§3.3, §3.5).
 > - **Detection is a daily draw.** A machine's suspicion is the **chance** that the defenders notice something when they look at it once a day. Suspicion has two parts:
 >   - a **base** that follows the compute in use right now;
 >   - **activity** from network interaction (exploits, recon, mail, board traffic). Activity fades a little every day, until the worm is *Found*: from then on the defenders watch all network traffic, and it stays.
@@ -111,12 +112,13 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `poison-dark` | `#1F6B30` | Glows, compute bar background |
 | `danger` | `#FFC233` | Warnings, suspicion, detection, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
-| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the recharge pie of a copy after a skill. Light purple-pink so it never reads as a node. |
+| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the recharge card in a copy's menu. Light purple-pink so it never reads as a node. |
 | `idea-dark` | `#2A1533` | Fill of the prompt bubble and the skill buttons |
+| `hole-1` … `hole-7` | `#FF9F45` orange, `#36D6B5` teal, `#8C9BFF` periwinkle, `#F2EEE6` white, `#FF8FB8` pink, `#C8A27A` tan, `#B7E46B` lime | **Holes (attack vectors) only**: one colour per vulnerability the worm knows, in the order it learns them (§3.3). Chosen to stay clear of red, green, yellow, ice blue and purple, which already have a meaning. |
 
 Rules:
 
-- **Red** means "we spread", **green** means "we compute", **purple-pink** means "a copy is waiting for you to decide", **yellow** means "they are on to us" and **ice blue** means "they fight back".
+- **Red** means "we spread", **green** means "we compute", **purple-pink** means "a copy is waiting for you to decide", **yellow** means "they are on to us" and **ice blue** means "they fight back". The hole colours only ever name a vulnerability.
 - Small text is never set in `blood`; use `blood-light` instead. Light text on a `blood` fill is fine (contrast ≥ 4.5 : 1).
 
 ### 3.3 Node state encoding
@@ -135,6 +137,13 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Offline | Any state at 30 % opacity | Moon badge |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
 | Compute setting (AI-worm) | `poison` | 0–3 small bars under the node (Off / Low / Medium / High) |
+| **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the suspicion ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see. |
+
+**Network segments** are dashed rounded boxes behind the machines, with the segment's name on the top border. Routers between segments sit outside the boxes. The layout keeps each segment a compact cluster and the boxes apart.
+
+**Holes legend** (top of the game screen): one entry per vulnerability the worm knows, with its colour, its name and the number of visible machines still open. When every such machine is patched, the entry is struck through. On small screens it replaces the machine-type key. In the menus (prompt options, a machine's software, what a copy knows, the defenders' vulnerability list) every vulnerability name carries its dot.
+
+*Distribution in AI-worm mode:* the dots show what the **whole worm** knows. Each copy only uses what it knows itself; message boards share findings between copies once a day (§7.9.3). A new zero-day from *Research* gets a new colour at once, but only the copy that found it can use it until a board spreads it.
 
 ### 3.4 Typography & icons
 
@@ -146,7 +155,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
 - Each unit of compute earned floats up as a small green "+CU" towards the counter.
-- A copy that waits for a prompt shows a small purple thought bubble next to it. After a skill, a purple pie fills up while the copy recharges; when it is full, the bubble comes back.
+- A copy that waits for a prompt shows a small purple thought bubble next to it. After a skill the bubble disappears while the copy recharges and comes back when it is ready. There are **no countdown clocks on the map**; the copy's menu shows how far the recharge is.
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
 

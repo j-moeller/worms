@@ -3,7 +3,7 @@
 > **Status:** Draft 0.7 · **Focus:** the data model (§7) and the rules that operate on it (§8).
 > **New in 0.7:**
 > - Every skill belongs to one of four **classes**: attack, stealth, reconnaissance, coordination.
-> - **LLM prompts replace timed decision events.** Every copy waits for its own prompt; the player may pick **any carried skill**. The copy gathers the skill's **cost in compute**, the skill takes effect, and the next prompt is ready. No timer, no random picks.
+> - **LLM prompts replace timed decision events.** Every copy waits for its own prompt; the player may pick **any carried skill**. The skill takes effect **at once**; then the copy **recharges**: it gathers the skill's **cost in compute** before its next prompt. No timer, no random picks.
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
@@ -106,7 +106,7 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `poison-dark` | `#1F6B30` | Glows, compute bar background |
 | `danger` | `#FFC233` | Warnings, suspicion, detection, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
-| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the progress pie of a skill in progress. Light purple-pink so it never reads as a node. |
+| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the recharge pie of a copy after a skill. Light purple-pink so it never reads as a node. |
 | `idea-dark` | `#2A1533` | Fill of the prompt bubble and the skill buttons |
 
 Rules:
@@ -141,7 +141,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
 - Each unit of compute earned floats up as a small green "+CU" towards the counter.
-- A copy that waits for a prompt shows a small purple thought bubble next to it; a skill in progress shows a purple pie that fills as the copy gathers the cost.
+- A copy that waits for a prompt shows a small purple thought bubble next to it. After a skill, a purple pie fills up while the copy recharges; when it is full, the bubble comes back.
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
 
@@ -291,7 +291,7 @@ After INFECT:
 ```
 ┌──────────────────────────────────┐
 │ ◌ ws-01  LLM prompt            ✕ │  purple: a copy waits for you
-│ Gathers the cost at 5 CU/day     │
+│ Acts now, recharges at 5 CU/day  │
 │ ◎ ATTACK                         │
 │ │ Exploit gpu-01        ⚡6 ≈1.2 d│  one option per target
 │ │ Exploit lap-02        ⚡6 ≈1.2 d│
@@ -337,8 +337,8 @@ After INFECT:
   1. **Set compute per node** (None, Low, Medium, High). More compute means more income and faster skills, but also more noise. This is the stealth-vs-compute trade-off.
   2. **Answer LLM prompts.**
      - Every copy without a task waits for a prompt (a bubble next to it). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or re-code the worm.
-     - The copy then gathers the skill's **cost in compute**. Bigger effects cost more. A GPU server on High is done in hours, a printer on Low takes days.
-     - When the cost is reached, the skill takes effect and the copy waits for the next prompt. An unanswered copy keeps earning; nothing is chosen for it.
+     - The skill takes effect **at once**. Then the copy **recharges**: it gathers the skill's **cost in compute** before it can be prompted again. Bigger effects cost more. A GPU server on High recharges in hours, a printer on Low takes days.
+     - An unanswered copy keeps earning; nothing is chosen for it.
 - **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
 - **The clock:** once the security team has **found** the worm, a **Contained bar** fills up. When it is full, the round ends.
   - An expensive **re-code** (mutation) pushes the bar back, and so does every **new CVE** the worm discovers (§7.15).
@@ -610,7 +610,7 @@ How compute is used in each mode:
 | Goal reached (`earned ≥ computeGoal`) | The level counts as **played** and is highlighted | The **next level unlocks**. Spending never reduces `earned`. |
 | Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same; the compute setting per node controls it |
 
-**Thinking.** In AI-worm mode, the compute a node uses is also its thinking capacity: it gathers the cost of the skill the copy runs. More compute means faster skills (§7.9.2).
+**Thinking.** In AI-worm mode, the compute a node uses is also its thinking capacity: after a skill, it recharges the copy by gathering the skill's cost. More compute means shorter recharges, so more prompts (§7.9.2).
 
 ### 7.6 Vulnerabilities
 
@@ -749,11 +749,9 @@ interface Offspring {                        // AI-worm part of NodeState (§7.1
   autonomous: boolean;                       // has "Autonomous spreading"
 }
 
-interface Task {                             // the skill a copy works on; none = waiting for a prompt
-  skill: SkillId;
-  target?: NodeId | LinkId;                  // e.g. which neighbour to exploit
-  vuln?: VulnId;
-  software?: SoftwareId;                     // research target
+interface Recharge {                         // after a skill; none = waiting for a prompt
+  skill: SkillId;                            // the skill that was used (shown in the node menu)
+  target?: NodeId | LinkId;
   cost: number;                              // CU to gather (the skill's cost, §7.10)
   done: number;                              // CU gathered so far
   pooled: boolean;                           // gathers the whole board network's compute (re-code, research)
@@ -774,19 +772,19 @@ Every infected node has a compute setting, changed in its bottom sheet. New offs
 - **Effective CU** = the node's own CU, plus CU it receives through compute links, minus CU it lends away (§7.9.4).
 - **Used CU** = effective CU × share. Used CU does three things:
   - it **earns compute** (goal and wallet, §7.5);
-  - it **works on the copy's current skill**: the task gathers this much CU per day (§7.9.2);
+  - it **recharges the copy** after a skill: this much CU per day goes towards the skill's cost (§7.9.2);
   - it makes **compute noise** (§8.4).
 
 This is the stealth-vs-compute trade-off. Turning the GPU server to High makes the worm rich and quick, and gets it noticed. A copy on None does not work on its skill at all (pooled skills still progress with the board's compute).
 
 #### 7.9.2 LLM prompts & skill costs
 
-- **One prompt per copy.** Every copy without a task waits for a prompt; the game shows a bubble next to it. There is no timer: an unanswered copy keeps earning compute and simply waits.
+- **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it. There is no timer: an unanswered copy keeps earning compute and simply waits.
 - **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Self-replicating prompt list one option per reachable target, best target first.
-- **Cost = impact.** Every skill has a cost in CU. The copy gathers it with its used CU (§7.9.1); when `done ≥ cost`, the skill takes effect and the copy is ready for the next prompt. Cheap, small effects (Recon, Lie low: 3) come quickly; big ones (Re-code: 24, Research: 40) take long.
-- **Pooled skills.** Re-code and Research gather the compute of the whole board network, not just the copy's own. Only one copy at a time may run each of them, with a cooldown afterwards (§11.1), so a large worm cannot spam them.
-- **The world moves on.** A skill is checked again when it takes effect: if the target was taken or patched meanwhile, it fizzles ("no longer a target"). The player can also stop a skill from the node menu.
-- Spending CU on a skill does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
+- **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Recon reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
+- **Cost = impact.** Cheap, small effects (Recon, Lie low: 3) recharge quickly; big ones (Re-code: 24, Research: 40) keep the copy busy for a long time. That is the price of a strong move, and the reason to put strong skills on strong machines.
+- **Pooled skills.** After Re-code and Research the copy recharges with the compute of its whole board network. On top of that, each has a worm-wide cooldown (§11.1), so a large worm cannot fire them back to back.
+- Recharging does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
 - **Payload weight.** Every carried skill beyond four (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
 
 #### 7.9.3 Decentralised knowledge & message boards
@@ -831,7 +829,7 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 - **Variants:** every offspring runs a variant of the worm's code, inherited from its parent. In worm mode there is only one variant.
 - **Re-code** (a decision) rewrites the worm's code into a **new variant**, which the defenders' signatures and analysis no longer match. Its only effect is to **push the Contained bar back** (−20 %, §7.15.2), and it is only available once the incident is *Found*. There is no score penalty and no compute cost. It is limited instead by:
   - **Who is rewritten:** the thinking node, plus **every offspring it can reach through message boards**. All of them, and their future offspring, get the new variant.
-  - **Cost:** 24 CU, gathered from the whole board network (pooled). One re-code at a time, then a 5-day cooldown.
+  - **Cost:** 24 CU of recharge, gathered from the whole board network (pooled), plus a worm-wide 5-day cooldown.
   - **Smaller re-codes:** the bar drops in proportion to the share of offspring that were rewritten. Copies the re-code didn't reach still give the defenders something to hold on to.
   - **Always available:** once the incident is *Found*, every prompt offers *Re-code* if the worm carries it and no cooldown runs. It is a planned emergency option, not luck.
 - **Debrief:** a **family tree** of offspring, coloured by variant, shows how the worm spread and mutated.
@@ -870,7 +868,7 @@ interface Skill {
   kind: 'action' | 'upgrade' | 'passive' | 'tool';
   cls: 'attack' | 'stealth' | 'recon' | 'coord';
   price: number;                 // CU in the shop; 0 = in the starting pool
-  cost: number;                  // CU a copy gathers to run it (impact = difficulty); 0 for passives and tools
+  cost: number;                  // CU a copy recharges after using it (impact = difficulty); 0 for passives and tools
   requires?: SkillId[];          // prerequisites (small skill tree)
   availableFrom?: number;        // AI-worm level index from which it appears in the shop
   condition?: string;            // when it can run (see table)
@@ -1192,7 +1190,7 @@ interface IncidentRun {           // part of DefenderState (§7.13)
 1. **Compute:** update the compute rate. On the hour that closes each day, add it to `earned` (both modes) and to the wallet (AI-worm only).
 2. **Malware acts.**
    - Worm: automatic attempts per infected node (§8.3).
-   - AI-worm: every copy with a task gathers compute towards its cost, and finished skills take effect (§7.9.2); run autonomous spreading; once per day, sync message boards (§7.9.3).
+   - AI-worm: recharging copies gather compute towards the cost of their last skill and become ready for a prompt when it is reached (§7.9.2); run autonomous spreading; once per day, sync message boards (§7.9.3).
 3. **Resolve infections and noise** (§8.3, §8.4).
 4. **Detection:** suspicion ≥ 100 marks the node as detected, which gives the security team a lead (§7.15.1).
 5. **Defender clocks:** advance the investigation meter or the Contained bar (§7.15) and the CVE timers (§7.7), then apply the effects of any state or stage reached.
@@ -1263,7 +1261,7 @@ known variant (state 5)  : heat rises ×1.5 on monitored infected nodes running 
 
 ### 8.6 AI-worm specifics
 
-- **Tasks:** one task per copy at a time. Every tick, `task.done += used CU / 24` (pooled skills: the board network's used CU). At `done ≥ cost` the skill takes effect, its noise applies, and the copy waits for the next prompt (§7.9.2).
+- **Prompts and recharge:** a chosen skill resolves at once, with its noise. The copy then recharges: every tick, `recharge.done += used CU / 24` (pooled skills: the board network's used CU). At `done ≥ cost` it waits for the next prompt (§7.9.2).
 - **Payload weight:** `extra = carried − 4`; noise × `max(0.6, 1 + 0.1·extra)`, replication chance × `clamp(1 − 0.06·extra, 0.4, 1.15)`.
 - **Knowledge sync:** once per day, nodes sync with every board they can reach, and boards sync with each other (§7.9.3).
 - **Infected AI assistants** spread the self-replicating prompt automatically. At most one attempt per day per assistant, through the mail relay, at low noise. The new offspring inherits knowledge and variant as usual.
@@ -1415,8 +1413,8 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 % |
 | Cleanup per day (base) | 2 nodes; +1 from *High priority* |
 | Compute settings (AI-worm) | Off 0 % / Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
-| Skill costs (CU) | Recon 3, Lie low 3, Exploit 6, Self-replicating prompt 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Steal credentials 14, Autonomous spreading 16, Re-code 24, Research 40 |
-| Pooled skills | Re-code, Research: board network's compute; one at a time; cooldown 5 d / 3 d |
+| Skill costs (CU of recharge) | Recon 3, Lie low 3, Exploit 6, Self-replicating prompt 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Steal credentials 14, Autonomous spreading 16, Re-code 24, Research 40 |
+| Pooled skills | Re-code, Research: recharge with the board network's compute; worm-wide cooldown 5 d / 3 d |
 | Payload weight | 4 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Found* (AI-worm); holes from *Exploit firewall* last 6 days |
 | Message board noise | Per day: (2 base + 1 per item held) × monitoringFactor, plus 1 × monitoringFactor per syncing node; ×2 once Found |

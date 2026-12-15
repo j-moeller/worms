@@ -34,7 +34,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - **AI-worm (campaign):** 3 sequential levels, unlocked by compute goals; wallet and a Skills screen (buy skills, choose what the worm carries).
   Skills in four classes (attack, stealth, reconnaissance, coordination), each with a compute cost to run.
   Per-node compute setting (None/Low/Medium/High). Every idle copy waits for its own LLM prompt: the player picks any carried skill,
-  the copy gathers its cost in compute, the skill takes effect, and the next prompt is ready. Carrying more than four skills makes the worm louder and less reliable at copying itself.
+  which takes effect at once; then the copy recharges (gathers the skill's cost in compute) before its next prompt. Carrying more than four skills makes the worm louder and less reliable at copying itself.
   Board traffic is drawn on the map (green packets, more with more compute). Two days after *Found*, strict firewall rules block board traffic between segments
   (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   recon / fog of war, message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, self-replicating prompt via mail,
@@ -54,7 +54,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
 - Tap a machine: its menu opens on the right, starting with its **compute power** selector (None / Low / Medium / High). In AI-Worm mode it sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Below: suspicion, software with known holes, network details.
 - A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a prompt or when a machine is taken over.
-- AI-Worm prompts: every copy waiting for a prompt shows a small purple bubble. Tap it to pick a skill on the right (grouped by class, with cost and estimated time). Choosing closes the menu; a purple pie on the machine shows the progress, and the node menu can stop it.
+- AI-Worm prompts: every copy waiting for a prompt shows a small purple bubble. Tap it to pick a skill on the right (grouped by class, with cost and estimated time). The skill happens right away (a grey ✕ marks a failed attempt) and the menu closes; a purple pie on the machine fills up while the copy recharges.
 - No speed controls: the game runs at one fixed pace (Worm levels a bit faster than AI-Worm levels) and only pauses while a teaching card or the leave dialog is open, or the tab is hidden.
 
 ## Not yet / simplified

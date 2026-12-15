@@ -40,6 +40,7 @@
     recode: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
     learn: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
     hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
+    fail: { bg: '#3A3F48', fg: '#E8E6E3', d: '<path d="M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2" stroke-width="2.4"/>' },
   };
 
   /* ---------- progress ----------
@@ -174,7 +175,7 @@
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. At 100 % it is detected.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
-          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries. The copy gathers the skill's cost in compute (strong machines and high settings are faster), the skill takes effect, and the copy is ready for the next prompt.</p>
+          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries: it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt. Big skills, long recharge.</p>
           <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Pick what your worm carries under <b>Skills</b> on the start screen. Every skill beyond four makes it heavier: it raises suspicion sooner and copies itself less reliably.</p>
           <p><b class="cap-text">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they find you, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
@@ -465,7 +466,6 @@
       on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
       on(panel, '[data-opt]', 'click', (b) => runSkill(+b.dataset.opt));
       on(panel, '[data-prompt]', 'click', (b) => openPanel({ mode: 'prompt', id: b.dataset.prompt }));
-      on(panel, '[data-cancel]', 'click', (b) => { if (G) { G.sim.cancel(b.dataset.cancel); renderPanel(true); } });
       panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
       $('#game').addEventListener('click', (e) => {
         if (!G || !G.panel) return;
@@ -602,7 +602,7 @@
       const st = nodeState(sim, n);
       const sel = G.panel && (G.panel.mode === 'node' || G.panel.mode === 'prompt') && G.panel.id === n.id;
       const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
-      const t = n.task && st.startsWith('captured') ? n.task : null; // a skill in progress
+      const t = n.cool && st.startsWith('captured') ? n.cool : null; // recharging after a skill
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${t ? ' busy' : ''}${fw}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
@@ -617,7 +617,7 @@
       const arc = g.querySelector('.arc'), C = +arc.dataset.c;
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
-      // purple pie: full when the copy has gathered the skill's cost
+      // purple pie: fills up while the copy recharges; full = next prompt
       if (t) g.querySelector('.t-pie').setAttribute('stroke-dasharray', `${(Math.min(1, t.cost ? t.done / t.cost : 1) * 20.42).toFixed(2)} 20.42`);
     }
     // edges: red where both ends run the worm, faded towards unknown machines
@@ -851,17 +851,21 @@
     return { bx: +bx.toFixed(1), by: +by.toFixed(1), tail };
   }
 
-  /* the player picked a skill in the prompt panel: the copy starts gathering its cost */
+  /* the player picked a skill: it takes effect right away, then the copy recharges */
   function runSkill(i) {
     if (!G || !G.panel || G.panel.mode !== 'prompt') return;
-    const o = G.promptOpts[i];
-    if (o && G.sim.assign(G.panel.id, o)) closePanel();
+    const id = G.panel.id, o = G.promptOpts[i];
+    const outcome = o && G.sim.assign(id, o);
+    if (!outcome) return;
+    closePanel();
+    if (outcome === 'failed' || outcome === 'gone') pop(id, 'fail');
+    render(); // show the effect in this frame
   }
 
   /* ---------- right-side panel ---------- */
   function openPanel(p) {
     if (!G) return;
-    if (p.mode === 'prompt') { const n = G.sim.nodes[p.id]; if (!n || !G.sim.active(n) || n.task) return; }
+    if (p.mode === 'prompt') { const n = G.sim.nodes[p.id]; if (!n || !G.sim.active(n) || n.cool) return; }
     G.panel = p; G.panelKey = '';
     const el = $('#panel');
     el.hidden = false;
@@ -887,7 +891,7 @@
     if (p.mode === 'prompt') {
       const n = sim.nodes[p.id];
       if (!sim.active(n)) { closePanel(); return; }
-      if (n.task) { G.panel = { mode: 'node', id: n.id }; html = nodePanel(sim, n); } // picked already (or by keyboard twice)
+      if (n.cool) { G.panel = { mode: 'node', id: n.id }; html = nodePanel(sim, n); } // recharging (picked already)
       else html = promptPanel(sim, n);
     } else if (p.mode === 'defense') html = defensePanel(sim);
     else html = nodePanel(sim, sim.nodes[p.id]);
@@ -913,16 +917,16 @@
       const items = opts.map((o, i) => [o, i]).filter(([o]) => o.cls === c);
       if (!items.length) return '';
       return `<div class="opt-group"><div class="og-head">${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</div>${items.map(([o, i]) => {
-        const t = optText(sim, o), rate = sim.taskRate(n, o);
+        const t = optText(sim, o), rate = sim.rechargeRate(n, o);
         return `<button class="opt-btn ${o.why ? 'off' : ''}" data-opt="${i}" ${o.why ? 'disabled' : ''}>
           <span class="ob-main"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
-          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
+          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
         </button>`;
       }).join('')}</div>`;
     }).join('');
     return `<div class="phead"><h3><span class="idea">${I.brain}</span><span class="mono">${esc(n.id)}</span><span class="muted small">LLM prompt</span></h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
-      <p class="small muted">Pick any skill your worm carries. This copy gathers its cost in compute (${fmt1(used)} CU per day here), then the skill takes effect and the copy is ready for the next prompt.</p>
-      ${used <= 0 ? '<p class="small danger">Compute is set to None: skills only progress with compute pooled through a message board.</p>' : ''}
+      <p class="small muted">Pick any skill your worm carries: it takes effect right away. Then this copy recharges: it gathers the skill's cost in compute (${fmt1(used)} CU per day here) before its next prompt.</p>
+      ${used <= 0 ? '<p class="small danger">Compute is set to None: this copy only recharges with compute pooled through a message board.</p>' : ''}
       ${groups}`;
   }
 
@@ -944,12 +948,12 @@
     const tone = st.startsWith('captured') ? 'cap' : 'grey';
     let task = '';
     if (G.isAI && active) {
-      const t = n.task;
+      const t = n.cool;
       if (t) {
-        const tt = optText(sim, t), rate = sim.taskRate(n, t), f = t.cost ? Math.min(1, t.done / t.cost) : 1;
-        task = `<div class="task-card"><div class="mrow"><span class="idea">${I.brain} ${esc(tt.title)}</span><button class="link-btn" data-cancel="${n.id}">Stop</button></div>
+        const tt = optText(sim, t), rate = sim.rechargeRate(n, t), f = t.cost ? Math.min(1, t.done / t.cost) : 1;
+        task = `<div class="task-card"><div class="mrow"><span class="idea">${I.brain} Recharging</span><span class="small muted">after ${esc(tt.title)}</span></div>
           <div class="bar idea-bar"><i style="width:${(f * 100).toFixed(0)}%"></i></div>
-          <div class="mrow small muted"><span>${fmt1(t.done)} of ${t.cost} CU${t.pooled ? ' · pooled' : ''}</span><span>${esc(days(t.cost - t.done, rate))}</span></div></div>`;
+          <div class="mrow small muted"><span>${fmt1(t.done)} of ${t.cost} CU${t.pooled ? ' · pooled' : ''}</span><span>next prompt ${esc(days(t.cost - t.done, rate))}</span></div></div>`;
       } else task = `<button class="btn decide" data-prompt="${n.id}">${I.brain} Waiting for a prompt</button>`;
     }
     // compute power: AI copies can be throttled; a classic worm is locked at full power
@@ -957,7 +961,7 @@
     const current = G.isAI ? n.setting : 'high';
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>
-      <p class="small muted">${G.isAI ? 'More compute: faster skills and more income, but more noise.' : 'A classic worm always runs at full power. It cannot turn itself down: that is what the AI-worm can do.'}</p>` : '';
+      <p class="small muted">${G.isAI ? 'More compute: faster recharge and more income, but more noise.' : 'A classic worm always runs at full power. It cannot turn itself down: that is what the AI-worm can do.'}</p>` : '';
     return `<div class="phead"><h3>${shapeIcon(gn.icon, tone, 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
       <p class="sub">${esc(n.t.name)} · ${esc(kindLabel(gn.icon))} · ${status}</p>
       ${task}

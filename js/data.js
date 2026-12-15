@@ -239,15 +239,15 @@
       build: { budget: 8, nDays: ['v-inkblot', 'v-static'], zeroDays: [], roles: [] },
     },
     {
-      id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 800,
+      id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 900,
       teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more noise.',
     },
     {
-      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1000,
+      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1200,
       teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" on the Skills screen to use the Parrot zero-day.',
     },
     {
-      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 3000, firewallTip: true,
+      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 5000, firewallTip: true,
       teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in. Once they find you, the firewall splits your boards.',
     },
   ];

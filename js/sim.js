@@ -72,7 +72,7 @@
           cu: t.cu, mon: t.mon, cadence: t.patch, value: t.value, stack: t.stack.slice(), role: t.role,
           infection: 'clean', suspicion: 0, patched: new Set(), online: true, timesCleaned: 0,
           variant: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false,
-          parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {}, task: null,
+          parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {}, cool: null,
         };
       }
       this.mailHub = Object.values(this.nodes).find((n) => n.role === 'mailHub') || null;
@@ -191,7 +191,7 @@
       T2.variant = parent ? parent.variant : 'v1';
       T2.knows = parent && parent.knows ? new Set(parent.knows) : new Set(this.malware.exploits);
       T2.setting = 'medium';
-      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.task = null;
+      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.cool = null;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
       if (this.ai) this.reveal(T2.segs, false);
@@ -490,11 +490,11 @@
     }
     isKnown(n) { return !this.ai || this.ai.known.has(n.id); }
 
-    /* ---------- prompts: every copy runs one skill at a time ----------
-     * A copy without a task waits for a prompt. The player picks any carried skill (options()); the
-     * copy then gathers the skill's cost in compute (its own, or its board network's for the big
-     * ones) and the skill takes effect when the cost is reached. Then the next prompt is ready. */
-    waiting() { return this.ai ? this.activeNodes().filter((n) => !n.task) : []; }
+    /* ---------- prompts: act now, then recharge ----------
+     * A copy that is not recharging waits for a prompt. The player picks any carried skill
+     * (options()) and it takes effect at once. Then the copy recharges: it gathers the skill's cost
+     * in compute (its own, or its board network's for the big ones) before the next prompt. */
+    waiting() { return this.ai ? this.activeNodes().filter((n) => !n.cool) : []; }
 
     /** every carried skill this copy could run now, plus the ones it cannot (with the reason) */
     options(n) {
@@ -535,32 +535,32 @@
       return out;
     }
 
-    /** re-code and research: one copy at a time in the whole worm, with a cooldown after each */
+    /** re-code and research: a worm-wide pause after each, on top of the copy's own recharge */
     pooledBusy(n, skill) {
-      if (this.activeNodes().some((m) => m.task && m.task.skill === skill)) return { why: 'another copy is already on it' };
       const last = skill === 'recode' ? this.ai.lastRecode : this.ai.lastResearch;
       const wait = (skill === 'recode' ? T.recodeCooldownDays : T.researchCooldownDays) - (this.day - last);
       return wait > 0 ? { why: `ready again in ${Math.ceil(wait)} day${Math.ceil(wait) === 1 ? '' : 's'}` } : null;
     }
 
-    /** compute per day a task on this copy gathers */
-    taskRate(n, o) { return o.pooled ? this.poolCU(n) : this.usedCU(n); }
+    /** compute per day this copy recharges with after the skill */
+    rechargeRate(n, o) { return o.pooled ? this.poolCU(n) : this.usedCU(n); }
 
+    /** run a skill now; returns its outcome ('infected', 'failed', 'gone' for spreading, else 'done'), or null if refused */
     assign(id, o) {
       const n = this.nodes[id];
-      if (!n || !this.active(n) || o.why) return false;
-      n.task = Object.assign({}, o, { done: 0 });
+      if (!n || !this.active(n) || n.cool || o.why) return null;
       this.stats.decisions++;
-      return true;
+      const outcome = this.execute(n, o) || 'done';
+      if (this.active(n) && o.cost > 0) n.cool = Object.assign({}, o, { done: 0 });
+      return outcome;
     }
-    cancel(id) { const n = this.nodes[id]; if (n) n.task = null; }
 
     work() {
       for (const n of this.activeNodes()) {
-        const t = n.task;
-        if (!t) continue;
-        t.done += this.taskRate(n, t) / 24;
-        if (t.done >= t.cost) { n.task = null; this.execute(n, t); }
+        const c = n.cool;
+        if (!c) continue;
+        c.done += this.rechargeRate(n, c) / 24;
+        if (c.done >= c.cost) n.cool = null; // recharged: ready for the next prompt
       }
     }
 
@@ -602,16 +602,17 @@
       return { title: o.skill, sub: '' };
     }
 
-    /** a finished task takes effect (the world may have changed while the copy was thinking) */
+    /** a chosen skill takes effect */
     execute(n, o) {
-      if (!this.active(n)) return;
+      if (!this.active(n)) return null;
       const k = this.noiseMul();
       switch (o.skill) {
         case 'exploit': case 'prompt': {
           const t = this.nodes[o.target];
-          if (t.infection !== 'clean' || !this.canExploit(n, t, o.vuln)) { this.event(`${n.id}: ${t.id} is no longer a target.`, 'ai'); break; }
-          if (!this.attempt(n, t, o.vuln, 0.2)) this.event(`${n.id} failed to infect ${t.id}.`, 'ai');
-          break;
+          if (t.infection !== 'clean' || !this.canExploit(n, t, o.vuln)) { this.event(`${n.id}: ${t.id} is no longer a target.`, 'ai'); return 'gone'; }
+          if (this.attempt(n, t, o.vuln, 0.2)) return 'infected';
+          this.event(`${n.id} failed to infect ${t.id}.`, 'ai');
+          return 'failed';
         }
         case 'recon':
           this.reveal(n.segs, true); this.heat(n, 3 * k);

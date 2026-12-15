@@ -5,7 +5,7 @@ Working title "Wormlab" is a placeholder.
 
 ## Run
 
-Open `index.html` in a browser; no build step and no server needed. It is built for phones (portrait), but works on desktop too.
+Open `index.html` in a browser; no build step and no server needed. The game is played in **landscape** only (phones held sideways, or any window wider than it is tall); in portrait a *Turn your device* screen covers it.
 Progress is stored in `localStorage` (key `wormlab.progress.v1`); *Menu → Reset progress* clears it.
 
 ## Files
@@ -14,8 +14,9 @@ Progress is stored in `localStorage` (key `wormlab.progress.v1`); *Menu → Rese
 |---|---|
 | `js/data.js` | Catalog (software, node types, vulnerabilities, skills), tunables (§11), scenarios and the six levels |
 | `js/sim.js` | Simulation engine (§7, §8), no DOM: also runs in Node, e.g. for balancing |
-| `js/ui.js` | Screens, map, game loop, progress |
-| `css/style.css` | Dark "malicious" palette (§3) |
+| `js/graph.js` | Network graph: machine kinds and shapes, edges (each machine to its segment's router), force layout fitted to the screen's shape, label placement. No DOM |
+| `js/ui.js` | Screens, graph rendering, game loop, right-hand panel, progress |
+| `css/style.css` | Dark "malicious" palette (§3), landscape layout |
 
 Headless example:
 
@@ -36,7 +37,18 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   decoy, ticket flood, mail to spam, stolen credentials, re-code (variants vs. signatures), research of new zero-days.
 - Per-node suspicion, investigation meter → *Found* → Contained bar; incident states with countermeasures
   (non-essential hops shut down, mail server offline, password reset); CVE timers per vulnerability with patch rollout by cadence; n-days.
-- Teaching cards (shown once), event ticker, debrief with timeline chart and "What would have stopped this?".
+- Teaching cards (shown once), debrief with timeline chart and "What would have stopped this?".
+
+## Game screen
+
+- The network is a graph. Four kinds of machines, from least to most compute: **printer** (triangle, 1 CU), **router** (diamond, 2 CU), **laptop / PC** (circle, 4 CU), **server** (hexagon, 8 CU; the GPU server 16).
+- Grey machines are clean. Machines running the worm are coloured: red in Worm mode, green in AI-Worm mode. Isolated machines get a dashed blue outline; unknown machines (AI fog of war) are a dashed "?".
+- The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
+- The **ring** around a machine is its suspicion, growing from green through yellow to red.
+- Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).
+- No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low, daily +CU).
+- Tap a machine: its menu opens on the right (status, compute, setting Off/Low/Med/High in AI mode, suspicion, software with known holes).
+- AI-Worm decisions: a bubble with a countdown ring pops up next to the machine; tap it to choose on the right.
 
 ## Not yet / simplified
 
@@ -44,4 +56,4 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - Worm target strategy is always `random`; patient zero is fixed per level.
 - Level content is a first draft; the worm levels will be redesigned (DESIGN.md §12).
 - Balance values are first guesses, tuned only with headless runs.
-- Touch targets on the map are about 34 px (below the 44 px guideline) on small phones.
+- On a phone the biggest network (Example Corp, 25 machines) is drawn small; zoom and pan are not implemented yet.

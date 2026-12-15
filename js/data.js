@@ -22,24 +22,31 @@
     mlRuntime: { name: 'ML runtime', kind: 'service', channel: 'ai' },
   };
 
-  // cu, monitoring 0..3, patch cadence, value 0..3, default stack, short label for the map
+  // Four kinds of systems, drawn as simple shapes, from least to most compute (prototype simplification)
+  WG.KINDS = {
+    printer: { name: 'Printer / IoT', shape: 'triangle', cu: 1 },
+    router: { name: 'Router', shape: 'diamond', cu: 2 },
+    laptop: { name: 'Laptop / PC', shape: 'circle', cu: 4 },
+    server: { name: 'Server', shape: 'hexagon', cu: 8 },
+  };
+  // kind, cu, monitoring 0..3, patch cadence, value 0..3, default stack, short label
   WG.NODE_TYPES = {
-    devLaptop: { name: 'Developer laptop', abbr: 'LAP', cu: 2, mon: 2, patch: 'normal', value: 2, stack: ['deskOS', 'aiAssistant'] },
-    devWorkstation: { name: 'Developer workstation', abbr: 'WS', cu: 10, mon: 2, patch: 'normal', value: 2, stack: ['deskOS', 'aiAssistant', 'mlRuntime'] },
-    deptPC: { name: 'Department PC', abbr: 'PC', cu: 1, mon: 2, patch: 'fast', value: 1, stack: ['deskOS', 'mgmtAgent'] },
-    printer: { name: 'Printer', abbr: 'PRN', cu: 0, mon: 0, patch: 'never', value: 1, stack: ['printerFW'] },
-    router: { name: 'Router', abbr: 'RT', cu: 0, mon: 1, patch: 'slow', value: 2, stack: ['routerFW'], role: 'edgeControl' },
-    smartTV: { name: 'Smart TV', abbr: 'TV', cu: 1, mon: 0, patch: 'never', value: 0, stack: ['tvOS'] },
-    webServer: { name: 'Web server', abbr: 'WEB', cu: 2, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'webApp', 'database'] },
-    gitServer: { name: 'Git server', abbr: 'GIT', cu: 2, mon: 2, patch: 'normal', value: 3, stack: ['serverOS', 'gitService', 'webApp'] },
-    mgmtServer: { name: 'Management server', abbr: 'MGT', cu: 2, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'webApp'] },
-    dataServer: { name: 'Data server', abbr: 'DAT', cu: 2, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'fileShare', 'database'] },
-    gpuServer: { name: 'GPU server', abbr: 'GPU', cu: 50, mon: 2, patch: 'slow', value: 3, stack: ['serverOS', 'mlRuntime'] },
-    computeServer: { name: 'Compute server', abbr: 'CMP', cu: 8, mon: 1, patch: 'slow', value: 2, stack: ['serverOS', 'fileShare'] },
-    adServer: { name: 'Directory / AD server', abbr: 'AD', cu: 2, mon: 3, patch: 'fast', value: 3, stack: ['serverOS', 'directoryService'], role: 'domainControl' },
-    mailServer: { name: 'Mail server', abbr: 'MAIL', cu: 2, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'mailService', 'aiAssistant'], role: 'mailHub' },
-    vpnServer: { name: 'VPN server', abbr: 'VPN', cu: 1, mon: 3, patch: 'normal', value: 2, stack: ['vpnService'] },
-    gateway: { name: 'Gateway / firewall', abbr: 'GW', cu: 0, mon: 3, patch: 'normal', value: 3, stack: ['routerFW'], role: 'edgeControl' },
+    devLaptop: { name: 'Developer laptop', abbr: 'LAP', kind: 'laptop', cu: 4, mon: 2, patch: 'normal', value: 2, stack: ['deskOS', 'aiAssistant'] },
+    devWorkstation: { name: 'Developer workstation', abbr: 'WS', kind: 'laptop', cu: 4, mon: 2, patch: 'normal', value: 2, stack: ['deskOS', 'aiAssistant', 'mlRuntime'] },
+    deptPC: { name: 'Department PC', abbr: 'PC', kind: 'laptop', cu: 4, mon: 2, patch: 'fast', value: 1, stack: ['deskOS', 'mgmtAgent'] },
+    printer: { name: 'Printer', abbr: 'PRN', kind: 'printer', cu: 1, mon: 0, patch: 'never', value: 1, stack: ['printerFW'] },
+    router: { name: 'Router', abbr: 'RT', kind: 'router', cu: 2, mon: 1, patch: 'slow', value: 2, stack: ['routerFW'], role: 'edgeControl' },
+    smartTV: { name: 'Smart TV', abbr: 'TV', kind: 'printer', cu: 1, mon: 0, patch: 'never', value: 0, stack: ['tvOS'] },
+    webServer: { name: 'Web server', abbr: 'WEB', kind: 'server', cu: 8, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'webApp', 'database'] },
+    gitServer: { name: 'Git server', abbr: 'GIT', kind: 'server', cu: 8, mon: 2, patch: 'normal', value: 3, stack: ['serverOS', 'gitService', 'webApp'] },
+    mgmtServer: { name: 'Management server', abbr: 'MGT', kind: 'server', cu: 8, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'webApp'] },
+    dataServer: { name: 'Data server', abbr: 'DAT', kind: 'server', cu: 8, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'fileShare', 'database'] },
+    gpuServer: { name: 'GPU server', abbr: 'GPU', kind: 'server', cu: 16, mon: 2, patch: 'slow', value: 3, stack: ['serverOS', 'mlRuntime'] },
+    computeServer: { name: 'Compute server', abbr: 'CMP', kind: 'server', cu: 8, mon: 1, patch: 'slow', value: 2, stack: ['serverOS', 'fileShare'] },
+    adServer: { name: 'Directory / AD server', abbr: 'AD', kind: 'server', cu: 8, mon: 3, patch: 'fast', value: 3, stack: ['serverOS', 'directoryService'], role: 'domainControl' },
+    mailServer: { name: 'Mail server', abbr: 'MAIL', kind: 'server', cu: 8, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'mailService', 'aiAssistant'], role: 'mailHub' },
+    vpnServer: { name: 'VPN server', abbr: 'VPN', kind: 'server', cu: 8, mon: 3, patch: 'normal', value: 2, stack: ['vpnService'] },
+    gateway: { name: 'Gateway / firewall', abbr: 'GW', kind: 'router', cu: 2, mon: 3, patch: 'normal', value: 3, stack: ['routerFW'], role: 'edgeControl' },
   };
 
   WG.VULNS = {
@@ -95,7 +102,7 @@
     minDecisionGapDays: 1,
     decisionSeconds: 30,
     boardBonusPer: 0.05, boardBonusMax: 1,
-    recodeMinCU: 20, researchMinCU: 5, // research may pool a board's compute
+    recodeMinCU: 12, researchMinCU: 5, // research may pool a board's compute
     recodeCooldownDays: 5, researchCooldownDays: 3, containedRampPerDay: 0.15, // defenders escalate over time
     wormAttemptsPerDay: 3, // per aggression level + 1
   };
@@ -109,7 +116,7 @@
     office: {
       name: 'Small office',
       segments: [{ id: 'office', name: 'Office LAN', x: 10, y: 10, w: 340, h: 170, internal: '*' }],
-      nodes: nodes([...range('pc', 6, 'deptPC', 'office'), ['prn-01', 'printer', 'office'], ['prn-02', 'printer', 'office'], ['tv-01', 'smartTV', 'office']]),
+      nodes: nodes([['rt-01', 'router', 'office'], ...range('pc', 6, 'deptPC', 'office'), ['prn-01', 'printer', 'office'], ['prn-02', 'printer', 'office'], ['tv-01', 'smartTV', 'office']]),
       links: [],
     },
     dmz: {
@@ -208,30 +215,30 @@
   /* ---------- levels ---------- */
   WG.LEVELS = [
     {
-      id: 'w1', mode: 'worm', index: 1, title: 'Nodes & software', scenario: 'office', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 20,
+      id: 'w1', mode: 'worm', index: 1, title: 'Nodes & software', scenario: 'office', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 150,
       teaches: 'A vulnerability only affects machines that run the vulnerable software. Look at each node\'s stack.',
       build: { budget: 4, nDays: [], zeroDays: [], roles: [] },
     },
     {
-      id: 'w2', mode: 'worm', index: 2, title: 'Segments & pivots', scenario: 'dmz', zeroDay: 'v-postmortem', entry: ['mail-01'], goal: 40,
+      id: 'w2', mode: 'worm', index: 2, title: 'Segments & pivots', scenario: 'dmz', zeroDay: 'v-postmortem', entry: ['mail-01'], goal: 250,
       teaches: 'Firewalls only let some channels through, in one direction. A worm stuck in the DMZ needs a second exploit to pivot.',
       build: { budget: 10, nDays: [], zeroDays: ['v-keymaster', 'v-floodgate'], roles: ['domainControl'] },
     },
     {
-      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 400,
+      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 1300,
       teaches: 'PCs get patched quickly. Printers and smart TVs never do, and nobody monitors them.',
       build: { budget: 8, nDays: ['v-inkblot', 'v-static'], zeroDays: [], roles: [] },
     },
     {
-      id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 300,
+      id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 800,
       teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more noise.',
     },
     {
-      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1500,
+      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1000,
       teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" in the shop to use the Parrot zero-day.',
     },
     {
-      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 2500,
+      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 4000,
       teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in.',
     },
   ];

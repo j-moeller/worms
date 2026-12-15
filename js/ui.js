@@ -1,93 +1,130 @@
-/* Screens & rendering (DESIGN.md §4, §10). Depends on data.js and sim.js. */
+/* Screens & rendering. Landscape only. Depends on data.js, sim.js and graph.js. */
 (function () {
+  'use strict';
   const WG = window.WG, T = WG.TUN;
   const app = document.getElementById('app');
+  const SVGNS = 'http://www.w3.org/2000/svg';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = (x) => (x >= 1000 ? (x / 1000).toFixed(1) + 'k' : Math.floor(x).toString());
+  const fmt = (x) => (x >= 10000 ? (x / 1000).toFixed(1) + 'k' : Math.floor(x).toLocaleString('en-US'));
+  const fmt1 = (x) => (x >= 100 ? Math.round(x).toString() : x.toFixed(1).replace(/\.0$/, ''));
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function on(el, sel, ev, fn) { el.addEventListener(ev, (e) => { const t = e.target.closest(sel); if (t && el.contains(t)) fn(t, e); }); }
 
   /* ---------- icons (inline SVG, no emoji) ---------- */
   const I = {
     menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M5 12l5 5L20 7"/></svg>',
-    brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg>',
+    brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></svg>',
+    rotate: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="40" rx="4"/><path d="M8 40a24 24 0 0040 16M48 56l1-7-7-1"/></svg>',
   };
-  const bolt = `<span class="danger" style="display:inline-block;width:12px;height:12px;vertical-align:-1px">${I.bolt}</span>`;
-  const wormDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#4CE36B" stroke-width="2"><circle cx="50" cy="50" r="6" fill="#4CE36B"/><circle cx="20" cy="30" r="4"/><circle cx="80" cy="25" r="4"/><circle cx="78" cy="78" r="4"/><circle cx="25" cy="75" r="4"/><circle cx="50" cy="12" r="3"/><path d="M50 50L20 30M50 50L80 25M50 50L78 78M50 50L25 75M80 25L50 12" opacity=".6"/></svg>';
-  const aiDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#FF4D5E" stroke-width="2"><circle cx="50" cy="50" r="22"/><circle cx="50" cy="50" r="8" fill="#D7263D"/><path d="M50 28v-14M50 86V72M28 50H14M86 50H72M34 34l-9-9M66 66l9 9M66 34l9-9M34 66l-9 9"/><circle cx="50" cy="12" r="3" fill="#FF4D5E"/><circle cx="88" cy="50" r="3" fill="#FF4D5E"/><circle cx="22" cy="78" r="3" fill="#FF4D5E"/></svg>';
+  const boltIco = (cls = 'poison') => `<span class="ico ${cls}">${I.bolt}</span>`;
 
-  /* ---------- progress (§7.12, localStorage) ---------- */
+  /* small SVG glyphs for the rising icons, drawn in a 20 × 20 box centred on 0,0 */
+  const GLYPH = {
+    infect: { bg: '#D7263D', fg: '#fff', d: '<path d="M0-6v12M-6 0h12" stroke-width="2.6"/>' },
+    detect: { bg: '#FFC233', fg: '#0A0B0D', d: '<path d="M0-6v6" stroke-width="2.8"/><circle cx="0" cy="5" r="1.6" fill="#0A0B0D" stroke="none"/>' },
+    isolate: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<rect x="-5" y="-1" width="10" height="7" rx="1.5"/><path d="M-3-1v-2.5a3 3 0 016 0V-1"/>' },
+    clean: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M-5 0l3.5 3.5L5.5-4" stroke-width="2.4"/>' },
+    patch: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0-6l6 2.5v3.5c0 3.5-2.6 5.6-6 6.5-3.4-.9-6-3-6-6.5v-3.5z"/>' },
+    board: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0 6V-1M-4.5-5.5a6.5 6.5 0 000 9M4.5-5.5a6.5 6.5 0 010 9"/><circle cx="0" cy="-1" r="1.6" fill="#0A0B0D" stroke="none"/>' },
+    recode: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
+    learn: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
+    hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
+    think: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-5-3a3 3 0 015-2 3 3 0 015 2 3 3 0 01-1 5.5V5h-8V2.5A3 3 0 01-5-3z"/>' },
+  };
+
+  /* ---------- progress (localStorage) ---------- */
   const KEY = 'wormlab.progress.v1';
   const fresh = () => ({ worm: {}, ai: { unlocked: 0, wallet: 0, skills: [], best: {} }, cards: [] });
   let P = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) P = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* storage unavailable */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* ignore */ } };
-
   const wormLevels = WG.LEVELS.filter((l) => l.mode === 'worm');
   const aiLevels = WG.LEVELS.filter((l) => l.mode === 'aiWorm');
+
+  /* ---------- landscape only ---------- */
+  function tryLockLandscape() {
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not supported */ }
+  }
+  document.addEventListener('pointerdown', tryLockLandscape, { once: true });
 
   /* ---------- screen plumbing ---------- */
   let cleanup = null;
   function show(html, bind) {
     if (cleanup) { cleanup(); cleanup = null; }
-    closeOverlay();
+    closeDrawer(true);
     app.innerHTML = html;
-    window.scrollTo(0, 0);
+    app.scrollTop = 0;
     if (bind) cleanup = bind() || null;
   }
-  function on(el, sel, ev, fn) {
-    el.addEventListener(ev, (e) => { const t = e.target.closest(sel); if (t && el.contains(t)) fn(t, e); });
+  /* Drawers slide in from the right (menus, shop, confirmations). */
+  let drawer = null, drawerClosed = null;
+  function openDrawer(html, bind, onClose) {
+    closeDrawer(true);
+    drawerClosed = onClose || null;
+    drawer = document.createElement('div');
+    drawer.className = 'scrim';
+    drawer.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true">${html}</aside>`;
+    drawer.addEventListener('click', (e) => { if (e.target === drawer) closeDrawer(); });
+    document.body.appendChild(drawer);
+    on(drawer, '[data-close]', 'click', () => closeDrawer());
+    if (bind) bind(drawer);
+    return drawer;
   }
-  let overlay = null;
-  function openSheet(html, bind, onClose) {
-    closeOverlay();
-    overlayClosed = onClose || null;
-    overlay = document.createElement('div');
-    overlay.className = 'scrim';
-    overlay.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeOverlay(); });
-    document.body.appendChild(overlay);
-    on(overlay, '[data-close]', 'click', () => closeOverlay());
-    if (bind) bind(overlay);
-    return overlay;
+  function closeDrawer(silent) {
+    if (!drawer) return;
+    drawer.remove(); drawer = null;
+    const f = drawerClosed; drawerClosed = null;
+    if (f && !silent) f();
   }
-  function closeOverlay() { if (overlay) { overlay.remove(); overlay = null; if (overlayClosed) { const f = overlayClosed; overlayClosed = null; f(); } } }
-  let overlayClosed = null;
+  const drawerHead = (title, extra = '') => `<div class="dhead"><h2>${title}</h2>${extra}<button class="icon-btn" data-close aria-label="Close">${I.close}</button></div>`;
 
-  /* ---------- start screen (§4.1) ---------- */
+  /* ---------- start screen ---------- */
+  const wormDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#FF4D5E" stroke-width="2"><circle cx="50" cy="50" r="7" fill="#D7263D"/><circle cx="18" cy="30" r="5"/><circle cx="82" cy="26" r="5" fill="#D7263D"/><circle cx="78" cy="78" r="5"/><circle cx="24" cy="76" r="5" fill="#D7263D"/><path d="M50 50L18 30M50 50L82 26M50 50L78 78M50 50L24 76" opacity=".6"/></svg>';
+  const aiDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#4CE36B" stroke-width="2"><circle cx="50" cy="50" r="22"/><circle cx="50" cy="50" r="8" fill="#4CE36B"/><path d="M50 28V14M50 86V72M28 50H14M86 50H72M34 34l-9-9M66 66l9 9M66 34l9-9M34 66l-9 9"/></svg>';
+
   function startScreen() {
     const played = wormLevels.filter((l) => P.worm[l.id] && P.worm[l.id].played).length;
     show(`
-      <div class="screen">
+      <div class="screen start">
         <div class="top"><div class="logo"><b>WORM</b><i>LAB</i></div>
+          <p class="tagline">Infect a company network. Stay unnoticed. Learn how worms and AI-worms spread.</p>
           <button class="icon-btn" id="menu" aria-label="Menu">${I.menu}</button></div>
-        <p class="tagline">Infect a company network. Stay unnoticed. Learn how worms, and AI-worms, really spread.</p>
         <div class="panes">
           <button class="pane worm" id="go-worm">${wormDeco}<span class="tag">Tutorial</span>
-            <h3>Worm</h3><p>Build a static worm, release it and watch. Every level teaches one part of a network.</p>
+            <h3>Worm</h3><p>Build it. Release it. Learn how networks work.</p>
             <span class="meta">${played}/${wormLevels.length} levels played · all open</span></button>
           <button class="pane ai" id="go-ai">${aiDeco}<span class="tag">Campaign</span>
-            <h3>AI-Worm</h3><p>You are the LLM. Spend compute, make decisions on every infected machine, and earn your way to the next level.</p>
-            <span class="meta">Level ${Math.min(P.ai.unlocked + 1, aiLevels.length)}/${aiLevels.length} · ${fmt(P.ai.wallet)} compute in wallet</span></button>
+            <h3>AI-Worm</h3><p>You are the LLM. Spend compute and decide for every copy.</p>
+            <span class="meta">Level ${Math.min(P.ai.unlocked + 1, aiLevels.length)}/${aiLevels.length} · ${boltIco()} ${fmt(P.ai.wallet)} CU</span></button>
         </div>
       </div>`, () => {
       $('#go-worm').onclick = wormLevelScreen;
       $('#go-ai').onclick = aiLevelScreen;
-      $('#menu').onclick = menuSheet;
+      $('#menu').onclick = menuDrawer;
     });
   }
 
-  function menuSheet() {
+  function legendHtml(short) {
+    return Object.entries(WG.KINDS).map(([k, v]) => `<span class="lg">${shapeIcon(k, 'grey')}${esc(short ? v.name.split(' ')[0] : v.name)}</span>`).join('');
+  }
+  function shapeIcon(kind, tone = 'grey', size = 18) {
+    const sh = WG.shapeOf(kind);
+    const r = sh.r + 2;
+    return `<svg class="shape-ico ${tone}" width="${size}" height="${size}" viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true"><path d="${sh.d}"/></svg>`;
+  }
+
+  function menuDrawer() {
     let resetArmed = false;
-    const page = (title, body) => openSheet(`<div class="top"><h2>${title}</h2><button class="icon-btn" data-close aria-label="Close">${I.close}</button></div>${body}`);
-    openSheet(`
-      <div class="top"><h2>Menu</h2><button class="icon-btn" data-close aria-label="Close">${I.close}</button></div>
+    const page = (title, body) => openDrawer(drawerHead(title) + `<div class="dbody">${body}</div>`);
+    openDrawer(drawerHead('Menu') + `<div class="dbody">
       <div class="menu-list">
         <button class="btn" data-p="modes">The two modes</button>
         <button class="btn" data-p="how">How to play</button>
@@ -95,41 +132,41 @@
         <button class="btn" data-p="credits">Credits</button>
         <button class="btn ghost" id="reset">Reset progress</button>
       </div>
-      <p class="small muted">Prototype build. Everything here is fictional and simplified: no real exploits, no real companies.</p>`, (el) => {
+      <p class="small muted">Prototype. Everything here is fictional and simplified: no real exploits, no real companies.</p></div>`, (el) => {
       on(el, '[data-p]', 'click', (b) => {
         const p = b.dataset.p;
         if (p === 'modes') page('The two modes', `
-          <p><b class="poison">Worm.</b> A classic computer worm is a program that copies itself from machine to machine without anyone's help. It is built before release and never changes: it can only use the exploits you gave it, and it spreads blindly.</p>
-          <p><b class="blood">AI-Worm.</b> An AI-worm carries a language model. Every copy can think: look around, choose targets, hide, even find new vulnerabilities. In this mode you play that model, and thinking costs compute.</p>`);
+          <p><b class="blood">Worm.</b> A classic computer worm copies itself from machine to machine without anyone's help. It is built before release and never changes: it can only use the exploits you gave it, and it spreads blindly.</p>
+          <p><b class="poison">AI-Worm.</b> An AI-worm carries a language model. Every copy can think: look around, choose targets, hide, even find new vulnerabilities. In this mode you play that model, and thinking needs compute.</p>`);
         if (p === 'how') page('How to play', `
-          <p>Reach the level's <b>compute goal</b> before the security team contains you. Infected machines earn compute; bigger machines earn more.</p>
-          <p>Every action makes <b>noise</b>. Noise raises a machine's suspicion; at 100 % it is detected. Detections help the defenders <b>find</b> you. Once found, the <b>Contained</b> bar fills; when it is full, the round ends.</p>
-          <p>Vulnerabilities are your way of moving. After you are found they get disclosed, a <b>CVE</b> is assigned and a <b>patch</b> closes them. Devices that never patch stay open.</p>
-          <p><b>AI-worm:</b> tap an infected machine to set its compute (Off, Low, Med, High). More compute means more income and more decisions, but more noise. When a copy has an idea, pick one of three options within 30 seconds, or it picks at random.</p>`);
+          <div class="legend-block">${legendHtml()}</div>
+          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. At 100 % it is detected.</p>
+          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
+          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (Off, Low, Med, High). When a copy has an idea, a bubble pops up next to it: tap it and choose within 30 seconds, or the LLM picks at random.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
       });
       $('#reset', el).onclick = (e) => {
         if (!resetArmed) { resetArmed = true; e.target.textContent = 'Tap again to erase all progress'; e.target.classList.add('primary'); return; }
-        P = fresh(); save(); closeOverlay(); startScreen();
+        P = fresh(); save(); closeDrawer(true); startScreen();
       };
     });
   }
 
-  /* ---------- level screens (§4.2, §4.3) ---------- */
+  /* ---------- level selection ---------- */
   function wormLevelScreen() {
     show(`
       <div class="screen">
-        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2 class="poison">Worm · Tutorial</h2></div>
-        <p class="muted">All levels are open. A level counts as played once you reach its compute goal.</p>
-        <div class="levels">${wormLevels.map((l) => {
+        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2 class="blood">Worm · Tutorial</h2>
+          <p class="muted small grow">All levels are open. A level counts as played once you reach its compute goal.</p></div>
+        <div class="level-grid">${wormLevels.map((l) => {
           const pr = P.worm[l.id];
           return `<button class="level ${pr && pr.played ? 'played' : ''}" data-id="${l.id}">
-            <span class="num">${pr && pr.played ? I.check : l.index}</span>
-            <span><h3>${esc(l.title)}</h3><p>${esc(WG.SCENARIOS[l.scenario].name)} · goal ${l.goal}</p></span>
-            <span class="badge">${pr && pr.played ? 'PLAYED' : pr ? 'best ' + fmt(pr.best) : ''}</span></button>`;
+            <span class="num">${pr && pr.played ? I.check : String(l.index).padStart(2, '0')}</span>
+            <h3>${esc(l.title)}</h3><p>${esc(WG.SCENARIOS[l.scenario].name)}</p>
+            <span class="badge">${pr ? fmt(pr.best) + ' / ' : 'goal '}${fmt(l.goal)} CU</span></button>`;
         }).join('')}
-          <div class="level locked" aria-disabled="true"><span class="num">${I.lock}</span><span><h3>More levels</h3><p>VPN, mail, cloud … in design</p></span><span></span></div>
+          <div class="level locked" aria-disabled="true"><span class="num">${I.lock}</span><h3>More levels</h3><p>in design</p></div>
         </div>
       </div>`, () => {
       $('#back').onclick = startScreen;
@@ -140,20 +177,20 @@
   function aiLevelScreen() {
     show(`
       <div class="screen">
-        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2 class="blood">AI-Worm</h2>
-          <span class="wallet" title="Compute in your wallet">${I.bolt}${fmt(P.ai.wallet)}</span></div>
-        <p class="muted">Levels unlock one after another. Reach a level's compute goal to open the next. Everything you earn goes into your wallet.</p>
-        <div class="levels">${aiLevels.map((l, i) => {
+        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2 class="poison">AI-Worm</h2>
+          <p class="muted small grow">Reach a level's compute goal to unlock the next. Everything you earn goes into your wallet.</p>
+          <span class="wallet" title="Compute in your wallet">${I.bolt}${fmt(P.ai.wallet)}</span>
+          <button class="btn" id="shop">Skills</button></div>
+        <div class="level-path">${aiLevels.map((l, i) => {
           const locked = i > P.ai.unlocked, done = i < P.ai.unlocked, best = P.ai.best[l.id];
           return `<button class="level ${done ? 'played' : ''} ${locked ? 'locked' : ''} ${i === P.ai.unlocked ? 'next' : ''}" data-id="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
             <span class="num">${locked ? I.lock : done ? I.check : l.index}</span>
-            <span><h3>${esc(l.title)}</h3><p>${esc(WG.SCENARIOS[l.scenario].name)} · goal ${fmt(l.goal)}</p></span>
-            <span class="badge">${best ? 'best ' + fmt(best) : ''}</span></button>`;
-        }).join('')}</div>
-        <button class="btn block" id="shop">Skills shop · ${P.ai.skills.length}/${shopSkills().length} owned</button>
+            <h3>${esc(l.title)}</h3><p>${esc(WG.SCENARIOS[l.scenario].name)}</p>
+            <span class="badge">${locked ? `earn ${fmt(aiLevels[i - 1].goal)} CU in level ${i}` : (best ? 'best ' + fmt(best) + ' / ' : 'goal ') + fmt(l.goal) + ' CU'}</span></button>`;
+        }).join('<span class="path-line" aria-hidden="true"></span>')}</div>
       </div>`, () => {
       $('#back').onclick = startScreen;
-      $('#shop').onclick = () => shopSheet(aiLevelScreen);
+      $('#shop').onclick = () => shopDrawer(aiLevelScreen);
       on(app, '.level[data-id]', 'click', (b) => {
         const i = aiLevels.findIndex((l) => l.id === b.dataset.id);
         if (i <= P.ai.unlocked) briefing(aiLevels[i]);
@@ -161,26 +198,25 @@
     });
   }
 
-  const shopSkills = () => Object.entries(WG.SKILLS).filter(([id, s]) => s.price > 0);
-  function shopSheet(after) {
-    const render = () => `
-      <div class="top"><h2>Skills shop</h2><span class="wallet">${I.bolt}${fmt(P.ai.wallet)}</span><button class="icon-btn" data-close aria-label="Close">${I.close}</button></div>
-      <p class="small muted">Starting skills: Exploit, Recon, Lie low, Message board. Bought skills can show up as options in decision events; passives and exploit kits work all the time.</p>
+  const shopSkills = () => Object.entries(WG.SKILLS).filter(([, s]) => s.price > 0);
+  function shopDrawer(after) {
+    const render = () => drawerHead('Skills', `<span class="wallet">${I.bolt}${fmt(P.ai.wallet)}</span>`) + `<div class="dbody">
+      <p class="small muted">You start with Exploit, Recon, Lie low and Message board. Bought skills can come up in decisions; passives and exploit kits always work.</p>
       ${shopSkills().map(([id, s]) => {
         const owned = P.ai.skills.includes(id);
         return `<div class="shop-item ${owned ? 'owned' : ''}"><h4>${esc(s.name)} <span class="muted small mono">${s.kind}</span></h4><p>${esc(s.info)}</p>
-          ${owned ? `<span class="poison mono small">OWNED</span>` : `<button class="btn" data-buy="${id}" ${P.ai.wallet < s.price ? 'disabled' : ''}><span class="price">${fmt(s.price)}</span></button>`}</div>`;
-      }).join('')}`;
-    const el = openSheet(render(), null, after);
+          ${owned ? '<span class="poison mono small">OWNED</span>' : `<button class="btn" data-buy="${id}" ${P.ai.wallet < s.price ? 'disabled' : ''}><span class="price">${fmt(s.price)}</span></button>`}</div>`;
+      }).join('')}</div>`;
+    const el = openDrawer(render(), null, after);
     on(el, '[data-buy]', 'click', (b) => {
       const id = b.dataset.buy, s = WG.SKILLS[id];
       if (P.ai.wallet < s.price || P.ai.skills.includes(id)) return;
       P.ai.wallet -= s.price; P.ai.skills.push(id); save();
-      $('.sheet', el).innerHTML = '<div class="grab"></div>' + render();
+      $('.drawer', el).innerHTML = render();
     });
   }
 
-  /* ---------- briefing + worm build (§4.4, §7.8) ---------- */
+  /* ---------- briefing + worm build ---------- */
   function briefing(level) {
     const isWorm = level.mode === 'worm';
     const v = WG.VULNS[level.zeroDay];
@@ -201,43 +237,52 @@
     };
     const stepper = (key, label, info) => `<div class="opt"><h4>${label}</h4><p>${info}</p>
       <div class="stepper"><button data-dec="${key}" aria-label="Less ${label}">−</button><span>${build[key]}</span><button data-inc="${key}" aria-label="More ${label}">+</button></div></div>`;
-    const buildHtml = () => !isWorm ? '' : `
-      <div class="section-title">Build your worm</div>
-      <div class="card budget"><span>Build points</span><span class="${cost() > opts.budget ? 'blood' : ''}">${cost()} / ${opts.budget}</span></div>
+    const buildHtml = () => `
+      <div class="section-title">Build your worm <span class="budget ${cost() > opts.budget ? 'blood' : ''}">${cost()} / ${opts.budget} points</span></div>
       ${[...opts.zeroDays, ...opts.nDays].map(exploitOpt).join('')}
-      ${stepper('aggression', 'Aggression', 'More attempts per day, more noise. 1 point per level.')}
-      ${stepper('stealth', 'Stealth', 'Less noise, a little slower. 1 point per level.')}
+      ${stepper('aggression', 'Aggression', 'More attempts per day, more noise.')}
+      ${stepper('stealth', 'Stealth', 'Less noise, a little slower.')}
       <div class="opt"><h4>Persistence <span class="muted small mono">2</span></h4><p>Survives the reboot after a patch.</p>
         <button class="btn toggle" data-tog="persistence" aria-pressed="${build.persistence}">${build.persistence ? 'Added' : 'Add'}</button></div>
       ${opts.roles.map((r) => `<div class="opt"><h4>Credential module <span class="muted small mono">2</span></h4><p>On the AD server: steal domain logins and use them on clients.</p>
         <button class="btn toggle" data-role="${r}" aria-pressed="${build.roles.has(r)}">${build.roles.has(r) ? 'Added' : 'Add'}</button></div>`).join('')}
       <p class="small muted">Once released, the build is locked. A worm cannot change its mind.</p>`;
-    const ownedSkills = P.ai.skills.map((s) => WG.SKILLS[s].name);
-    const needsPrompt = !isWorm && v.vector === 'prompt' && !P.ai.skills.includes('prompt');
+    const aiSide = () => {
+      const owned = P.ai.skills.map((s) => WG.SKILLS[s].name);
+      const needsPrompt = v.vector === 'prompt' && !P.ai.skills.includes('prompt');
+      return `<div class="section-title">Your skills</div>
+        <p>${owned.length ? esc(owned.join(', ')) : 'Starting skills only: Exploit, Recon, Lie low, Message board.'}</p>
+        ${needsPrompt ? '<div class="card warn"><b class="danger">Tip:</b> Parrot is a prompt injection. Without the skill <b>Self-replicating prompt</b> your copies cannot use it.</div>' : ''}
+        <button class="btn" id="shop">Open skills shop · ${boltIco()} ${fmt(P.ai.wallet)}</button>
+        <div class="section-title">Network</div>
+        <div class="legend-block">${legendHtml()}</div>`;
+    };
     const render = () => `
-      <div class="screen">
-        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2>${isWorm ? 'Worm' : 'AI-Worm'} · Level ${level.index}</h2></div>
-        <h2 style="font-size:24px">${esc(level.title)}</h2>
-        <p class="teaches">${esc(level.teaches)}</p>
-        <div class="card zd"><div class="k">YOUR ZERO-DAY</div><h3>${esc(v.name)}</h3>
-          <dl class="kv"><dt>Affects</dt><dd>${esc(WG.SOFTWARE[v.software].name)}</dd><dt>Vector</dt><dd>${v.vector === 'prompt' ? 'self-replicating prompt (via mail)' : 'remote exploit over ' + WG.SOFTWARE[v.software].channel}</dd>
-          <dt>Reliability</dt><dd>${Math.round(v.rel * 100)} %</dd><dt>Noise</dt><dd>${'●'.repeat(Math.ceil(v.noise / 2))}</dd></dl></div>
-        <dl class="kv card"><dt>Network</dt><dd>${esc(scn.name)} · ${scn.nodes.length} devices</dd><dt>Patient zero</dt><dd class="mono">${entry.id} (${esc(WG.NODE_TYPES[entry.type].name)})</dd>
-          <dt>Compute goal</dt><dd class="mono">${fmt(level.goal)}</dd>${!isWorm ? `<dt>Your skills</dt><dd>${ownedSkills.length ? esc(ownedSkills.join(', ')) : 'starting skills only'}</dd>` : ''}</dl>
-        ${needsPrompt ? `<div class="card" style="border-color:var(--danger)"><b class="danger">Tip:</b> Parrot is a prompt injection. Without the skill <b>Self-replicating prompt</b> your copies cannot use it. <button class="btn block" id="shop" style="margin-top:8px">Open skills shop</button></div>` : ''}
-        ${buildHtml()}
-        <div class="spacer"></div>
-        <button class="infect" id="go" ${isWorm && cost() > opts.budget ? 'disabled style="opacity:.4"' : ''}>INFECT</button>
+      <div class="screen briefing">
+        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2>${isWorm ? 'Worm' : 'AI-Worm'} · Level ${level.index} · ${esc(level.title)}</h2></div>
+        <div class="cols">
+          <div class="col">
+            <p class="teaches">${esc(level.teaches)}</p>
+            <div class="card zd"><div class="k">ZERO-DAY DISCOVERED</div><h3>${esc(v.name)}</h3>
+              <dl class="kv"><dt>Affects</dt><dd>${esc(WG.SOFTWARE[v.software].name)}</dd><dt>Vector</dt><dd>${v.vector === 'prompt' ? 'self-replicating prompt (via mail)' : 'remote exploit over ' + WG.SOFTWARE[v.software].channel}</dd>
+              <dt>Reliability</dt><dd>${Math.round(v.rel * 100)} %</dd></dl></div>
+            <dl class="kv card"><dt>Network</dt><dd>${esc(scn.name)} · ${scn.nodes.length} devices</dd><dt>Patient zero</dt><dd class="mono">${entry.id} (${esc(WG.NODE_TYPES[entry.type].name)})</dd>
+              <dt>Goal</dt><dd class="mono">${boltIco()} ${fmt(level.goal)} CU</dd></dl>
+            <button class="infect" id="go" ${isWorm && cost() > opts.budget ? 'disabled' : ''}>INFECT</button>
+          </div>
+          <div class="col scroll">${isWorm ? buildHtml() : aiSide()}</div>
+        </div>
       </div>`;
     const bind = () => {
       $('#back').onclick = isWorm ? wormLevelScreen : aiLevelScreen;
-      const s = $('#shop'); if (s) s.onclick = () => shopSheet(() => briefing(level));
+      const s = $('#shop'); if (s) s.onclick = () => shopDrawer(() => briefing(level));
       $('#go').onclick = () => {
         if (isWorm && cost() > opts.budget) return;
+        tryLockLandscape();
         startGame(level, isWorm ? { build: { exploits: [...build.exploits], aggression: build.aggression, stealth: build.stealth, persistence: build.persistence, roles: [...build.roles] } } : { skills: P.ai.skills.slice() });
       };
     };
-    const rerender = () => { const y = window.scrollY; app.innerHTML = render(); bind(); window.scrollTo(0, y); };
+    const rerender = () => { const sc = $('.col.scroll'); const y = sc ? sc.scrollTop : 0; app.innerHTML = render(); bind(); const sc2 = $('.col.scroll'); if (sc2) sc2.scrollTop = y; };
     show(render(), () => {
       bind();
       if (!isWorm) return;
@@ -249,83 +294,153 @@
     });
   }
 
-  /* ---------- game screen (§4.5) ---------- */
-  function layout(sim) {
-    const pos = {};
-    for (const seg of sim.scn.segments) {
-      const ns = sim.scn.nodes.filter((n) => n.seg === seg.id);
-      const cols = Math.max(1, Math.floor((seg.w - 12) / 36));
-      const rows = Math.ceil(ns.length / cols);
-      const usedCols = Math.min(cols, ns.length);
-      const x0 = seg.x + seg.w / 2 - ((usedCols - 1) * 36) / 2;
-      const y0 = seg.y + 14 + (seg.h - 14) / 2 - ((rows - 1) * 34) / 2;
-      ns.forEach((n, i) => { pos[n.id] = { x: x0 + (i % cols) * 36, y: y0 + Math.floor(i / cols) * 34 }; });
-    }
-    for (const n of sim.scn.nodes) if (!n.seg) pos[n.id] = { x: n.x, y: n.y };
-    return pos;
-  }
+  /* =====================================================================
+   * Game screen: network graph, compute top left, detection bar at the
+   * bottom, node menu and decisions in a panel on the right.
+   * ===================================================================== */
+  let G = null;
 
-  function mapSvg(sim, pos) {
-    const H = Math.max(...sim.scn.segments.map((s) => s.y + s.h)) + 10;
-    const c = (id) => { const s = sim.segs[id]; return { x: s.x + s.w / 2, y: s.y + s.h / 2 }; };
-    const links = sim.links.map((l) => {
-      const a = c(l.a), b = c(l.b), v = l.via ? pos[l.via] : null;
-      const pts = v ? `${a.x},${a.y} ${v.x},${v.y} ${b.x},${b.y}` : `${a.x},${a.y} ${b.x},${b.y}`;
-      return `<polyline class="link" data-link="${l.id}" points="${pts}"/>`;
-    }).join('');
-    const segs = sim.scn.segments.map((s) => `<g class="seg"><rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="8"/><text x="${s.x + 8}" y="${s.y + 12}">${esc(s.name)}</text></g>`).join('');
-    const nodes = Object.values(sim.nodes).map((n) => {
-      const p = pos[n.id], via = !sim.scn.nodes.find((d) => d.id === n.id).seg;
-      const body = via ? `<rect class="body" x="${p.x - 12}" y="${p.y - 9}" width="24" height="18" rx="4"/>` : `<circle class="body" cx="${p.x}" cy="${p.y}" r="11"/>`;
-      return `<g class="node ${via ? 'via' : ''}" data-node="${n.id}" role="button" aria-label="${n.id}">
-        <circle class="hit" cx="${p.x}" cy="${p.y}" r="17"/>
-        <circle class="board" cx="${p.x}" cy="${p.y}" r="16.5" style="display:none"/>
-        <circle class="heat" cx="${p.x}" cy="${p.y}" r="14" transform="rotate(-90 ${p.x} ${p.y})" stroke-dasharray="0 100"/>
-        ${body}<text x="${p.x}" y="${p.y}">${n.t.abbr}</text>
-        <circle class="off" cx="${p.x + 9}" cy="${p.y - 9}" r="3" style="display:none"/></g>`;
-    }).join('');
-    return `<svg class="map" viewBox="0 0 360 ${H}" aria-label="Network map">${links}${segs}${nodes}<g id="fx"></g></svg>`;
+  // suspicion colour: green → yellow → red
+  function heatColor(p) {
+    const lerp = (a, b, t) => Math.round(a + (b - a) * t);
+    const mix = (c1, c2, t) => `rgb(${lerp(c1[0], c2[0], t)},${lerp(c1[1], c2[1], t)},${lerp(c1[2], c2[2], t)})`;
+    const g = [76, 227, 107], y = [255, 194, 51], r = [255, 77, 94];
+    return p <= 50 ? mix(g, y, p / 50) : mix(y, r, (p - 50) / 50);
   }
+  const ARC_GAP = 7;
 
-  let G = null; // current game
+  function graphSvg(sim, graph) {
+    const clips = Object.keys(WG.KINDS).map((k) => `<clipPath id="clip-${k}"><path d="${WG.shapeOf(k).d}"/></clipPath>`).join('');
+    const edges = graph.edges.map((e, i) => {
+      const a = graph.byId[e.a], b = graph.byId[e.b];
+      return `<line class="edge ${e.type}" data-edge="${i}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`;
+    }).join('');
+    const labels = graph.labels.map((l) => `<text class="seg-label" data-seg="${l.seg}" x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}">${esc(l.name)}</text>`).join('');
+    const nodes = graph.nodes.map((gn) => {
+      const sh = WG.shapeOf(gn.kind);
+      const R = sh.r + ARC_GAP;
+      const C = 2 * Math.PI * R;
+      return `<g class="nd clean" data-node="${gn.id}" transform="translate(${gn.x.toFixed(1)} ${gn.y.toFixed(1)})" role="button" tabindex="0" aria-label="${gn.id}">
+        <circle class="hit" r="${(R + 10).toFixed(1)}"/>
+        <circle class="sel-ring" r="${(R + 5).toFixed(1)}"/>
+        <circle class="arc-track" r="${R.toFixed(1)}"/>
+        <circle class="arc" r="${R.toFixed(1)}" transform="rotate(-90)" stroke-dasharray="0 ${C.toFixed(1)}" data-c="${C.toFixed(1)}"/>
+        <path class="body" d="${sh.d}"/>
+        <rect class="fill" clip-path="url(#clip-${gn.kind})" x="${(-sh.r - 1).toFixed(1)}" y="${sh.bottom.toFixed(1)}" width="${(2 * sh.r + 2).toFixed(1)}" height="0" data-top="${sh.top.toFixed(1)}" data-bottom="${sh.bottom.toFixed(1)}"/>
+        <path class="outline" d="${sh.d}"/>
+        <circle class="fog-ring" r="15"/>
+        <text class="unknown-mark" y="5">?</text>
+        <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
+        <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
+        <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
+      </g>`;
+    }).join('');
+    return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
+      <defs>${clips}</defs><g class="edges">${edges}</g><g class="labels">${labels}</g><g class="nodes">${nodes}</g><g id="bubbles"></g><g id="pops"></g></svg>`;
+  }
 
   function startGame(level, opts) {
     const sim = new WG.Sim(level, opts);
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
-    const pos = layout(sim);
     const isAI = level.mode === 'aiWorm';
-    G = { sim, pos, speed: isAI ? 1 : 2, sel: null, teachOpen: false, decisionKey: null, sheetKey: '', lastSheet: 0, infected: new Set(), raf: 0, last: 0, acc: 0, logLen: -1 };
+    G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
+      prev: {}, lastDay: 0, raf: 0, last: 0, acc: 0, bubbleKey: null, goalShown: false, autoMsg: null };
+    for (const n of Object.values(sim.nodes)) G.prev[n.id] = snap(sim, n);
     show(`
-      <div class="screen game">
-        <div class="hud">
-          <button class="icon-btn" id="leave" aria-label="Leave level">${I.back}</button>
-          <span class="day" id="day">Day 1</span>
-          <div class="speed" role="group" aria-label="Speed">
-            <button data-speed="0" aria-label="Pause">${I.pause}</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
+      <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
+        <header class="hud">
+          <div class="compute" title="Compute connected right now (CU per day)">
+            <span class="ico poison">${I.bolt}</span><b id="rate">0</b>
+            <div class="goal" id="goal"><div class="track"><i id="goal-fill"></i></div><span id="goal-txt"></span></div>
           </div>
-        </div>
-        <div class="bars">
-          <div class="bar goal" id="goal"><span class="lbl">${bolt} Compute</span><span class="val" id="goal-val"></span><div class="track"><i></i></div></div>
-          <div class="bar" id="def"><span class="lbl">Defenders <span class="state-chip s0" id="state">Unknown</span></span><span class="val" id="def-val"></span><div class="track"><i></i></div></div>
-        </div>
-        <div class="map-wrap">${mapSvg(sim, pos)}
-          <div class="legend"><span><i style="background:var(--poison)"></i>infected</span><span><i style="background:var(--danger)"></i>detected</span><span><i style="background:var(--blood)"></i>isolated</span>${isAI ? '<span><i style="border:1.5px dashed var(--ice)"></i>board</span>' : ''}<span>ring = suspicion</span></div>
-        </div>
-        <div class="cves" id="cves"></div>
-        <div class="ticker" id="ticker" aria-live="polite"></div>
-        ${isAI ? '<p class="small muted" style="margin:0">Tap an infected machine to set its compute.</p>' : '<p class="small muted" style="margin:0">Your worm is on its own now. Tap any machine to inspect it.</p>'}
+          <div class="legend">${legendHtml(true)}</div>
+          <div class="ctrl">
+            <span class="day" id="day">Day 1</span>
+            <div class="speed" role="group" aria-label="Speed">
+              <button data-speed="0" aria-label="Pause">${I.pause}</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
+            </div>
+            <button class="icon-btn" id="leave" aria-label="Leave level">${I.exit}</button>
+          </div>
+        </header>
+        <main class="stage">
+          <div class="graph-wrap" id="graph-wrap"></div>
+          <aside class="panel" id="panel" aria-live="polite" hidden></aside>
+        </main>
+        <footer class="detect" id="detect" role="button" tabindex="0" aria-label="Defenders: details">
+          <span class="lbl" id="det-lbl">Detection</span>
+          <span class="state-chip s0" id="det-state">Unknown</span>
+          <div class="track"><i id="det-fill"></i></div>
+          <span class="pct" id="det-pct">0 %</span>
+        </footer>
       </div>`, () => {
-      const svg = $('svg.map');
-      on(svg, '[data-node]', 'click', (g) => { G.sel = g.dataset.node; G.sheetKey = ''; nodeSheet(); });
+      mountGraph();
+      const svg = $('#graph-wrap');
+      on(svg, '[data-node]', 'click', (g) => openPanel({ mode: 'node', id: g.dataset.node }));
+      on(svg, '[data-bubble]', 'click', () => openPanel({ mode: 'decision' }));
+      svg.addEventListener('keydown', (e) => { const g = e.target.closest('[data-node]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); } });
       on(app, '[data-speed]', 'click', (b) => { G.speed = +b.dataset.speed; });
-      $('#leave').onclick = leaveSheet;
+      $('#leave').onclick = leaveDrawer;
+      const det = $('#detect');
+      det.onclick = () => openPanel({ mode: 'defense' });
+      det.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'defense' }); } };
+      const panel = $('#panel');
+      on(panel, '[data-pclose]', 'click', () => closePanel());
+      on(panel, '[data-set]', 'click', (b) => { if (!G) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
+      on(panel, '[data-opt]', 'click', (b) => chooseOption(+b.dataset.opt));
+      on(panel, '[data-decide]', 'click', () => openPanel({ mode: 'decision' }));
+      panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
+      window.addEventListener('pointerup', onPointerUp);
       const vis = () => { if (document.hidden && G) G.speed = 0; };
       document.addEventListener('visibilitychange', vis);
+      let rt = 0;
+      const resize = () => { clearTimeout(rt); rt = setTimeout(() => { if (G) mountGraph(); }, 150); };
+      window.addEventListener('resize', resize);
       G.last = performance.now();
       G.raf = requestAnimationFrame(frame);
-      return () => { cancelAnimationFrame(G && G.raf); document.removeEventListener('visibilitychange', vis); };
+      return () => { if (G) cancelAnimationFrame(G.raf); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('resize', resize); };
     });
   }
+  /* Lay the graph out for the stage's shape: graph units ≈ pixels on big screens, and
+   * never fewer units than the network needs, so machines do not overlap on phones. */
+  function mountGraph() {
+    const wrap = $('#graph-wrap');
+    if (!wrap) return;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (G.graph && (!w || !h || w < h)) return; // portrait: the rotate overlay is up; keep the old layout
+    const aspect = w && h ? w / h : 1.8;
+    if (G.graph && Math.abs(aspect - G.aspect) / G.aspect < 0.08) { applyPan(); return; }
+    const count = G.sim.scn.nodes.length;
+    const minH = count > 20 ? 500 : count > 12 ? 420 : 380;
+    const H = Math.round(Math.min(560, Math.max(minH, h)));
+    const W = Math.round(H * Math.min(3.2, Math.max(1.3, aspect)));
+    G.graph = WG.buildGraph(G.sim.scn, { W, H });
+    G.aspect = aspect;
+    wrap.innerHTML = graphSvg(G.sim, G.graph);
+    G.bubbleKey = null;
+    applyPan();
+  }
+  /* The panel covers the right side of the stage: slide the graph left so the machine in focus stays visible. */
+  function applyPan() {
+    const svg = $('#graph');
+    if (!svg) return;
+    const p = G.panel;
+    const id = p && (p.mode === 'node' ? p.id : p.mode === 'decision' && G.sim.ai && G.sim.ai.decision ? G.sim.ai.decision.node : null);
+    let pan = 0;
+    if (id) {
+      const wrap = $('#graph-wrap'), panel = $('#panel');
+      const box = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect();
+      const scale = Math.min(box.width / G.graph.W, box.height / G.graph.H);
+      const offX = (box.width - G.graph.W * scale) / 2;
+      const gn = G.graph.byId[id];
+      const x = box.left - G.pan - wb.left + offX + gn.x * scale; // position without the current pan
+      const right = wb.width - panel.offsetWidth - 16;
+      const need = x + 60 * scale + (p.mode === 'decision' ? 80 * scale : 0);
+      if (need > right) pan = Math.max(-panel.offsetWidth, right - need);
+    }
+    G.pan = pan;
+    svg.style.transform = pan ? `translateX(${pan.toFixed(0)}px)` : '';
+  }
+  function onPointerUp() { if (G) setTimeout(() => { if (G) G.pointerInPanel = false; }, 0); }
 
   function paused() { return !G || G.speed === 0 || G.teachOpen || G.menuOpen; }
 
@@ -336,168 +451,371 @@
     G.last = now;
     if (!paused()) {
       G.acc += dt * G.speed;
-      while (G.acc >= T.tickMs && !sim.outcome) { G.acc -= T.tickMs; sim.step(); if (sim.ai && sim.ai.decision && G.decisionKey === null) break; }
-      sim.realTime(dt / 1000);
+      while (G.acc >= T.tickMs && !sim.outcome) {
+        G.acc -= T.tickMs;
+        sim.step();
+        if (sim.ai && sim.ai.decision && G.bubbleKey === null) break; // show a new idea right away
+      }
+      const pending = sim.ai && sim.ai.decision;
+      if (sim.realTime(dt / 1000)) onTimeout(pending);
     }
     render();
-    if (sim.outcome) { const s = sim; setTimeout(() => debrief(s), reduceMotion ? 300 : 1200); G.done = true; G = null; return; }
+    if (sim.outcome) {
+      const s = sim;
+      G = null;
+      setTimeout(() => debrief(s), reduceMotion ? 300 : 1400);
+      return;
+    }
     G.raf = requestAnimationFrame(frame);
   }
 
+  /* ---------- per-frame rendering ---------- */
+  function snap(sim, n) {
+    return { inf: n.infection, active: sim.active(n), patched: n.patched.size, board: !!n.board, variant: n.variant, knows: n.knows ? n.knows.size : 0, susp: n.suspicion, known: sim.isKnown(n) };
+  }
+
   function render() {
-    const sim = G.sim, d = sim.def, isAI = !!sim.ai;
+    const sim = G.sim, d = sim.def;
+    // top left: compute connected and goal progress
+    $('#rate').textContent = fmt1(sim.compute.rate);
+    const gp = Math.min(100, (100 * sim.compute.earned) / sim.goal);
+    $('#goal-fill').style.width = gp + '%';
+    $('#goal-txt').textContent = sim.goalReached ? `goal reached · ${fmt(sim.compute.earned)} CU` : `${fmt(sim.compute.earned)} / ${fmt(sim.goal)} CU goal`;
+    $('#goal').classList.toggle('done', sim.goalReached);
+    if (sim.goalReached && !G.goalShown) { G.goalShown = true; $('.compute').classList.add('flash'); }
+    // top right
     $('#day').textContent = `Day ${Math.floor(sim.day) + 1}`;
     for (const b of app.querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', String(+b.dataset.speed === G.speed));
-    // compute goal
-    const gEl = $('#goal');
-    gEl.classList.toggle('done', sim.goalReached);
-    $('#goal-val').textContent = `${fmt(sim.compute.earned)} / ${fmt(sim.goal)} · +${sim.compute.rate.toFixed(1)}/day`;
-    $('i', gEl).style.width = Math.min(100, (100 * sim.compute.earned) / sim.goal) + '%';
-    // defenders
+    // bottom: detection level
     const si = sim.stateIdx();
-    const chip = $('#state');
+    const chip = $('#det-state');
     chip.className = 'state-chip s' + si;
     chip.textContent = WG.STATE_NAMES[d.state];
-    const defEl = $('#def');
-    defEl.classList.toggle('inv', !d.found); defEl.classList.toggle('cont', d.found);
-    $('#def-val').textContent = d.found ? `Contained ${Math.floor(d.contained)} %` : `Investigation ${Math.floor(d.investigation)} %`;
-    $('i', defEl).style.width = (d.found ? d.contained : d.investigation) + '%';
-    // map
-    for (const g of app.querySelectorAll('[data-node]')) {
-      const n = sim.nodes[g.dataset.node];
-      const known = sim.isKnown(n);
-      const st = !known ? 'unknown' : sim.active(n) ? n.infection : n.infection === 'isolated' ? 'isolated' : 'clean';
-      const cls = `node ${g.classList.contains('via') ? 'via ' : ''}${st}${G.sel === n.id ? ' sel' : ''}`;
-      if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
-      const heat = $('.heat', g);
-      const s = known ? Math.min(100, n.suspicion) : 0;
-      heat.setAttribute('stroke-dasharray', `${(s / 100) * 88} 100`);
-      heat.style.display = s < 1 ? 'none' : '';
-      heat.setAttribute('stroke', s > 66 ? '#FF4D5E' : s > 33 ? '#FFC233' : '#8B919C');
-      $('.board', g).style.display = n.board && sim.active(n) ? '' : 'none';
-      $('.off', g).style.display = isAI && sim.active(n) && n.setting === 'off' ? '' : 'none';
-      if (sim.active(n) && !G.infected.has(n.id)) { G.infected.add(n.id); pulse(G.pos[n.id]); }
-      if (!sim.active(n)) G.infected.delete(n.id);
-    }
-    for (const p of app.querySelectorAll('[data-link]')) {
-      const l = sim.links.find((x) => x.id === p.dataset.link);
-      p.classList.toggle('closed', sim.linkClosed(l));
-    }
-    // CVE timers
-    const rows = Object.values(sim.timers).map((t) => {
-      const v = sim.vulns[t.vuln];
-      return `<div class="cve"><b title="${esc(v.name)}">${esc(v.name)}</b><div class="steps">${[1, 2, 3, 4, 5, 6].map((k) => `<i class="${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}"></i>`).join('')}</div>
-        <span></span><span class="st">${t.stage === 0 ? 'unknown to defenders' : v.origin === 'nDay' && t.stage === 6 ? 'public n-day, patch exists' : WG.CVE_STAGES[t.stage]}</span></div>`;
-    }).join('');
-    const cv = $('#cves');
-    if (cv.dataset.html !== rows) { cv.innerHTML = rows; cv.dataset.html = rows; }
-    // ticker
-    if (sim.log.length !== G.logLen) {
-      G.logLen = sim.log.length;
-      $('#ticker').innerHTML = sim.log.slice(-5).reverse().map((e) => `<div class="k-${e.kind}"><span class="d">D${e.day}</span>${esc(e.text)}</div>`).join('');
-    }
-    // teaching cards
+    $('#detect').classList.toggle('found', d.found);
+    $('#det-lbl').textContent = d.found ? 'Containment' : 'Detection';
+    const dv = d.found ? d.contained : d.investigation;
+    $('#det-fill').style.width = Math.min(100, dv) + '%';
+    $('#det-pct').textContent = Math.floor(dv) + ' %';
+
+    renderGraph();
+    renderPops();
+    renderBubble();
+    if (G.panel && performance.now() - G.panelAt > 250) renderPanel();
     if (!G.teachOpen && sim.cards.length) teachCard(sim.cards.shift());
-    // decision events
-    renderDecision();
-    // node sheet
-    if (G.sel && overlay && overlay.dataset.kind === 'node' && performance.now() - G.lastSheet > 500) nodeSheet(true);
   }
 
-  function pulse(p) {
-    if (reduceMotion || !p) return;
-    const fx = $('#fx'); if (!fx) return;
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    c.setAttribute('class', 'pulse go'); c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', 12);
-    fx.appendChild(c);
-    setTimeout(() => c.remove(), 1100);
+  function nodeState(sim, n) {
+    if (!sim.isKnown(n)) return 'unknown';
+    if (sim.active(n)) return n.infection === 'detected' ? 'captured detected' : 'captured';
+    if (n.infection === 'isolated') return 'isolated';
+    return 'clean';
   }
 
+  function renderGraph() {
+    const sim = G.sim;
+    for (const g of app.querySelectorAll('#graph [data-node]')) {
+      const n = sim.nodes[g.dataset.node];
+      const st = nodeState(sim, n);
+      const sel = G.panel && G.panel.mode === 'node' && G.panel.id === n.id;
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}`;
+      if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
+      // compute fill: share of this machine's own capacity in use
+      const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
+      const rect = g.querySelector('.fill');
+      const top = +rect.dataset.top, bottom = +rect.dataset.bottom;
+      const h = (bottom - top + 2) * frac;
+      rect.setAttribute('y', (bottom + 1 - h).toFixed(1));
+      rect.setAttribute('height', h.toFixed(1));
+      // suspicion arc
+      const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
+      const arc = g.querySelector('.arc'), C = +arc.dataset.c;
+      arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
+      arc.style.stroke = heatColor(s);
+      g.classList.toggle('hot', s >= 1);
+    }
+    // edges: red where both ends run the worm, faded towards unknown machines
+    for (const line of app.querySelectorAll('#graph [data-edge]')) {
+      const e = G.graph.edges[+line.dataset.edge];
+      const a = sim.nodes[e.a], b = sim.nodes[e.b];
+      const cls = `edge ${e.type}${sim.active(a) && sim.active(b) ? ' hot' : ''}${!sim.isKnown(a) || !sim.isKnown(b) ? ' fog' : ''}`;
+      if (line.getAttribute('class') !== cls) line.setAttribute('class', cls);
+    }
+  }
+
+  /* ---------- rising icons instead of a log ---------- */
+  /* Icons that land on the same machine at the same time sit side by side. */
+  const SLOTS = [0, 30, -30, 60, -60];
+  function pop(id, kind, text) {
+    if (!G || !G.graph) return;
+    const gn = G.graph.byId[id];
+    const layer = $('#pops');
+    if (!gn || !layer) return;
+    G.popSlots = G.popSlots || {};
+    const used = (G.popSlots[id] = G.popSlots[id] || new Set());
+    const slot = SLOTS.findIndex((_, i) => !used.has(i));
+    if (slot < 0) return; // already busy: skip rather than pile up
+    used.add(slot);
+    setTimeout(() => used.delete(slot), 1300);
+    const sh = WG.shapeOf(gn.kind);
+    const dx = SLOTS[slot];
+    const outer = document.createElementNS(SVGNS, 'g');
+    outer.setAttribute('transform', `translate(${(gn.x + dx).toFixed(1)} ${(gn.y - sh.r - 16).toFixed(1)})`);
+    const inner = document.createElementNS(SVGNS, 'g');
+    inner.setAttribute('class', 'pop' + (reduceMotion ? ' still' : ''));
+    if (kind === 'earn') {
+      inner.innerHTML = `<g class="pop-earn"><path transform="translate(-14 -7) scale(.6)" d="M13 2L4 14h7l-1 8 9-12h-7z"/><text x="0" y="4">+${esc(text)}</text></g>`;
+    } else {
+      const gl = GLYPH[kind];
+      inner.innerHTML = `<circle r="10" ${kind === 'infect' ? 'class="cap-fill"' : `fill="${gl.bg}"`}/><g fill="none" stroke="${gl.fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${gl.d}</g>`;
+    }
+    outer.appendChild(inner);
+    layer.appendChild(outer);
+    setTimeout(() => outer.remove(), 2300);
+  }
+
+  function renderPops() {
+    const sim = G.sim;
+    for (const n of Object.values(sim.nodes)) {
+      const p = G.prev[n.id], c = snap(sim, n);
+      if (c.known) {
+        if (!p.active && c.active) pop(n.id, 'infect');
+        if (p.inf === 'infected' && c.inf === 'detected') pop(n.id, 'detect');
+        if (p.inf !== 'isolated' && c.inf === 'isolated') pop(n.id, 'isolate');
+        if (p.inf !== 'clean' && c.inf === 'clean') pop(n.id, 'clean');
+        if (c.patched > p.patched && p.known) pop(n.id, 'patch');
+        if (!p.board && c.board && c.active) pop(n.id, 'board');
+        if (c.active && p.active && p.variant && c.variant !== p.variant) pop(n.id, 'recode');
+        if (c.active && p.active && c.knows > p.knows) pop(n.id, 'learn');
+        if (c.active && p.susp - c.susp >= 20) pop(n.id, 'hush');
+      }
+      G.prev[n.id] = c;
+    }
+    // once per in-game day: compute earned by each producing machine
+    const day = Math.floor(sim.day);
+    if (day > G.lastDay) {
+      G.lastDay = day;
+      for (const n of sim.activeNodes()) {
+        const u = sim.usedCU(n);
+        if (u > 0) pop(n.id, 'earn', fmt1(u));
+      }
+    }
+  }
+
+  /* ---------- decision bubble next to the thinking machine ---------- */
+  function renderBubble() {
+    const sim = G.sim, layer = $('#bubbles');
+    const dec = sim.ai && sim.ai.decision;
+    if (!dec) {
+      if (G.bubbleKey !== null) { layer.innerHTML = ''; G.bubbleKey = null; }
+      return;
+    }
+    const key = dec.node + ':' + sim.stats.decisions;
+    const gn = G.graph.byId[dec.node];
+    if (G.bubbleKey !== key) {
+      G.bubbleKey = key;
+      const { bx, by, tail } = bubbleSpot(gn);
+      layer.innerHTML = `<g class="bubble${reduceMotion ? ' still' : ''}" data-bubble="1" role="button" tabindex="0" aria-label="${gn.id} has an idea: choose">
+        <path class="tail" d="${tail}"/>
+        <circle class="bub" cx="${bx}" cy="${by}" r="25"/>
+        <circle class="ring-track" cx="${bx}" cy="${by}" r="20"/>
+        <circle class="ring" cx="${bx}" cy="${by}" r="20" transform="rotate(-90 ${bx} ${by})" stroke-dasharray="125.7 125.7"/>
+        <g transform="translate(${bx - 9} ${by - 9}) scale(.75)" fill="none" stroke="#4CE36B" stroke-width="2.4" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
+        <circle class="hit" cx="${bx}" cy="${by}" r="32"/>
+      </g>`;
+      layer.querySelector('[data-bubble]').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'decision' }); } });
+      pop(dec.node, 'think');
+    }
+    const frac = Math.max(0, dec.remaining / T.decisionSeconds);
+    const ring = layer.querySelector('.ring');
+    if (ring) {
+      ring.setAttribute('stroke-dasharray', `${(frac * 125.7).toFixed(1)} 125.7`);
+      ring.classList.toggle('urgent', dec.remaining <= 5);
+    }
+    const b = layer.querySelector('.bubble');
+    if (b) b.classList.toggle('open', !!(G.panel && G.panel.mode === 'decision'));
+  }
+
+  /* Put the bubble where it covers the fewest other machines and stays on the board. */
+  function bubbleSpot(gn) {
+    const sh = WG.shapeOf(gn.kind), D = sh.r + 50, W = G.graph.W, H = G.graph.H;
+    let best = null;
+    [-45, -135, -90, 0, 180, 45, 135, 90].forEach((deg, order) => {
+      const a = (deg * Math.PI) / 180, bx = gn.x + D * Math.cos(a), by = gn.y + D * Math.sin(a);
+      let m = 120;
+      for (const o of G.graph.nodes) if (o !== gn) m = Math.min(m, Math.hypot(o.x - bx, o.y - by), Math.hypot(o.x - bx, o.y + 26 - by));
+      const inside = bx > 34 && bx < W - 34 && by > 34 && by < H - 30;
+      const score = m - (inside ? 0 : 300) - order * 2;
+      if (!best || score > best.score) best = { score, bx, by, a };
+    });
+    const { bx, by, a } = best;
+    const ux = -Math.cos(a), uy = -Math.sin(a); // from the bubble towards the machine
+    const px = -uy * 8, py = ux * 8;
+    const tail = `M${(bx + px).toFixed(1)} ${(by + py).toFixed(1)} L${(gn.x - ux * (sh.r + 3)).toFixed(1)} ${(gn.y - uy * (sh.r + 3)).toFixed(1)} L${(bx - px).toFixed(1)} ${(by - py).toFixed(1)}Z`;
+    return { bx: +bx.toFixed(1), by: +by.toFixed(1), tail };
+  }
+
+  function chooseOption(i) {
+    if (!G || !G.sim.ai || !G.sim.ai.decision) return;
+    const node = G.sim.ai.decision.node;
+    G.sim.choose(i);
+    G.bubbleKey = null; $('#bubbles').innerHTML = '';
+    openPanel({ mode: 'node', id: node });
+  }
+
+  function onTimeout(dec) {
+    if (!G || !dec) return;
+    const last = G.sim.log[G.sim.log.length - 1];
+    const m = last && /picked "(.*)" on its own/.exec(last.text);
+    G.autoMsg = { node: dec.node, title: m ? m[1] : 'an option', until: performance.now() + 3500 };
+    if (G.panel && G.panel.mode === 'decision') renderPanel(true);
+  }
+
+  /* ---------- right-side panel ---------- */
+  function openPanel(p) {
+    if (!G) return;
+    if (p.mode === 'decision' && !(G.sim.ai && G.sim.ai.decision)) return;
+    G.panel = p;
+    G.autoMsg = p.mode === 'decision' ? null : G.autoMsg;
+    const el = $('#panel');
+    el.hidden = false;
+    $('#game').classList.add('with-panel');
+    renderPanel(true);
+    applyPan();
+  }
+  function closePanel() {
+    if (!G) return;
+    G.panel = null; G.panelKey = '';
+    const el = $('#panel');
+    el.hidden = true; el.innerHTML = '';
+    $('#game').classList.remove('with-panel');
+    applyPan();
+  }
+
+  function renderPanel(force) {
+    if (!G || !G.panel) return;
+    if (G.pointerInPanel && !force) return; // never swap buttons under a finger
+    G.panelAt = performance.now();
+    const sim = G.sim, p = G.panel;
+    let html;
+    if (p.mode === 'decision') {
+      const dec = sim.ai && sim.ai.decision;
+      if (!dec) {
+        if (G.autoMsg && performance.now() < G.autoMsg.until) {
+          html = `<div class="phead"><h3>${I.brain} Too late</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
+            <p>Nobody answered, so the LLM on <b class="mono">${esc(G.autoMsg.node)}</b> chose on its own: <b>${esc(G.autoMsg.title)}</b>.</p>`;
+        } else { closePanel(); return; }
+      } else html = decisionPanel(sim, dec);
+    } else if (p.mode === 'defense') html = defensePanel(sim);
+    else html = nodePanel(sim, sim.nodes[p.id]);
+    if (p.mode === 'decision') updateTimer();
+    if (html === G.panelKey) return;
+    G.panelKey = html;
+    const el = $('#panel');
+    const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
+    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
+    el.innerHTML = html;
+    if (p.mode === 'decision') updateTimer();
+    if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
+  }
+  function updateTimer() {
+    const dec = G.sim.ai && G.sim.ai.decision, el = $('#panel');
+    if (!dec) return;
+    const t = $('.timer', el), s = $('.secs', el);
+    if (t) { t.firstElementChild.style.width = Math.max(0, (100 * dec.remaining) / T.decisionSeconds).toFixed(1) + '%'; t.classList.toggle('urgent', dec.remaining <= 5); }
+    if (s) s.textContent = `${Math.ceil(dec.remaining)} s left${paused() ? ' · paused' : ''}`;
+  }
+
+  function decisionPanel(sim, dec) {
+    const n = sim.nodes[dec.node];
+    return `<div class="phead"><h3><span class="poison">${I.brain}</span> <span class="mono">${esc(n.id)}</span> has an idea</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
+      <div class="timer"><i></i></div>
+      <p class="small muted"><b class="secs"></b>. No choice in time: the LLM picks at random. The game keeps running.</p>
+      <div class="options">${dec.options.map((o, i) => { const t = sim.describe(o); return `<button class="opt-btn" data-opt="${i}"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></button>`; }).join('')}</div>`;
+  }
+
+  function nodePanel(sim, n) {
+    const gn = G.graph.byId[n.id];
+    const close = `<button class="icon-btn" data-pclose aria-label="Close">${I.close}</button>`;
+    if (!sim.isKnown(n)) {
+      return `<div class="phead"><h3><span class="mono">???</span></h3>${close}</div><p class="muted">Unknown machine. Use <b>Recon</b> from a copy nearby to see what is here.</p>`;
+    }
+    const st = nodeState(sim, n);
+    const active = sim.active(n);
+    const kind = WG.KINDS[gn.kind];
+    const status = active ? (n.infection === 'detected' ? '<span class="danger">worm running · detected</span>' : '<span class="cap-text">worm running</span>')
+      : n.infection === 'isolated' ? '<span class="ice">isolated by the defenders</span>' : n.timesCleaned ? 'clean (reimaged)' : 'clean';
+    const used = sim.usedCU(n);
+    const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
+    const s = Math.round(Math.min(100, n.suspicion));
+    const knows = n.knows || sim.malware.exploits;
+    const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && (G.isAI ? knows.has(id) : sim.malware.exploits.has(id)));
+    const tone = st.startsWith('captured') ? 'cap' : 'grey';
+    const idea = sim.ai && sim.ai.decision && sim.ai.decision.node === n.id;
+    return `<div class="phead"><h3>${shapeIcon(gn.kind, tone, 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
+      <p class="sub">${esc(n.t.name)} · ${esc(kind.name)}</p>
+      ${idea ? `<button class="btn decide" data-decide>${I.brain} Has an idea: decide</button>` : ''}
+      <dl class="kv"><dt>Status</dt><dd>${status}</dd>
+        <dt>Network</dt><dd>${esc(n.segs.map((x) => sim.segs[x].name).join(', '))}</dd>
+        <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${esc(n.cadence)}</dd></dl>
+      <div class="meter"><div class="mrow"><span>${boltIco()} Compute</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
+        <div class="bar compute"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
+      ${G.isAI && active ? `<div class="seg-ctl" role="group" aria-label="Compute setting">${['off', 'low', 'medium', 'high'].filter((k) => k in T.settingShare).map((k) => `<button data-set="${k}" data-node="${n.id}" aria-pressed="${n.setting === k}">${k === 'medium' ? 'Med' : k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
+        <p class="small muted">More compute: more income and more ideas, but more noise.</p>` : ''}
+      ${!G.isAI && active ? '<p class="small muted">A worm always runs at full power. It cannot turn itself down.</p>' : ''}
+      <div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${s} %</span></div>
+        <div class="bar"><i style="width:${s}%;background:${heatColor(s)}"></i></div></div>
+      <div class="small muted">Software</div>
+      <div class="stack">${n.stack.map((sw) => {
+        const vs = vulnFor(sw);
+        const open = vs.filter(([id]) => !n.patched.has(id));
+        return `<span class="chip ${open.length ? 'vuln' : ''} ${vs.length && !open.length ? 'patched' : ''}">${esc(WG.SOFTWARE[sw].name)}${vs.length ? ' · ' + vs.map(([, v]) => esc(v.name)).join(', ') : ''}</span>`;
+      }).join('')}</div>
+      ${G.isAI && active ? `<dl class="kv"><dt>Knows</dt><dd>${[...n.knows].map((v) => esc(sim.vulns[v].name)).join(', ') || '–'}</dd><dt>Variant</dt><dd>${esc(n.variant || '–')}</dd>
+        ${n.board ? '<dt>Role</dt><dd class="ice">message board</dd>' : ''}${n.autonomous ? '<dt>Mode</dt><dd>autonomous spreading</dd>' : ''}</dl>` : ''}`;
+  }
+
+  function defensePanel(sim) {
+    const d = sim.def;
+    const cms = sim.activeCMs();
+    const timers = Object.values(sim.timers);
+    return `<div class="phead"><h3>Defenders</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
+      <p><span class="state-chip s${sim.stateIdx()}">${esc(WG.STATE_NAMES[d.state])}</span></p>
+      <div class="meter"><div class="mrow"><span>Investigation</span><span class="mono">${Math.floor(d.investigation)} %</span></div><div class="bar inv"><i style="width:${d.investigation}%"></i></div></div>
+      <div class="meter"><div class="mrow"><span>Contained</span><span class="mono">${d.found ? Math.floor(d.contained) + ' %' : '–'}</span></div><div class="bar cont"><i style="width:${d.found ? d.contained : 0}%"></i></div></div>
+      <p class="small muted">${d.found ? 'They found the worm. When Contained reaches 100 %, the round ends.' : 'The team investigates all the time. Detected machines speed it up. At 100 % they have found you.'}</p>
+      ${cms.length ? `<div class="small muted">Countermeasures</div><div class="stack">${cms.map((c) => `<span class="chip ice-chip">${esc(c)}</span>`).join('')}</div>` : ''}
+      <div class="small muted">Vulnerabilities in use</div>
+      ${timers.length ? timers.map((t) => {
+        const v = sim.vulns[t.vuln];
+        return `<div class="cve"><b>${esc(v.name)}</b><div class="steps">${[1, 2, 3, 4, 5, 6].map((k) => `<i class="${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}"></i>`).join('')}</div>
+          <span class="st">${t.stage === 0 ? 'unknown to the defenders' : v.origin === 'nDay' ? 'public n-day, patch exists' : esc(WG.CVE_STAGES[t.stage])}</span></div>`;
+      }).join('') : '<p class="small muted">None yet.</p>'}`;
+  }
+
+  /* ---------- teaching cards (modal, pause the game) ---------- */
   function teachCard(cd) {
     G.teachOpen = true;
     if (!P.cards.includes(cd.id)) { P.cards.push(cd.id); save(); }
     const el = document.createElement('div');
     el.className = 'teach';
-    el.innerHTML = `<div class="inner" role="dialog" aria-modal="true"><div class="k">LEARN</div><h3>${esc(cd.title)}</h3><p>${esc(cd.body)}</p><button class="btn primary block">Got it</button></div>`;
+    el.innerHTML = `<div class="inner" role="dialog" aria-modal="true"><div class="k">LEARN</div><h3>${esc(cd.title)}</h3><p>${esc(cd.body)}</p><button class="btn primary">Got it</button></div>`;
     document.body.appendChild(el);
     const btn = $('button', el);
     btn.focus();
     btn.onclick = () => { el.remove(); if (G) G.teachOpen = false; };
   }
 
-  function renderDecision() {
-    const sim = G.sim;
-    const dec = sim.ai && sim.ai.decision;
-    let box = $('#decision');
-    if (!dec) { if (box) box.remove(); G.decisionKey = null; return; }
-    const key = dec.node + ':' + sim.stats.decisions;
-    if (G.decisionKey !== key || !box) {
-      G.decisionKey = key;
-      if (box) box.remove();
-      const n = sim.nodes[dec.node];
-      box = document.createElement('div');
-      box.className = 'decision'; box.id = 'decision';
-      box.innerHTML = `<div class="inner" role="dialog" aria-label="Decision">
-        <div class="who">${I.brain}<span>Copy on ${esc(n.id)} (${esc(n.t.name)}) has an idea</span><b id="dec-s"></b></div>
-        <div class="timer"><i id="dec-t"></i></div>
-        ${dec.options.map((o, i) => { const t = sim.describe(o); return `<button class="opt-btn" data-opt="${i}"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></button>`; }).join('')}
-      </div>`;
-      document.body.appendChild(box);
-      on(box, '[data-opt]', 'click', (b) => { if (!G) return; G.sim.choose(+b.dataset.opt); box.remove(); G.decisionKey = null; });
-    }
-    $('#dec-s', box).textContent = Math.ceil(dec.remaining) + ' s' + (paused() ? ' · paused' : '');
-    $('#dec-t', box).style.width = Math.max(0, (100 * dec.remaining) / T.decisionSeconds) + '%';
-  }
-
-  function nodeSheet(refresh) {
-    const sim = G.sim, n = sim.nodes[G.sel], isAI = !!sim.ai;
-    if (!n) return;
-    G.lastSheet = performance.now();
-    const known = sim.isKnown(n);
-    let html;
-    if (!known) {
-      html = `<div class="top"><h3 class="mono">???</h3><button class="icon-btn" data-close aria-label="Close">${I.close}</button></div><p class="muted">Unknown device. Use <b>Recon</b> from a copy nearby to see what is here.</p>`;
-    } else {
-      const active = sim.active(n);
-      const status = active ? (n.infection === 'detected' ? '<span class="danger">detected</span>' : '<span class="poison">infected</span>') : n.infection === 'isolated' ? '<span class="blood">isolated by defenders</span>' : n.timesCleaned ? 'clean (reimaged)' : 'clean';
-      const knows = n.knows || sim.malware.exploits;
-      const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && (!isAI || [...knows].includes(id)) && (isAI || sim.malware.exploits.has(id) || sim.used.has(id)));
-      const s = Math.round(Math.min(100, n.suspicion) / 5) * 5;
-      const segNames = n.segs.map((x) => sim.segs[x].name).join(' ↔ ');
-      html = `<div class="top"><h3><span class="mono">${esc(n.id)}</span> · ${esc(n.t.name)}</h3><button class="icon-btn" data-close aria-label="Close">${I.close}</button></div>
-        <dl class="kv"><dt>Status</dt><dd>${status}${isAI && active ? ` · variant ${esc(n.variant)}` : ''}${n.board && active ? ' · <span class="ice">message board</span>' : ''}${n.autonomous && active ? ' · autonomous' : ''}</dd>
-          <dt>Network</dt><dd>${esc(segNames)}</dd><dt>Compute</dt><dd class="mono">${n.cu} CU${active && isAI ? ` · using ${sim.usedCU(n).toFixed(1)}` : ''}</dd>
-          <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${n.cadence}</dd></dl>
-        <div><div class="small muted" style="margin-bottom:4px">Suspicion ${s} %</div><div class="heatbar"><i style="width:${s}%;background:${s > 66 ? 'var(--blood-light)' : s > 33 ? 'var(--danger)' : 'var(--muted)'}"></i></div></div>
-        <div><div class="small muted" style="margin-bottom:4px">Software stack</div><div class="stack">${n.stack.map((sw) => {
-          const vs = vulnFor(sw);
-          const open = vs.filter(([id]) => !n.patched.has(id));
-          return `<span class="chip ${open.length ? 'vuln' : ''} ${vs.length && !open.length ? 'patched' : ''}">${esc(WG.SOFTWARE[sw].name)}${vs.length ? ' · ' + vs.map(([, v]) => esc(v.name)).join(', ') : ''}</span>`;
-        }).join('')}</div></div>
-        ${isAI && active ? `<div><div class="small muted" style="margin-bottom:6px">Compute setting · more compute, more income and ideas, more noise</div>
-          <div class="seg-ctl" role="group">${['off', 'low', 'medium', 'high'].map((k) => `<button data-set="${k}" aria-pressed="${n.setting === k}">${k === 'medium' ? 'Med' : k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
-          <div class="small muted">Knows: ${[...n.knows].map((v) => esc(sim.vulns[v].name)).join(', ')}</div>` : ''}`;
-    }
-    const key = html;
-    if (refresh && key === G.sheetKey) return;
-    G.sheetKey = key;
-    if (refresh && overlay) { $('.sheet', overlay).innerHTML = '<div class="grab"></div>' + html; return; }
-    const el = openSheet(html, null, () => { if (G) { G.sel = null; } });
-    el.dataset.kind = 'node';
-    on(el, '[data-set]', 'click', (b) => { if (!G) return; G.sim.nodes[G.sel].setting = b.dataset.set; nodeSheet(true); });
-  }
-
-  function leaveSheet() {
-    G.menuOpen = true;
+  function leaveDrawer() {
     const g = G;
-    const el = openSheet(`<h3>Leave this level?</h3><p class="muted">The round ends now. Compute you earned so far still counts${g.sim.ai ? ' and goes into your wallet' : ''}.</p>
-      <div class="row"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="really">Leave</button></div>`, null, () => { g.menuOpen = false; });
-    $('#really', el).onclick = () => { g.menuOpen = false; overlayClosed = null; closeOverlay(); g.sim.end('left'); };
+    g.menuOpen = true;
+    const el = openDrawer(drawerHead('Leave this level?') + `<div class="dbody"><p class="muted">The round ends now. Compute you earned so far still counts${g.isAI ? ' and goes into your wallet' : ''}.</p>
+      <div class="row"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="really">Leave</button></div></div>`, null, () => { g.menuOpen = false; });
+    $('#really', el).onclick = () => { drawerClosed = null; closeDrawer(true); g.menuOpen = false; g.sim.end('left'); };
   }
 
-  /* ---------- debrief (§10.3) ---------- */
+  /* ---------- debrief ---------- */
   function debrief(sim) {
-    for (const el of document.querySelectorAll('.decision, .teach')) el.remove();
+    for (const el of document.querySelectorAll('.teach')) el.remove();
     const L = sim.level, isAI = L.mode === 'aiWorm';
     const earned = Math.floor(sim.compute.earned);
     let unlockedNow = false;
@@ -506,7 +824,6 @@
       P.ai.best[L.id] = Math.max(P.ai.best[L.id] || 0, earned);
       const i = aiLevels.indexOf(L);
       if (sim.goalReached && i === P.ai.unlocked && i < aiLevels.length - 1) { P.ai.unlocked++; unlockedNow = true; }
-      if (sim.goalReached && i === aiLevels.length - 1) P.ai.unlocked = Math.max(P.ai.unlocked, aiLevels.length - 1);
     } else {
       const pr = P.worm[L.id] || { played: false, best: 0 };
       pr.best = Math.max(pr.best, earned);
@@ -517,37 +834,43 @@
     const outcomeText = { contained: 'The security team contained the worm.', eradicated: 'Every copy was found and removed.', left: 'You left the level.' }[sim.outcome];
     const h = sim.history.concat([{ day: sim.day, infected: sim.activeNodes().length, earned: sim.compute.earned }]);
     const maxD = Math.max(1, h[h.length - 1].day), maxI = Math.max(1, ...h.map((x) => x.infected)), maxE = Math.max(sim.goal, ...h.map((x) => x.earned));
-    const X = (d) => 4 + (d / maxD) * 352, Y = (v, m) => 112 - (v / m) * 100;
+    const X = (dd) => 4 + (dd / maxD) * 352, Y = (v, m) => 112 - (v / m) * 100;
     const foundDay = sim.def.foundTick !== undefined ? sim.def.foundTick / 24 : null;
     const chart = `<svg class="chart" viewBox="0 0 360 120" preserveAspectRatio="none" aria-label="Timeline">
-      <line x1="4" x2="356" y1="${Y(sim.goal, maxE)}" y2="${Y(sim.goal, maxE)}" stroke="#FFC233" stroke-dasharray="3 4" stroke-width="1" opacity=".6"/>
-      ${foundDay !== null ? `<line x1="${X(foundDay)}" x2="${X(foundDay)}" y1="8" y2="112" stroke="#D7263D" stroke-width="1.5"/><text x="${X(foundDay) + 4}" y="18" fill="#FF4D5E" font-size="9" font-family="JetBrains Mono">found</text>` : ''}
-      <polyline fill="none" stroke="#FFC233" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.earned, maxE)}`).join(' ')}"/>
-      <polyline fill="none" stroke="#4CE36B" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.infected, maxI)}`).join(' ')}"/></svg>`;
+      <line x1="4" x2="356" y1="${Y(sim.goal, maxE)}" y2="${Y(sim.goal, maxE)}" stroke="#4CE36B" stroke-dasharray="3 4" stroke-width="1" opacity=".6"/>
+      ${foundDay !== null ? `<line x1="${X(foundDay)}" x2="${X(foundDay)}" y1="8" y2="112" stroke="#FFC233" stroke-width="1.5"/><text x="${X(foundDay) + 4}" y="18" fill="#FFC233" font-size="9" font-family="JetBrains Mono">found</text>` : ''}
+      <polyline fill="none" stroke="#4CE36B" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.earned, maxE)}`).join(' ')}"/>
+      <polyline fill="none" stroke="#FF4D5E" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.infected, maxI)}`).join(' ')}"/></svg>`;
     const lessons = sim.lessons();
     show(`
-      <div class="screen">
+      <div class="screen debrief">
         <div class="top"><h2>${isAI ? 'AI-Worm' : 'Worm'} · ${esc(L.title)}</h2></div>
-        <div class="result ${sim.goalReached ? 'poison' : 'blood'}">${sim.goalReached ? (isAI ? 'GOAL REACHED' : 'LEVEL PLAYED') : 'GOAL MISSED'}</div>
-        <p class="muted" style="margin-top:-8px">${esc(outcomeText)} Day ${Math.floor(sim.day) + 1}.</p>
-        ${isAI ? `<div class="card"><span class="wallet">${I.bolt}+${fmt(earned)}</span> added to your wallet (${fmt(P.ai.wallet)}).${unlockedNow ? ` <b class="poison">Level ${aiLevels.indexOf(L) + 2} unlocked.</b>` : ''}</div>` : ''}
-        <div class="stats">
-          <div class="stat"><b class="${sim.goalReached ? 'poison' : ''}">${fmt(earned)}<span class="muted" style="font-size:13px"> / ${fmt(sim.goal)}</span></b><span>compute earned</span></div>
-          <div class="stat"><b>${sim.stats.peakInfected}/${Object.keys(sim.nodes).length}</b><span>most machines at once</span></div>
-          <div class="stat"><b>${sim.stats.everInfected.size}</b><span>machines ever infected</span></div>
-          <div class="stat"><b>${sim.stats.everDetected.size}</b><span>detections</span></div>
-          ${isAI ? `<div class="stat"><b>${sim.stats.decisions}</b><span>decisions (${sim.stats.timeouts} timed out)</span></div><div class="stat"><b>${sim.stats.variants} · ${sim.stats.researched}</b><span>variants · own zero-days</span></div>` : ''}
+        <div class="cols">
+          <div class="col">
+            <div class="result ${sim.goalReached ? 'poison' : 'blood'}">${sim.goalReached ? (isAI ? 'GOAL REACHED' : 'LEVEL PLAYED') : 'GOAL MISSED'}</div>
+            <p class="muted">${esc(outcomeText)} Day ${Math.floor(sim.day) + 1}.</p>
+            ${isAI ? `<div class="card"><span class="wallet">${I.bolt}+${fmt(earned)}</span> added to your wallet (${fmt(P.ai.wallet)}).${unlockedNow ? ` <b class="poison">Level ${aiLevels.indexOf(L) + 2} unlocked.</b>` : ''}</div>` : ''}
+            <div class="stats">
+              <div class="stat"><b class="${sim.goalReached ? 'poison' : ''}">${fmt(earned)}<span class="muted" style="font-size:13px"> / ${fmt(sim.goal)}</span></b><span>compute earned</span></div>
+              <div class="stat"><b>${sim.stats.peakInfected}/${Object.keys(sim.nodes).length}</b><span>most machines at once</span></div>
+              <div class="stat"><b>${sim.stats.everInfected.size}</b><span>machines ever infected</span></div>
+              <div class="stat"><b>${sim.stats.everDetected.size}</b><span>detections</span></div>
+              ${isAI ? `<div class="stat"><b>${sim.stats.decisions}</b><span>decisions (${sim.stats.timeouts} timed out)</span></div><div class="stat"><b>${sim.stats.variants} · ${sim.stats.researched}</b><span>variants · own zero-days</span></div>` : ''}
+            </div>
+            <div class="row"><button class="btn" id="again">Play again</button><button class="btn primary" id="next">Levels</button></div>
+          </div>
+          <div class="col scroll">
+            <div class="card"><div class="small muted"><span class="blood">━</span> machines running the worm · <span class="poison">━</span> compute earned · <span class="poison">┄</span> goal</div>${chart}</div>
+            ${lessons.length ? `<div class="section-title">What would have stopped this?</div><div class="card"><ul class="lessons">${lessons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+            <p class="small muted">${isAI ? 'A classic worm cannot think: try the Worm tutorial to see the difference.' : 'An AI-worm can choose its targets, hide and find new vulnerabilities. Try the AI-Worm campaign.'}</p>
+          </div>
         </div>
-        <div class="card"><div class="small muted"><span class="poison">━</span> infected machines · <span class="danger">━</span> compute earned · <span class="danger">┄</span> goal</div>${chart}</div>
-        ${lessons.length ? `<div class="section-title">What would have stopped this?</div><div class="card"><ul class="lessons">${lessons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        <p class="small muted">${isAI ? 'A classic worm cannot think: try the Worm tutorial to see the difference.' : 'An AI-worm can choose its targets, hide and find new vulnerabilities. Try the AI-Worm campaign.'}</p>
-        <div class="row"><button class="btn" id="again">Play again</button><button class="btn primary" id="next">${isAI ? 'Levels' : 'Levels'}</button></div>
       </div>`, () => {
       $('#again').onclick = () => briefing(L);
       $('#next').onclick = isAI ? aiLevelScreen : wormLevelScreen;
     });
   }
 
-  WG.ui = { startScreen, get game() { return G; } };
+  WG.ui = { startScreen, get game() { return G; }, openPanel };
   startScreen();
 })();

@@ -1,7 +1,14 @@
 # Design Document — Educational Worm Game (working title TBD)
 
-> **Status:** Draft 0.6 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.6:**
+> **Status:** Draft 0.7 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **New in 0.7:**
+> - Every skill belongs to one of four **classes**: attack, stealth, reconnaissance, coordination.
+> - **LLM prompts replace timed decision events.** Every copy waits for its own prompt; the player may pick **any carried skill**. The copy gathers the skill's **cost in compute**, the skill takes effect, and the next prompt is ready. No timer, no random picks.
+> - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
+>
+> See §5.2, §7.9.2 and §7.10.
+>
+> **In 0.6:**
 > - Once the worm is **found**, one **Contained bar** runs. *Re-code* (mutation) and every newly found CVE push it back. When it is full, the round ends.
 > - CVEs are the worm's way of moving, and patches take them away again.
 > - Message boards raise compute income.
@@ -97,8 +104,8 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `poison-dark` | `#1F6B30` | Glows, compute bar background |
 | `danger` | `#FFC233` | Warnings, suspicion, detection, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
-| `idea` | `#D58CFF` | **Pending decisions only**: the thinking bubble next to a node, its countdown, the decision menu. Light purple-pink so it never reads as a node. |
-| `idea-dark` | `#2A1533` | Fill of the thinking bubble and decision buttons |
+| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the progress pie of a skill in progress. Light purple-pink so it never reads as a node. |
+| `idea-dark` | `#2A1533` | Fill of the prompt bubble and the skill buttons |
 
 Rules:
 
@@ -132,7 +139,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
 - Each unit of compute earned floats up as a small green "+CU" towards the counter.
-- A decision event slides up as a card with a green countdown ring; the last 5 seconds tick with haptic feedback.
+- A copy that waits for a prompt shows a small purple thought bubble next to it; a skill in progress shows a purple pie that fills as the copy gathers the cost.
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
 
@@ -225,7 +232,7 @@ AI-worm levels are **sequential**. A level unlocks once the player has **earned 
 └──────────────────────────────────┘
 ```
 
-The **Skills & tools** screen is a list or small tree of purchasable skills (§7.10). Skills bought here join the pool that **decision events** draw from. Each entry shows its cost, what it unlocks and a one-line explanation of the real-world concept. Items the player can't afford or hasn't unlocked yet are dimmed. The shop can also be opened during a level; the game pauses while it is open.
+The **Skills** screen (also on the start screen and in the briefing) shows every skill in four columns, one per class (§7.10). Each card shows its compute cost to run, a one-line explanation, and either **Carry** (owned) or **Buy** (price in wallet compute). A bar at the top shows how many skills the worm carries and what that weight does: every skill beyond four adds suspicion and lowers the replication chance. Bought skills are carried right away; the player can drop any of them for a level.
 
 ### 4.5 Level briefing
 
@@ -253,7 +260,7 @@ After INFECT:
 |---|---|---|
 | 1 | **Build:** construct the worm within the level's budget and options (§7.8). Some early levels skip this step. | — (the player's skills are the "build", §7.10) |
 | 2 | **Patient zero:** choose the entry node among highlighted candidates, or the level fixes it. | Same |
-| 3 | **Play:** the worm runs on its own; the player watches and can change the speed. | **Play:** the player sets the compute of each infected node and answers decision events (§7.9). |
+| 3 | **Play:** the worm runs on its own; the player watches. | **Play:** the player sets the compute of each infected node and answers the LLM prompts of its copies (§7.9). |
 | 4 | **Debrief** (§10.3). The level is highlighted if the compute goal was reached. | **Debrief.** Earned compute goes to the wallet, and the next level is unlocked if the goal was reached. |
 
 ### 4.6 Game screen (draft)
@@ -277,24 +284,22 @@ After INFECT:
 └──────────────────────────────────┘
 ```
 
-**Decision event (AI-worm, §7.9.2).** A card slides up over the map while the game keeps running:
+**LLM prompt (AI-worm, §7.9.2).** Tapping a copy's bubble opens the prompt in the right panel while the game keeps running:
 
 ```
 ┌──────────────────────────────────┐
-│ » ws-01 has an idea        ◔ 23 s│  countdown ring, 30 s
-│ ┌──────────────────────────────┐ │
-│ │ EXPLOIT gpu-01               │ │  option 1
-│ │ with new zero-day · noise ▮▮▯│ │
-│ └──────────────────────────────┘ │
-│ ┌──────────────────────────────┐ │
-│ │ PROMOTE TO MESSAGE BOARD     │ │  option 2
-│ │ share findings with Dev LAN  │ │
-│ └──────────────────────────────┘ │
-│ ┌──────────────────────────────┐ │
-│ │ RE-CODE (emergency)          │ │  option 3
-│ │ new variant · Contained −20 %│ │
-│ └──────────────────────────────┘ │
-│  no choice in time → random pick │
+│ ◌ ws-01  LLM prompt            ✕ │  purple: a copy waits for you
+│ Gathers the cost at 5 CU/day     │
+│ ◎ ATTACK                         │
+│ │ Exploit gpu-01        ⚡6 ≈1.2 d│  one option per target
+│ │ Exploit lap-02        ⚡6 ≈1.2 d│
+│ ◌ STEALTH                        │
+│ │ Lie low               ⚡3 ≈0.6 d│
+│ │ Re-code   (only once found)    │  greyed out, with the reason
+│ ⌕ RECONNAISSANCE                 │
+│ │ Research in mlRuntime ⚡40 pool │
+│ ⋔ COORDINATION                   │
+│ │ Promote to board      ⚡8 ≈1.6 d│
 └──────────────────────────────────┘
 ```
 
@@ -306,11 +311,11 @@ After INFECT:
 |---|---|---|
 | Role in the game | **Tutorial** for the platform: one level per network concept | **Campaign** with progression |
 | Level access | All levels playable from the start; reaching a level's compute goal marks it as played (highlighted) | Sequential; reaching a level's compute goal unlocks the next |
-| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **decisions of its LLMs**: every infected node thinks and offers choices (exploit a neighbour, share findings, mutate …) |
+| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **the prompts of its LLMs**: every copy asks what to do next and runs the chosen skill (exploit a neighbour, share findings, mutate …) |
 | Behaviour | **Fixed at creation (static)** | **Adaptive:** decides per infected node |
 | Knows the network? | No; it scans blindly | Partly: each copy knows what it inherited or learned; message boards share findings |
 | Reacts to defence? | No | Yes: re-codes itself, lowers its compute, lies low, researches new vulnerabilities |
-| Player role | Designer: build, release, watch | **The LLMs** of all its copies: set compute per node, answer decision events |
+| Player role | Designer: build, release, watch | **The LLMs** of all its copies: set compute per node, answer their prompts |
 | Compute (CU) | **The measure of success:** earned by infected machines; reaching the goal marks the level as played. Not a currency. | **The currency:** earned by infected machines; spent on skills and tools; reaching the goal unlocks the next level |
 | Real-world reference | Morris worm (1988), Code Red (2001), Slammer (2003), WannaCry (2017) | Morris II (2024, a research prototype that spreads through GenAI-powered apps) |
 
@@ -327,18 +332,18 @@ After INFECT:
   - The AI-worm is **decentralised**: every infected node runs its own copy (an *offspring*) with its own LLM.
   - The player **is these LLMs** (§7.9).
 - **Core loop:**
-  1. **Set compute per node** (Off, Low, Medium, High). More compute means more income and more thinking, but also more noise. This is the stealth-vs-compute trade-off.
-  2. **Answer decision events.**
-     - While the worm thinks, decision events pop up regularly, more often the more compute it uses.
-     - Each event offers three skills for one node: for example, exploit a neighbour, promote the node to a message board, or re-code the worm.
-     - The player has **30 seconds** to choose; otherwise **a random option is chosen**.
+  1. **Set compute per node** (None, Low, Medium, High). More compute means more income and faster skills, but also more noise. This is the stealth-vs-compute trade-off.
+  2. **Answer LLM prompts.**
+     - Every copy without a task waits for a prompt (a bubble next to it). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or re-code the worm.
+     - The copy then gathers the skill's **cost in compute**. Bigger effects cost more. A GPU server on High is done in hours, a printer on Low takes days.
+     - When the cost is reached, the skill takes effect and the copy waits for the next prompt. An unanswered copy keeps earning; nothing is chosen for it.
 - **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
 - **The clock:** once the security team has **found** the worm, a **Contained bar** fills up. When it is full, the round ends.
   - An expensive **re-code** (mutation) pushes the bar back, and so does every **new CVE** the worm discovers (§7.15).
   - **Patches** take away the CVEs the worm uses to move (§7.7).
 - **Compute is the currency.**
   - Earned compute counts towards the level's goal; reaching it unlocks the next level.
-  - It is also spent in the shop on new skills, which then appear in decision events (§7.10).
+  - It is also spent on new skills, which the worm can then carry (§7.10).
 - **The lesson:** an AI-worm adapts: it changes its appearance and finds new ways in. But:
   - it can't undo a patch;
   - its knowledge spreads only as far as its communication network reaches;
@@ -368,7 +373,7 @@ After INFECT:
   - **Software stacks:** which machines a given vulnerability affects (§7.3).
   - **Network topology and firewall rules:** who can reach whom (§7.4.3).
   - **Response timers:** how long each vulnerability stays usable (§7.7).
-  - **Decision events** (AI-worm): the player answers what the worm's LLMs "think" (§7.9.2).
+  - **LLM prompts** (AI-worm): the player answers what each copy's LLM should do next (§7.9.2).
 - **End of a level:** see §8.7.
 
 ---
@@ -599,11 +604,11 @@ How compute is used in each mode:
 |---|---|---|
 | What it means | The measure of success; not a currency | **The currency** |
 | Earning | Every in-game day, the compute rate is added to `earned` | Same, and it is also added to the wallet |
-| Spending | — (the worm can't think) | **Only skills and tools in the shop** (§7.10). Decisions, re-codes and all other actions cost nothing. Thinking is limited by the compute setting: used compute drives decision events (§7.9.2). |
+| Spending | — (the worm can't think) | **Only skills and tools on the Skills screen** (§7.10). Running a skill uses a copy's compute as thinking time (§7.9.2), but it never reduces earned compute. |
 | Goal reached (`earned ≥ computeGoal`) | The level counts as **played** and is highlighted | The **next level unlocks**. Spending never reduces `earned`. |
 | Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same; the compute setting per node controls it |
 
-**Thinking.** In AI-worm mode, the compute a node uses is also its thinking capacity. More compute means more frequent decisions and, on strong nodes, bigger ideas (§7.9).
+**Thinking.** In AI-worm mode, the compute a node uses is also its thinking capacity: it gathers the cost of the skill the copy runs. More compute means faster skills (§7.9.2).
 
 ### 7.6 Vulnerabilities
 
@@ -727,7 +732,7 @@ interface MalwareBuild {
 There is no central brain. Every infected node runs an **offspring**: a copy of the worm with its own LLM. The player controls all of them in two ways:
 
 1. **the compute setting** of each infected node (§7.9.1), and
-2. **decision events**, in which a node's LLM proposes three options and the player picks one (§7.9.2).
+2. **LLM prompts**: every idle copy asks what to do next, and the player picks one of the carried skills (§7.9.2).
 
 ```ts
 type ComputeSetting = 'off' | 'low' | 'medium' | 'high';
@@ -742,18 +747,14 @@ interface Offspring {                        // AI-worm part of NodeState (§7.1
   autonomous: boolean;                       // has "Autonomous spreading"
 }
 
-interface DecisionEvent {
-  node: NodeId;                              // the node that "had the idea"
-  options: DecisionOption[];                 // usually 3
-  shownAt: number;                           // real time (ms)
-  expiresAt: number;                         // shownAt + 30 s
-}
-
-interface DecisionOption {
+interface Task {                             // the skill a copy works on; none = waiting for a prompt
   skill: SkillId;
   target?: NodeId | LinkId;                  // e.g. which neighbour to exploit
   vuln?: VulnId;
   software?: SoftwareId;                     // research target
+  cost: number;                              // CU to gather (the skill's cost, §7.10)
+  done: number;                              // CU gathered so far
+  pooled: boolean;                           // gathers the whole board network's compute (re-code, research)
 }
 ```
 
@@ -771,26 +772,20 @@ Every infected node has a compute setting, changed in its bottom sheet. New offs
 - **Effective CU** = the node's own CU, plus CU it receives through compute links, minus CU it lends away (§7.9.4).
 - **Used CU** = effective CU × share. Used CU does three things:
   - it **earns compute** (goal and wallet, §7.5);
-  - it **fills the thinking meter**, which produces decision events (§7.9.2);
+  - it **works on the copy's current skill**: the task gathers this much CU per day (§7.9.2);
   - it makes **compute noise** (§8.4).
 
-This is the stealth-vs-compute trade-off. Turning the GPU server to High makes the worm rich and clever, and gets it noticed.
+This is the stealth-vs-compute trade-off. Turning the GPU server to High makes the worm rich and quick, and gets it noticed. A copy on None does not work on its skill at all (pooled skills still progress with the board's compute).
 
-#### 7.9.2 Decision events
+#### 7.9.2 LLM prompts & skill costs
 
-- **Thinking meter:** one meter for the whole worm, filled by the total used CU of all offspring. When it reaches the threshold (§11.1), a decision event opens.
-- **Who has the idea:** a random infected node, weighted by its used CU. Big thinkers have more ideas.
-- **Options:**
-  - Three different options are drawn from the **skill pool** (the skills owned, §7.10), filtered to what is possible at that node and weighted by rarity.
-  - Some skills need the thinking node to use enough compute (`minUsedCU`); *Research*, for example, needs 10. Big brains have big ideas.
-  - If fewer than three skills apply, the event fills up with *Recon* or *Lie low*.
-- **Choosing:** the event appears as a card (§4.6). The player taps one option within **30 seconds** of real time. If the timer runs out, **a random option is chosen**, and the ticker says that the LLM acted without oversight.
-- **Flow:**
-  - Game time keeps running while the card is open.
-  - Only one decision event is open at a time. Meanwhile the meter keeps filling, but holds back at most one further event.
-  - A minimum interval between events (§11.1) keeps a large worm from flooding the player.
-  - Pausing the game also pauses the countdown (proposal, §12).
-- **Effects:** the chosen option runs at its node as a short task (1–12 in-game hours). Its noise applies when the task finishes.
+- **One prompt per copy.** Every copy without a task waits for a prompt; the game shows a bubble next to it. There is no timer: an unanswered copy keeps earning compute and simply waits.
+- **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Self-replicating prompt list one option per reachable target, best target first.
+- **Cost = impact.** Every skill has a cost in CU. The copy gathers it with its used CU (§7.9.1); when `done ≥ cost`, the skill takes effect and the copy is ready for the next prompt. Cheap, small effects (Recon, Lie low: 3) come quickly; big ones (Re-code: 24, Research: 40) take long.
+- **Pooled skills.** Re-code and Research gather the compute of the whole board network, not just the copy's own. Only one copy at a time may run each of them, with a cooldown afterwards (§11.1), so a large worm cannot spam them.
+- **The world moves on.** A skill is checked again when it takes effect: if the target was taken or patched meanwhile, it fizzles ("no longer a target"). The player can also stop a skill from the node menu.
+- Spending CU on a skill does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
+- **Payload weight.** Every carried skill beyond four (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
 
 #### 7.9.3 Decentralised knowledge & message boards
 
@@ -832,25 +827,36 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 - **Variants:** every offspring runs a variant of the worm's code, inherited from its parent. In worm mode there is only one variant.
 - **Re-code** (a decision) rewrites the worm's code into a **new variant**, which the defenders' signatures and analysis no longer match. Its only effect is to **push the Contained bar back** (−20 %, §7.15.2), and it is only available once the incident is *Found*. There is no score penalty and no compute cost. It is limited instead by:
   - **Who is rewritten:** the thinking node, plus **every offspring it can reach through message boards**. All of them, and their future offspring, get the new variant.
-  - **Requirements:** the thinking node needs at least 20 used CU, which in practice means a GPU node on High.
+  - **Cost:** 24 CU, gathered from the whole board network (pooled). One re-code at a time, then a 5-day cooldown.
   - **Smaller re-codes:** the bar drops in proportion to the share of offspring that were rewritten. Copies the re-code didn't reach still give the defenders something to hold on to.
-  - **Always offered:** once the incident is *Found*, every decision event carries a *Re-code* option, provided the thinking node is strong enough. It is a guaranteed emergency option, not luck.
+  - **Always available:** once the incident is *Found*, every prompt offers *Re-code* if the worm carries it and no cooldown runs. It is a planned emergency option, not luck.
 - **Debrief:** a **family tree** of offspring, coloured by variant, shows how the worm spread and mutated.
-- **Lesson:** polymorphic code buys time against signatures, but it needs a strong (GPU) node to think it up, it needs communication to reach every copy, and it doesn't undo patches.
+- **Lesson:** polymorphic code buys time against signatures, but it needs a lot of compute to think it up, it needs communication to reach every copy, and it doesn't undo patches.
 
-### 7.10 Skills: pool & shop
+### 7.10 Skills: classes, costs & loadout
 
-**Skills are what decision events offer.**
+**Skills are what the LLM prompts offer.**
 
-- The AI-worm starts the campaign with a small starting pool.
-- More skills are bought in the **shop** with compute from the wallet. Every purchase is permanent for the campaign.
-- The shop is open on the AI-worm level selection and during a level (the game pauses while it is open).
+- The AI-worm starts the campaign with four skills (Exploit, Recon, Lie low, Message board).
+- More skills are bought on the **Skills** screen with compute from the wallet. Every purchase is permanent for the campaign.
+- Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond four weighs on the worm (§7.9.2).
+
+Every skill belongs to one **class**:
+
+| Class | What it is for | Skills |
+|---|---|---|
+| **Attack** | Spread to new machines | Exploit, Self-replicating prompt, Steal credentials, Autonomous spreading, exploit kits |
+| **Stealth** | Stay hidden, slow the defenders | Lie low, Decoy, Ticket flood, Mail to spam, Re-code, Low profile |
+| **Reconnaissance** | Find machines and weaknesses | Recon, Research vulnerability |
+| **Coordination** | Copies working together | Message board, Efficient scheduling |
+
+Coordination is the fourth class: command and control does not fit attack, stealth or reconnaissance. (It could be folded into reconnaissance if three classes read better.)
 
 There are four kinds of skill:
 
 - **Actions:** one-off effects at the thinking node.
 - **Upgrades:** lasting changes to that node.
-- **Passives:** always on; never offered in decision events.
+- **Passives:** always on; never offered in prompts (cost 0).
 - **Tools:** n-day exploits that every offspring knows from the start.
 
 ```ts
@@ -858,18 +864,18 @@ interface Skill {
   id: SkillId;
   name: string;
   kind: 'action' | 'upgrade' | 'passive' | 'tool';
+  cls: 'attack' | 'stealth' | 'recon' | 'coord';
   price: number;                 // CU in the shop; 0 = in the starting pool
+  cost: number;                  // CU a copy gathers to run it (impact = difficulty); 0 for passives and tools
   requires?: SkillId[];          // prerequisites (small skill tree)
   availableFrom?: number;        // AI-worm level index from which it appears in the shop
-  rarity: 1 | 2 | 3;             // 1 = offered often
-  minUsedCU?: number;            // the thinking node must use at least this much compute
-  condition?: string;            // when it can be offered (see table)
+  condition?: string;            // when it can run (see table)
   effect: SkillEffect;           // see table
   info: string;                  // the real-world concept it teaches
 }
 ```
 
-**Draft catalog** (prices are placeholders for balancing):
+**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Self-replicating prompt 8, Steal credentials 14, Autonomous spreading 16, Lie low 3, Decoy 8, Ticket flood 10, Mail to spam 12, Re-code 24, Recon 3, Research 40, Message board 8):
 
 | Skill | Kind | Price (CU) | Offered when | Effect | Teaches |
 |---|---|---|---|---|---|
@@ -978,7 +984,7 @@ Every worm level needs a compute goal that is reachable once the player understa
 
 | # | Title | Focus | Compute goal |
 |---|---|---|---|
-| 1 | First thoughts | Compute settings, decision events, exploit and recon | 100 CU |
+| 1 | First thoughts | Compute settings, LLM prompts, exploit and recon | 100 CU |
 | 2 | Inbox | AI assistants everywhere: self-replicating prompts | 250 CU |
 | 3 | Dev team | Research a zero-day and spread it through message boards | 500 CU |
 | 4 | SOC | Strong monitoring: rewriting offspring, lowering compute, lying low | 800 CU |
@@ -1002,10 +1008,10 @@ interface NodeState {
 }
 
 interface AiWormState {
-  thinking: number;                          // meter towards the next decision event
-  decision?: DecisionEvent;                  // the open decision (one at a time)
-  lastDecisionAt: number;                    // tick, for the minimum interval
-  timeouts: number;                          // random picks (debrief)
+  loadout: SkillId[];                        // carried skills; their number sets the payload weight (§7.9.2)
+  lastRecode: number;                        // day, for the cooldown of pooled skills
+  lastResearch: number;
+  prompts: number;                           // prompts answered (debrief)
   known: Record<NodeId, 'seen' | 'scanned'>; // shared map knowledge (fog of war)
   boards: Record<NodeId, VulnId[]>;          // what each message board holds
   tasks: { node: NodeId; option: DecisionOption; end: number }[];
@@ -1181,7 +1187,7 @@ interface IncidentRun {           // part of DefenderState (§7.13)
 1. **Compute:** update the compute rate. On the hour that closes each day, add it to `earned` (both modes) and to the wallet (AI-worm only).
 2. **Malware acts.**
    - Worm: automatic attempts per infected node (§8.3).
-   - AI-worm: fill the thinking meter and open a decision event when it is full (§7.9.2); finish due tasks; run autonomous spreading; once per day, sync message boards (§7.9.3).
+   - AI-worm: every copy with a task gathers compute towards its cost, and finished skills take effect (§7.9.2); run autonomous spreading; once per day, sync message boards (§7.9.3).
 3. **Resolve infections and noise** (§8.3, §8.4).
 4. **Detection:** suspicion ≥ 100 marks the node as detected, which gives the security team a lead (§7.15.1).
 5. **Defender clocks:** advance the investigation meter or the Contained bar (§7.15) and the CVE timers (§7.7), then apply the effects of any state or stage reached.
@@ -1252,9 +1258,8 @@ known variant (state 5)  : heat rises ×1.5 on monitored infected nodes running 
 
 ### 8.6 AI-worm specifics
 
-- **Thinking:** every tick, `thinking += total used CU / 24`. When the meter reaches the threshold, a decision event opens, as long as none is open and the minimum interval has passed (§7.9.2).
-- **Timeout:** after 30 seconds of real time a random option is applied. Timeouts are counted for the debrief ("decisions the AI made on its own").
-- **Tasks:** one task per node at a time. Noise applies when the task finishes.
+- **Tasks:** one task per copy at a time. Every tick, `task.done += used CU / 24` (pooled skills: the board network's used CU). At `done ≥ cost` the skill takes effect, its noise applies, and the copy waits for the next prompt (§7.9.2).
+- **Payload weight:** `extra = carried − 4`; noise × `max(0.6, 1 + 0.1·extra)`, replication chance × `clamp(1 − 0.06·extra, 0.4, 1.15)`.
 - **Knowledge sync:** once per day, nodes sync with every board they can reach, and boards sync with each other (§7.9.3).
 - **Infected AI assistants** spread the self-replicating prompt automatically. At most one attempt per day per assistant, through the mail relay, at low noise. The new offspring inherits knowledge and variant as usual.
 - **Fog of war:** the map shows patient zero, its segment and whatever *Recon* revealed. *Exploit* options only target known nodes.
@@ -1331,8 +1336,8 @@ The scenario contains several intended stories, which make good hints:
 - **Printer pivot.** An infected developer machine can reach office printers on `print` and infect them with the n-day *Inkblot*. From there, a PC exploit such as *Floodgate* reaches every PC in the segment (internal rule `'*'`), and nobody monitors printers.
 - **AI-worm, "follow the GPUs".**
   1. With the *Self-replicating prompt* skill, *Parrot* turns `mail-01`'s AI assistant into a carrier. The prompt reaches the developer laptops' assistants through the mail relay.
-  2. The laptops have little compute. Turning `ws-01` (10 CU) to High brings more decision events, at the cost of more noise.
-  3. A decision on `ws-01` offers *Research vulnerability*: a zero-day in `mlRuntime`. Only `ws-01` knows it.
+  2. The laptops have little compute. Turning `ws-01` to High makes its skills faster, at the cost of more noise.
+  3. The player prompts `ws-01` with *Research vulnerability*: a zero-day in `mlRuntime`. Only `ws-01` knows it.
   4. Either `ws-01` exploits `gpu-01` over `ai` itself, or the player promotes `lap-01` to a message board so that the whole Dev LAN learns the zero-day.
   5. On `gpu-01` (50 CU) the worm is rich and full of ideas, but at High the GPU server's compute noise soon gets it detected. Turning it down to Medium, or rewriting the offspring before stage 2, buys time.
 
@@ -1362,7 +1367,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | First infected printer or TV | Why IoT devices are rarely patched or monitored |
 | First role used (AD, mgmt, git) | Why attackers target these servers |
 | First compute earned | Why attackers want computing power, and why AI needs GPUs |
-| First decision event | The player as the LLM: how AI agents choose actions |
+| First LLM prompt | The player as the LLM: how AI agents choose actions |
 | First decision timeout | Autonomous AI acting without human oversight |
 | First message board | Decentralised malware and command-and-control |
 | *Found* and the Contained bar, first *Re-code* | Incident response; antivirus signatures vs. polymorphic code |
@@ -1399,16 +1404,15 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
 | Suspicion decay | −5 per day (×3 with compute setting Off) |
 | Compute noise | 0.1 × node CU × monitoringFactor per day |
-| Re-code | Only after *Found*; thinking node ≥ 20 used CU; Contained bar −20 % (proportional); no cost |
+| Re-code | Only after *Found*; 24 CU pooled; one at a time, 5-day cooldown; Contained bar −20 % (proportional) |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d |
 | Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 % |
 | Cleanup per day (base) | 2 nodes; +1 from *High priority* |
 | Compute settings (AI-worm) | Off 0 % / Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
-| Thinking threshold | 6 CU·days of used compute per decision event |
-| Minimum interval between decision events | 1 in-game day |
-| Decision timer | 30 s real time; random option on timeout |
-| Options per decision event | 3 |
+| Skill costs (CU) | Recon 3, Lie low 3, Exploit 6, Self-replicating prompt 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Steal credentials 14, Autonomous spreading 16, Re-code 24, Research 40 |
+| Pooled skills | Re-code, Research: board network's compute; one at a time; cooldown 5 d / 3 d |
+| Payload weight | 4 skills standard; per extra skill +10 % noise, −6 % replication |
 | Message board noise | Per day: (2 base + 1 per item held) × monitoringFactor, plus 1 × monitoringFactor per syncing node; ×2 once Found |
 | Message board compute bonus | +5 % per other offspring in the same board network, max +100 % |
 | Investigation meter | Base +2 % per day; +5 % per detected node (+10 % if value 3) |
@@ -1429,14 +1433,13 @@ There is no global difficulty setting. These values are the defaults; a level ca
 4. **AI-worm level design:** the arc in §7.12.2 is a draft; networks and goals per level are still open.
 5. **Fog of war in worm mode:** show the full map, since the player is a spectator after release? Or keep the fog for consistency?
 6. **Worm mode engagement:** after release the player only watches. The tutorial levels should therefore be short; fast-forward is available.
-7. **Decision events:**
-   - one global thinking meter (current proposal), or one per node?
-   - Does pausing stop the 30-second countdown?
-   - How many events per minute stay fun on a phone?
+7. **LLM prompts:**
+   - With 20 copies, how many open bubbles stay manageable on a phone? A "repeat last skill" shortcut or standing orders per copy?
+   - Should unanswered copies nudge the player after a while?
 8. **Compute links:** the design is still in progress (§7.9.4).
 9. **Retiring boards:** add a *Demote board* option that wipes its contents, or is turning it Off enough?
 10. **Knowledge per offspring:** only exploits are local for now. Should map knowledge be local too?
-11. **Shop vs. decision pool:** how large should the starting pool be? Does buying a skill only make it *possible* in decisions, or also more likely?
+11. **Loadout:** is four skills the right standard weight? Should some skills weigh more than others?
 12. **Sound design.**
 13. **Content of the institute and paper links** (§4.2, §10.4).
 14. **Languages** beyond English.

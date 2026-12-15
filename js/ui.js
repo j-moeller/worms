@@ -21,6 +21,10 @@
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M5 12l5 5L20 7"/></svg>',
     brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></svg>',
+    cls_attack: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+    cls_stealth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A9.5 9.5 0 0112 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.2 6.3C4.1 7.6 2.6 9.6 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></svg>',
+    cls_recon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>',
+    cls_coord: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5.5" cy="6" r="2.5"/><circle cx="18.5" cy="6" r="2.5"/><circle cx="12" cy="18.5" r="2.5"/><path d="M8 6h8M7 8.2l3.8 8M17 8.2l-3.8 8"/></svg>',
     rotate: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="40" rx="4"/><path d="M8 40a24 24 0 0040 16M48 56l1-7-7-1"/></svg>',
   };
   const boltIco = (cls = 'poison') => `<span class="ico ${cls}">${I.bolt}</span>`;
@@ -38,12 +42,26 @@
     hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
   };
 
-  /* ---------- progress (localStorage) ---------- */
+  /* ---------- progress ----------
+   * For now nothing survives a reload: progress lives in memory only, and anything an
+   * earlier version saved is wiped when the page loads. */
   const KEY = 'wormlab.progress.v1';
-  const fresh = () => ({ worm: {}, ai: { unlocked: 0, wallet: 0, skills: [], best: {} }, cards: [] });
+  const fresh = () => ({ worm: {}, ai: { unlocked: 0, wallet: 0, skills: [], best: {}, loadout: null }, cards: [] });
   let P = fresh();
-  try { const raw = localStorage.getItem(KEY); if (raw) P = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* storage unavailable */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* ignore */ } };
+  try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
+  // skills: the four start skills are owned from the beginning; bought ones join them. The loadout is what the worm carries.
+  const owns = (id) => WG.START_SKILLS.includes(id) || P.ai.skills.includes(id);
+  const loadout = () => (P.ai.loadout || [...WG.START_SKILLS, ...P.ai.skills]).filter(owns);
+  const CLASS_ORDER = ['attack', 'stealth', 'recon', 'coord'];
+  const clsIco = (c) => `<span class="ico cls-ico">${I['cls_' + c]}</span>`;
+  // what carrying k skills does to the worm (same formula as the engine)
+  function loadEffect(k) {
+    const extra = k - T.loadBase;
+    const noise = Math.max(0.6, 1 + T.loadNoisePer * extra), rel = Math.min(1.15, Math.max(0.4, 1 - T.loadRelPer * extra));
+    const pct = (x) => (x >= 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' %';
+    return { noise, rel, text: extra === 0 ? 'standard weight' : `suspicion ${pct(noise - 1)} · replication ${pct(rel - 1)}`, heavy: extra > 0 };
+  }
+  const save = () => {}; // in memory only (see above)
   const wormLevels = WG.LEVELS.filter((l) => l.mode === 'worm');
   const aiLevels = WG.LEVELS.filter((l) => l.mode === 'aiWorm');
 
@@ -94,6 +112,7 @@
       <div class="screen start">
         <div class="top"><div class="logo"><b>WORM</b><i>LAB</i></div>
           <p class="tagline">Infect a company network. Stay unnoticed. Learn how worms and AI-worms spread.</p>
+          <button class="btn" id="skills">${clsIco('attack')} Skills</button>
           <button class="icon-btn" id="menu" aria-label="Menu">${I.menu}</button></div>
         <div class="panes">
           <button class="pane worm" id="go-worm">${wormDeco}<span class="tag">Tutorial</span>
@@ -106,6 +125,7 @@
       </div>`, () => {
       $('#go-worm').onclick = wormLevelScreen;
       $('#go-ai').onclick = aiLevelScreen;
+      $('#skills').onclick = () => skillsScreen(startScreen);
       $('#menu').onclick = menuDrawer;
     });
   }
@@ -153,7 +173,9 @@
           <div class="legend-block">${legendHtml()}</div>
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. At 100 % it is detected.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
-          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (Off, Low, Med, High). When a copy has an idea, a bubble pops up next to it: tap it and choose within 30 seconds, or the LLM picks at random.</p>`);
+          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
+          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries. The copy gathers the skill's cost in compute (strong machines and high settings are faster), the skill takes effect, and the copy is ready for the next prompt.</p>
+          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Pick what your worm carries under <b>Skills</b> on the start screen. Every skill beyond four makes it heavier: it raises suspicion sooner and copies itself less reliably.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
       });
@@ -191,7 +213,7 @@
         <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2 class="poison">AI-Worm</h2>
           <p class="muted small grow">Reach a level's compute goal to unlock the next. Everything you earn goes into your wallet.</p>
           <span class="wallet" title="Compute in your wallet">${I.bolt}${fmt(P.ai.wallet)}</span>
-          <button class="btn" id="shop">Skills</button></div>
+          <button class="btn" id="shop">${clsIco('attack')} Skills</button></div>
         <div class="level-path">${aiLevels.map((l, i) => {
           const locked = i > P.ai.unlocked, done = i < P.ai.unlocked, best = P.ai.best[l.id];
           return `<button class="level ${done ? 'played' : ''} ${locked ? 'locked' : ''} ${i === P.ai.unlocked ? 'next' : ''}" data-id="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
@@ -201,7 +223,7 @@
         }).join('<span class="path-line" aria-hidden="true"></span>')}</div>
       </div>`, () => {
       $('#back').onclick = startScreen;
-      $('#shop').onclick = () => shopDrawer(aiLevelScreen);
+      $('#shop').onclick = () => skillsScreen(aiLevelScreen);
       on(app, '.level[data-id]', 'click', (b) => {
         const i = aiLevels.findIndex((l) => l.id === b.dataset.id);
         if (i <= P.ai.unlocked) briefing(aiLevels[i]);
@@ -209,21 +231,53 @@
     });
   }
 
-  const shopSkills = () => Object.entries(WG.SKILLS).filter(([, s]) => s.price > 0);
-  function shopDrawer(after) {
-    const render = () => drawerHead('Skills', `<span class="wallet">${I.bolt}${fmt(P.ai.wallet)}</span>`) + `<div class="dbody">
-      <p class="small muted">You start with Exploit, Recon, Lie low and Message board. Bought skills can come up in decisions; passives and exploit kits always work.</p>
-      ${shopSkills().map(([id, s]) => {
-        const owned = P.ai.skills.includes(id);
-        return `<div class="shop-item ${owned ? 'owned' : ''}"><h4>${esc(s.name)} <span class="muted small mono">${s.kind}</span></h4><p>${esc(s.info)}</p>
-          ${owned ? '<span class="poison mono small">OWNED</span>' : `<button class="btn" data-buy="${id}" ${P.ai.wallet < s.price ? 'disabled' : ''}><span class="price">${fmt(s.price)}</span></button>`}</div>`;
-      }).join('')}</div>`;
-    const el = openDrawer(render(), null, after);
-    on(el, '[data-buy]', 'click', (b) => {
-      const id = b.dataset.buy, s = WG.SKILLS[id];
-      if (P.ai.wallet < s.price || P.ai.skills.includes(id)) return;
-      P.ai.wallet -= s.price; P.ai.skills.push(id); save();
-      $('.drawer', el).innerHTML = render();
+  /* ---------- skills: buy them, pick what the AI-worm carries ---------- */
+  function skillsScreen(back) {
+    const render = () => {
+      const carried = new Set(loadout());
+      const eff = loadEffect(carried.size);
+      const spreads = ['exploit', 'prompt', 'autonomous'].some((x) => carried.has(x));
+      return `
+      <div class="screen skills-screen">
+        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2>Skills</h2>
+          <p class="muted small grow">What your AI-worm carries into a level. In the game, every prompt can use any carried skill.</p>
+          <span class="wallet" title="Compute in your wallet">${I.bolt}${fmt(P.ai.wallet)}</span></div>
+        <div class="loadbar ${eff.heavy ? 'heavy' : ''}">
+          <b>Carrying ${carried.size} skill${carried.size === 1 ? '' : 's'}</b><span>${eff.text}</span>
+          <span class="muted small grow">Every skill beyond ${T.loadBase} makes the worm heavier: louder, and less reliable at copying itself.</span>
+          ${spreads ? '' : '<span class="danger small">No attack skill that spreads: your copies cannot replicate.</span>'}
+        </div>
+        <div class="skill-cols">${CLASS_ORDER.map((c) => `
+          <section class="skill-col"><h3>${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</h3><p class="muted small">${esc(WG.SKILL_CLASSES[c].info)}</p>
+            ${Object.entries(WG.SKILLS).filter(([, x]) => x.cls === c).map(([id, x]) => {
+              const own = owns(id), on = carried.has(id);
+              return `<div class="skill ${on ? 'on' : ''} ${own ? '' : 'buy'}">
+                <div class="sk-head"><h4>${esc(x.name)}</h4><span class="cost">${x.cost ? `${I.bolt}${x.cost} CU` : x.kind === 'tool' ? 'kit' : 'passive'}</span></div>
+                <p>${esc(x.info)}</p>
+                ${own ? `<button class="btn toggle" data-carry="${id}" aria-pressed="${on}">${on ? 'Carried' : 'Carry'}</button>`
+                  : `<button class="btn" data-buy="${id}" ${P.ai.wallet < x.price ? 'disabled' : ''}>Buy · <span class="price">${fmt(x.price)}</span></button>`}
+              </div>`;
+            }).join('')}
+          </section>`).join('')}
+        </div>
+      </div>`;
+    };
+    const keepScroll = () => { const g = $('.skill-cols'); const y = g ? g.scrollTop : 0; app.innerHTML = render(); bind(); const g2 = $('.skill-cols'); if (g2) g2.scrollTop = y; };
+    const bind = () => { $('#back').onclick = back; };
+    show(render(), () => {
+      bind();
+      on(app, '[data-carry]', 'click', (b) => {
+        const id = b.dataset.carry, cur = new Set(loadout());
+        cur.has(id) ? cur.delete(id) : cur.add(id);
+        P.ai.loadout = [...cur]; save(); keepScroll();
+      });
+      on(app, '[data-buy]', 'click', (b) => {
+        const id = b.dataset.buy, x = WG.SKILLS[id];
+        if (P.ai.wallet < x.price || owns(id)) return;
+        P.ai.wallet -= x.price; P.ai.skills.push(id);
+        P.ai.loadout = [...loadout(), id]; // a bought skill is carried right away
+        save(); keepScroll();
+      });
     });
   }
 
@@ -242,29 +296,34 @@
     };
     const exploitOpt = (id) => {
       const x = WG.VULNS[id];
-      return `<div class="opt"><h4>${esc(x.name)} <span class="muted small mono">${x.origin === 'nDay' ? 'n-day · 1' : 'zero-day · 4'}</span></h4>
+      return `<div class="opt"><h4>${clsTag('attack')}${esc(x.name)} <span class="muted small mono">${x.origin === 'nDay' ? 'n-day · 1' : 'zero-day · 4'}</span></h4>
         <p>${esc(WG.SOFTWARE[x.software].name)} · ${x.vector}${x.origin === 'nDay' ? ' · public, patched on most machines' : ''}</p>
         <button class="btn toggle" data-ex="${id}" aria-pressed="${build.exploits.has(id)}">${build.exploits.has(id) ? 'Added' : 'Add'}</button></div>`;
     };
-    const stepper = (key, label, info) => `<div class="opt"><h4>${label}</h4><p>${info}</p>
+    const clsTag = (c) => `<span class="cls-tag" title="${WG.SKILL_CLASSES[c].name}">${clsIco(c)}</span>`;
+    const stepper = (key, label, info, c) => `<div class="opt"><h4>${clsTag(c)}${label}</h4><p>${info}</p>
       <div class="stepper"><button data-dec="${key}" aria-label="Less ${label}">−</button><span>${build[key]}</span><button data-inc="${key}" aria-label="More ${label}">+</button></div></div>`;
     const buildHtml = () => `
       <div class="section-title">Build your worm <span class="budget ${cost() > opts.budget ? 'blood' : ''}">${cost()} / ${opts.budget} points</span></div>
       ${[...opts.zeroDays, ...opts.nDays].map(exploitOpt).join('')}
-      ${stepper('aggression', 'Aggression', 'More attempts per day, more noise.')}
-      ${stepper('stealth', 'Stealth', 'Less noise, a little slower.')}
-      <div class="opt"><h4>Persistence <span class="muted small mono">2</span></h4><p>Survives the reboot after a patch.</p>
+      ${stepper('aggression', 'Aggression', 'More attempts per day, more noise.', 'attack')}
+      ${stepper('stealth', 'Stealth', 'Less noise, a little slower.', 'stealth')}
+      <div class="opt"><h4>${clsTag('stealth')}Persistence <span class="muted small mono">2</span></h4><p>Survives the reboot after a patch.</p>
         <button class="btn toggle" data-tog="persistence" aria-pressed="${build.persistence}">${build.persistence ? 'Added' : 'Add'}</button></div>
-      ${opts.roles.map((r) => `<div class="opt"><h4>Credential module <span class="muted small mono">2</span></h4><p>On the AD server: steal domain logins and use them on clients.</p>
+      ${opts.roles.map((r) => `<div class="opt"><h4>${clsTag('attack')}Credential module <span class="muted small mono">2</span></h4><p>On the AD server: steal domain logins and use them on clients.</p>
         <button class="btn toggle" data-role="${r}" aria-pressed="${build.roles.has(r)}">${build.roles.has(r) ? 'Added' : 'Add'}</button></div>`).join('')}
-      <p class="small muted">Once released, the build is locked. A worm cannot change its mind.</p>`;
+      <p class="small muted">Once released, the build is locked. A worm cannot change its mind, and it has no reconnaissance: it spreads blindly.</p>`;
     const aiSide = () => {
-      const owned = P.ai.skills.map((s) => WG.SKILLS[s].name);
-      const needsPrompt = v.vector === 'prompt' && !P.ai.skills.includes('prompt');
-      return `<div class="section-title">Your skills</div>
-        <p>${owned.length ? esc(owned.join(', ')) : 'Starting skills only: Exploit, Recon, Lie low, Message board.'}</p>
-        ${needsPrompt ? '<div class="card warn"><b class="danger">Tip:</b> Parrot is a prompt injection. Without the skill <b>Self-replicating prompt</b> your copies cannot use it.</div>' : ''}
-        <button class="btn" id="shop">Open skills shop · ${boltIco()} ${fmt(P.ai.wallet)}</button>
+      const lo = loadout();
+      const eff = loadEffect(lo.length);
+      const needsPrompt = v.vector === 'prompt' && !lo.includes('prompt');
+      return `<div class="section-title">Your worm carries ${lo.length} skill${lo.length === 1 ? '' : 's'} <span class="budget ${eff.heavy ? 'danger' : ''}">${eff.text}</span></div>
+        <div class="carry-list">${CLASS_ORDER.map((c) => {
+          const ids = lo.filter((id) => WG.SKILLS[id].cls === c);
+          return `<div class="carry-row">${clsIco(c)}<b>${esc(WG.SKILL_CLASSES[c].name)}</b><span>${ids.length ? ids.map((id) => esc(WG.SKILLS[id].name)).join(', ') : '<span class="muted">none</span>'}</span></div>`;
+        }).join('')}</div>
+        ${needsPrompt ? `<div class="card warn"><b class="danger">Tip:</b> ${esc(v.name)} is a prompt injection. Without the skill <b>Self-replicating prompt</b> your copies cannot use it.</div>` : ''}
+        <button class="btn" id="shop">${clsIco('attack')} Edit skills · ${boltIco()} ${fmt(P.ai.wallet)}</button>
         <div class="section-title">Network</div>
         <div class="legend-block">${legendHtml()}</div>`;
     };
@@ -286,11 +345,11 @@
       </div>`;
     const bind = () => {
       $('#back').onclick = isWorm ? wormLevelScreen : aiLevelScreen;
-      const s = $('#shop'); if (s) s.onclick = () => shopDrawer(() => briefing(level));
+      const s = $('#shop'); if (s) s.onclick = () => skillsScreen(() => briefing(level));
       $('#go').onclick = () => {
         if (isWorm && cost() > opts.budget) return;
         tryLockLandscape();
-        startGame(level, isWorm ? { build: { exploits: [...build.exploits], aggression: build.aggression, stealth: build.stealth, persistence: build.persistence, roles: [...build.roles] } } : { skills: P.ai.skills.slice() });
+        startGame(level, isWorm ? { build: { exploits: [...build.exploits], aggression: build.aggression, stealth: build.stealth, persistence: build.persistence, roles: [...build.roles] } } : { skills: loadout() });
       };
     };
     const rerender = () => { const sc = $('.col.scroll'); const y = sc ? sc.scrollTop : 0; app.innerHTML = render(); bind(); const sc2 = $('.col.scroll'); if (sc2) sc2.scrollTop = y; };
@@ -307,7 +366,7 @@
 
   /* =====================================================================
    * Game screen: network graph, compute top left, detection bar at the
-   * bottom, node menu and decisions in a panel on the right.
+   * bottom, node menu and LLM prompts in a panel on the right.
    * ===================================================================== */
   let G = null;
 
@@ -347,6 +406,7 @@
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
+        <g class="task" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle class="t-bg" r="8"/><circle class="t-pie" r="3.25" transform="rotate(-90)" stroke-dasharray="0 20.42"/></g>
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
@@ -358,7 +418,7 @@
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
-      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbleKey: null, goalShown: false, autoMsg: null };
+      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], goalShown: false };
     for (const n of Object.values(sim.nodes)) G.prev[n.id] = snap(sim, n);
     show(`
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
@@ -387,8 +447,12 @@
       mountGraph();
       const svg = $('#graph-wrap');
       on(svg, '[data-node]', 'click', (g) => openPanel({ mode: 'node', id: g.dataset.node }));
-      on(svg, '[data-bubble]', 'click', () => openPanel({ mode: 'decision' }));
-      svg.addEventListener('keydown', (e) => { const g = e.target.closest('[data-node]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); } });
+      on(svg, '[data-bubble]', 'click', (b) => openPanel({ mode: 'prompt', id: b.dataset.bubble }));
+      svg.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const b = e.target.closest('[data-bubble]'), g = e.target.closest('[data-node]');
+        if (b) { e.preventDefault(); openPanel({ mode: 'prompt', id: b.dataset.bubble }); } else if (g) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); }
+      });
       $('#leave').onclick = leaveDrawer;
       const det = $('#detect');
       det.onclick = () => openPanel({ mode: 'defense' });
@@ -396,8 +460,9 @@
       const panel = $('#panel');
       on(panel, '[data-pclose]', 'click', () => closePanel());
       on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
-      on(panel, '[data-opt]', 'click', (b) => chooseOption(+b.dataset.opt));
-      on(panel, '[data-decide]', 'click', () => openPanel({ mode: 'decision' }));
+      on(panel, '[data-opt]', 'click', (b) => runSkill(+b.dataset.opt));
+      on(panel, '[data-prompt]', 'click', (b) => openPanel({ mode: 'prompt', id: b.dataset.prompt }));
+      on(panel, '[data-cancel]', 'click', (b) => { if (G) { G.sim.cancel(b.dataset.cancel); renderPanel(true); } });
       panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
       $('#game').addEventListener('click', (e) => {
         if (!G || !G.panel) return;
@@ -433,7 +498,7 @@
     G.graph = WG.buildGraph(G.sim.scn, { W, H });
     G.aspect = aspect;
     wrap.innerHTML = graphSvg(G.sim, G.graph);
-    G.bubbleKey = null;
+    G.bubbles = {};
     applyPan();
   }
   /* The panel covers the right side of the stage: slide the graph left so the machine in focus stays visible. */
@@ -441,7 +506,7 @@
     const svg = $('#graph');
     if (!svg) return;
     const p = G.panel;
-    const id = p && (p.mode === 'node' ? p.id : p.mode === 'decision' && G.sim.ai && G.sim.ai.decision ? G.sim.ai.decision.node : null);
+    const id = p && (p.mode === 'node' || p.mode === 'prompt') ? p.id : null;
     let pan = 0;
     if (id) {
       const wrap = $('#graph-wrap'), panel = $('#panel');
@@ -451,7 +516,8 @@
       const gn = G.graph.byId[id];
       const x = box.left - G.pan - wb.left + offX + gn.x * scale; // position without the current pan
       const right = wb.width - panel.offsetWidth - 16;
-      const need = x + 60 * scale + (p.mode === 'decision' ? 80 * scale : 0);
+      const b = p.mode === 'prompt' && G.bubbles[id];
+      const need = Math.max(x + 60 * scale, b ? x + (b.bx - gn.x + 30) * scale : 0);
       if (need > right) pan = Math.max(-panel.offsetWidth, right - need);
     }
     G.pan = pan;
@@ -472,10 +538,7 @@
       while (G.acc >= T.tickMs && !sim.outcome) {
         G.acc -= T.tickMs;
         sim.step();
-        if (sim.ai && sim.ai.decision && G.bubbleKey === null) break; // show a new idea right away
       }
-      const pending = sim.ai && sim.ai.decision;
-      if (sim.realTime(dt / 1000)) onTimeout(pending);
     }
     render();
     if (sim.outcome) {
@@ -516,7 +579,7 @@
 
     renderGraph();
     renderPops();
-    renderBubble();
+    renderBubbles();
     if (G.panel && performance.now() - G.panelAt > 250) renderPanel();
     if (!G.teachOpen && sim.cards.length) teachCard(sim.cards.shift());
   }
@@ -533,7 +596,7 @@
     for (const g of app.querySelectorAll('#graph [data-node]')) {
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
-      const sel = G.panel && G.panel.mode === 'node' && G.panel.id === n.id;
+      const sel = G.panel && (G.panel.mode === 'node' || G.panel.mode === 'prompt') && G.panel.id === n.id;
       const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
@@ -549,6 +612,10 @@
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
       g.classList.toggle('hot', s >= 1);
+      // a skill in progress: purple pie, full when the copy has gathered the skill's cost
+      const t = n.task && st.startsWith('captured') ? n.task : null;
+      g.classList.toggle('busy', !!t);
+      if (t) g.querySelector('.t-pie').setAttribute('stroke-dasharray', `${(Math.min(1, t.cost ? t.done / t.cost : 1) * 20.42).toFixed(2)} 20.42`);
     }
     // edges: red where both ends run the worm, faded towards unknown machines
     for (const line of app.querySelectorAll('#graph [data-edge]')) {
@@ -635,79 +702,76 @@
     for (const id of Object.keys(G.nextEarn)) if (!sim.active(sim.nodes[id])) { delete G.nextEarn[id]; delete G.bank[id]; }
   }
 
-  /* ---------- decision bubble next to the thinking machine ---------- */
-  function renderBubble() {
+  /* ---------- prompt bubbles: one next to every copy that waits for you ---------- */
+  function renderBubbles() {
     const sim = G.sim, layer = $('#bubbles');
-    const dec = sim.ai && sim.ai.decision;
-    if (!dec) {
-      if (G.bubbleKey !== null) { layer.innerHTML = ''; G.bubbleKey = null; }
-      return;
+    if (!layer || !sim.ai) return;
+    const waiting = new Set(sim.waiting().map((n) => n.id));
+    for (const id of Object.keys(G.bubbles)) {
+      if (waiting.has(id)) continue;
+      const el = layer.querySelector(`[data-bubble="${id}"]`);
+      if (el) el.remove();
+      delete G.bubbles[id];
     }
-    const key = dec.node + ':' + sim.stats.decisions;
-    const gn = G.graph.byId[dec.node];
-    if (G.bubbleKey !== key) {
-      G.bubbleKey = key;
-      const { bx, by, tail } = bubbleSpot(gn);
-      layer.innerHTML = `<g class="bubble${reduceMotion ? ' still' : ''}" data-bubble="1" role="button" tabindex="0" aria-label="${gn.id} has an idea: choose">
-        <path class="tail" d="${tail}"/>
-        <circle class="bub" cx="${bx}" cy="${by}" r="25"/>
-        <circle class="ring-track" cx="${bx}" cy="${by}" r="20"/>
-        <circle class="ring" cx="${bx}" cy="${by}" r="20" transform="rotate(-90 ${bx} ${by})" stroke-dasharray="125.7 125.7"/>
-        <g transform="translate(${bx - 9} ${by - 9}) scale(.75)" fill="none" stroke="#D58CFF" stroke-width="2.4" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
-        <circle class="hit" cx="${bx}" cy="${by}" r="32"/>
-      </g>`;
-      layer.querySelector('[data-bubble]').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'decision' }); } });
+    const open = G.panel && G.panel.mode === 'prompt' ? G.panel.id : null;
+    for (const id of waiting) {
+      if (!G.bubbles[id]) {
+        const gn = G.graph.byId[id];
+        const spot = bubbleSpot(gn);
+        G.bubbles[id] = spot;
+        const { bx, by, tail } = spot;
+        const g = document.createElementNS(SVGNS, 'g');
+        g.setAttribute('class', 'bubble' + (reduceMotion ? ' still' : ''));
+        g.setAttribute('data-bubble', id);
+        g.setAttribute('role', 'button');
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('aria-label', `${id} waits for a prompt`);
+        g.innerHTML = `<path class="tail" d="${tail}"/><circle class="bub" cx="${bx}" cy="${by}" r="16"/>
+          <g transform="translate(${bx - 7.2} ${by - 7.2}) scale(.6)" fill="none" stroke="#D58CFF" stroke-width="2.6" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
+          <circle class="hit" cx="${bx}" cy="${by}" r="24"/>`;
+        layer.appendChild(g);
+      }
+      const el = layer.querySelector(`[data-bubble="${id}"]`);
+      if (el) el.classList.toggle('open', open === id);
     }
-    const frac = Math.max(0, dec.remaining / T.decisionSeconds);
-    const ring = layer.querySelector('.ring');
-    if (ring) {
-      ring.setAttribute('stroke-dasharray', `${(frac * 125.7).toFixed(1)} 125.7`);
-      ring.classList.toggle('urgent', dec.remaining <= 5);
-    }
-    const b = layer.querySelector('.bubble');
-    if (b) b.classList.toggle('open', !!(G.panel && G.panel.mode === 'decision'));
   }
 
   /* Put the bubble where it covers the fewest other machines and stays on the board. */
   function bubbleSpot(gn) {
-    const sh = WG.shapeOf(gn.icon), D = sh.r + 50, W = G.graph.W, H = G.graph.H;
+    const sh = WG.shapeOf(gn.icon), D = sh.r + 30, W = G.graph.W, H = G.graph.H;
     let best = null;
     [-45, -135, -90, 0, 180, 45, 135, 90].forEach((deg, order) => {
       const a = (deg * Math.PI) / 180, bx = gn.x + D * Math.cos(a), by = gn.y + D * Math.sin(a);
       let m = 120;
-      for (const o of G.graph.nodes) if (o !== gn) m = Math.min(m, Math.hypot(o.x - bx, o.y - by), Math.hypot(o.x - bx, o.y + 26 - by));
+      for (const o of G.graph.nodes) {
+        if (o !== gn) m = Math.min(m, Math.hypot(o.x - bx, o.y - by), Math.hypot(o.x - bx, o.y + 26 - by));
+        const lx = o.x + o.label.dx + (o.label.anchor === 'start' ? 14 : o.label.anchor === 'end' ? -14 : 0), ly = o.y + o.label.dy - 4; // names stay readable
+        m = Math.min(m, Math.hypot((lx - bx) * 0.7, ly - by) + 4);
+      }
+      for (const b of Object.values(G.bubbles)) m = Math.min(m, Math.hypot(b.bx - bx, b.by - by) - 8); // keep clear of other bubbles
       const inside = bx > 34 && bx < W - 34 && by > 34 && by < H - 30;
       const score = m - (inside ? 0 : 300) - order * 2;
       if (!best || score > best.score) best = { score, bx, by, a };
     });
     const { bx, by, a } = best;
     const ux = -Math.cos(a), uy = -Math.sin(a); // from the bubble towards the machine
-    const px = -uy * 8, py = ux * 8;
+    const px = -uy * 6, py = ux * 6;
     const tail = `M${(bx + px).toFixed(1)} ${(by + py).toFixed(1)} L${(gn.x - ux * (sh.r + 3)).toFixed(1)} ${(gn.y - uy * (sh.r + 3)).toFixed(1)} L${(bx - px).toFixed(1)} ${(by - py).toFixed(1)}Z`;
     return { bx: +bx.toFixed(1), by: +by.toFixed(1), tail };
   }
 
-  function chooseOption(i) {
-    if (!G || !G.sim.ai || !G.sim.ai.decision) return;
-    G.sim.choose(i);
-    G.bubbleKey = null; $('#bubbles').innerHTML = '';
-    closePanel();
-  }
-
-  function onTimeout(dec) {
-    if (!G || !dec) return;
-    const last = G.sim.log[G.sim.log.length - 1];
-    const m = last && /picked "(.*)" on its own/.exec(last.text);
-    G.autoMsg = { node: dec.node, title: m ? m[1] : 'an option', until: performance.now() + 3500 };
-    if (G.panel && G.panel.mode === 'decision') renderPanel(true);
+  /* the player picked a skill in the prompt panel: the copy starts gathering its cost */
+  function runSkill(i) {
+    if (!G || !G.panel || G.panel.mode !== 'prompt') return;
+    const o = G.promptOpts[i];
+    if (o && G.sim.assign(G.panel.id, o)) closePanel();
   }
 
   /* ---------- right-side panel ---------- */
   function openPanel(p) {
     if (!G) return;
-    if (p.mode === 'decision' && !(G.sim.ai && G.sim.ai.decision)) return;
-    G.panel = p;
-    G.autoMsg = p.mode === 'decision' ? null : G.autoMsg;
+    if (p.mode === 'prompt') { const n = G.sim.nodes[p.id]; if (!n || !G.sim.active(n) || n.task) return; }
+    G.panel = p; G.panelKey = '';
     const el = $('#panel');
     el.hidden = false;
     $('#game').classList.add('with-panel');
@@ -729,40 +793,46 @@
     G.panelAt = performance.now();
     const sim = G.sim, p = G.panel;
     let html;
-    if (p.mode === 'decision') {
-      const dec = sim.ai && sim.ai.decision;
-      if (!dec) {
-        if (G.autoMsg && performance.now() < G.autoMsg.until) {
-          html = `<div class="phead"><h3>${I.brain} Too late</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
-            <p>Nobody answered, so the LLM on <b class="mono">${esc(G.autoMsg.node)}</b> chose on its own: <b>${esc(G.autoMsg.title)}</b>.</p>`;
-        } else { closePanel(); return; }
-      } else html = decisionPanel(sim, dec);
+    if (p.mode === 'prompt') {
+      const n = sim.nodes[p.id];
+      if (!sim.active(n)) { closePanel(); return; }
+      if (n.task) { G.panel = { mode: 'node', id: n.id }; html = nodePanel(sim, n); } // picked already (or by keyboard twice)
+      else html = promptPanel(sim, n);
     } else if (p.mode === 'defense') html = defensePanel(sim);
     else html = nodePanel(sim, sim.nodes[p.id]);
-    if (p.mode === 'decision') updateTimer();
     if (html === G.panelKey) return;
     G.panelKey = html;
     const el = $('#panel');
     const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
     const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
     el.innerHTML = html;
-    if (p.mode === 'decision') updateTimer();
     if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
   }
-  function updateTimer() {
-    const dec = G.sim.ai && G.sim.ai.decision, el = $('#panel');
-    if (!dec) return;
-    const t = $('.timer', el), s = $('.secs', el);
-    if (t) { t.firstElementChild.style.width = Math.max(0, (100 * dec.remaining) / T.decisionSeconds).toFixed(1) + '%'; t.classList.toggle('urgent', dec.remaining <= 5); }
-    if (s) s.textContent = `${Math.ceil(dec.remaining)} s left${paused() ? ' · paused' : ''}`;
-  }
 
-  function decisionPanel(sim, dec) {
-    const n = sim.nodes[dec.node];
-    return `<div class="phead"><h3><span class="idea">${I.brain}</span> <span class="mono">${esc(n.id)}</span> has an idea</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
-      <div class="timer"><i></i></div>
-      <p class="small muted"><b class="secs"></b>. No choice in time: the LLM picks at random. The game keeps running.</p>
-      <div class="options">${dec.options.map((o, i) => { const t = sim.describe(o); return `<button class="opt-btn" data-opt="${i}"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></button>`; }).join('')}</div>`;
+  const days = (cost, rate) => (!cost ? 'now' : rate <= 0 ? 'never at this setting' : `≈ ${(cost / rate).toFixed(cost / rate < 10 ? 1 : 0)} d`);
+  // title and subtitle of a skill option (also for the ones the copy cannot run right now)
+  const optText = (sim, o) => (o.why ? { title: WG.SKILLS[o.skill].name, sub: o.why } : sim.describe(o));
+
+  /* the LLM prompt: any carried skill, grouped by class, with what it costs and how long this copy needs */
+  function promptPanel(sim, n) {
+    const opts = sim.options(n);
+    G.promptOpts = opts;
+    const used = sim.usedCU(n);
+    const groups = CLASS_ORDER.map((c) => {
+      const items = opts.map((o, i) => [o, i]).filter(([o]) => o.cls === c);
+      if (!items.length) return '';
+      return `<div class="opt-group"><div class="og-head">${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</div>${items.map(([o, i]) => {
+        const t = optText(sim, o), rate = sim.taskRate(n, o);
+        return `<button class="opt-btn ${o.why ? 'off' : ''}" data-opt="${i}" ${o.why ? 'disabled' : ''}>
+          <span class="ob-main"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
+          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
+        </button>`;
+      }).join('')}</div>`;
+    }).join('');
+    return `<div class="phead"><h3><span class="idea">${I.brain}</span><span class="mono">${esc(n.id)}</span><span class="muted small">LLM prompt</span></h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
+      <p class="small muted">Pick any skill your worm carries. This copy gathers its cost in compute (${fmt1(used)} CU per day here), then the skill takes effect and the copy is ready for the next prompt.</p>
+      ${used <= 0 ? '<p class="small danger">Compute is set to None: skills only progress with compute pooled through a message board.</p>' : ''}
+      ${groups}`;
   }
 
   function nodePanel(sim, n) {
@@ -781,16 +851,25 @@
     const knows = n.knows || sim.malware.exploits;
     const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && (G.isAI ? knows.has(id) : sim.malware.exploits.has(id)));
     const tone = st.startsWith('captured') ? 'cap' : 'grey';
-    const idea = sim.ai && sim.ai.decision && sim.ai.decision.node === n.id;
+    let task = '';
+    if (G.isAI && active) {
+      const t = n.task;
+      if (t) {
+        const tt = optText(sim, t), rate = sim.taskRate(n, t), f = t.cost ? Math.min(1, t.done / t.cost) : 1;
+        task = `<div class="task-card"><div class="mrow"><span class="idea">${I.brain} ${esc(tt.title)}</span><button class="link-btn" data-cancel="${n.id}">Stop</button></div>
+          <div class="bar idea-bar"><i style="width:${(f * 100).toFixed(0)}%"></i></div>
+          <div class="mrow small muted"><span>${fmt1(t.done)} of ${t.cost} CU${t.pooled ? ' · pooled' : ''}</span><span>${esc(days(t.cost - t.done, rate))}</span></div></div>`;
+      } else task = `<button class="btn decide" data-prompt="${n.id}">${I.brain} Waiting for a prompt</button>`;
+    }
     // compute power: AI copies can be throttled; a classic worm is locked at full power
     const levels = [['off', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].filter(([k]) => k in T.settingShare);
     const current = G.isAI ? n.setting : 'high';
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>
-      <p class="small muted">${G.isAI ? 'More compute: more income and more ideas, but more noise.' : 'A classic worm always runs at full power. It cannot turn itself down: that is what the AI-worm can do.'}</p>` : '';
+      <p class="small muted">${G.isAI ? 'More compute: faster skills and more income, but more noise.' : 'A classic worm always runs at full power. It cannot turn itself down: that is what the AI-worm can do.'}</p>` : '';
     return `<div class="phead"><h3>${shapeIcon(gn.icon, tone, 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
       <p class="sub">${esc(n.t.name)} · ${esc(kindLabel(gn.icon))} · ${status}</p>
-      ${idea ? `<button class="btn decide" data-decide>${I.brain} Has an idea: decide</button>` : ''}
+      ${task}
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         <div class="bar compute"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
       ${computeCtl}
@@ -890,7 +969,7 @@
               <div class="stat"><b>${sim.stats.peakInfected}/${Object.keys(sim.nodes).length}</b><span>most machines at once</span></div>
               <div class="stat"><b>${sim.stats.everInfected.size}</b><span>machines ever infected</span></div>
               <div class="stat"><b>${sim.stats.everDetected.size}</b><span>detections</span></div>
-              ${isAI ? `<div class="stat"><b>${sim.stats.decisions}</b><span>decisions (${sim.stats.timeouts} timed out)</span></div><div class="stat"><b>${sim.stats.variants} · ${sim.stats.researched}</b><span>variants · own zero-days</span></div>` : ''}
+              ${isAI ? `<div class="stat"><b>${sim.stats.decisions}</b><span>prompts answered</span></div><div class="stat"><b>${sim.stats.variants} · ${sim.stats.researched}</b><span>variants · own zero-days</span></div>` : ''}
             </div>
             <div class="row"><button class="btn" id="again">Play again</button><button class="btn primary" id="next">Levels</button></div>
           </div>
@@ -906,6 +985,6 @@
     });
   }
 
-  WG.ui = { startScreen, get game() { return G; }, openPanel };
+  WG.ui = { startScreen, get game() { return G; }, get progress() { return P; }, openPanel };
   startScreen();
 })();

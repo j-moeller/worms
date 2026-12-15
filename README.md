@@ -6,7 +6,7 @@ Working title "Wormlab" is a placeholder.
 ## Run
 
 Open `index.html` in a browser; no build step and no server needed. The game is played in **landscape** only (phones held sideways, or any window wider than it is tall); in portrait a *Turn your device* screen covers it.
-Progress is stored in `localStorage` (key `wormlab.progress.v1`); *Menu → Reset progress* clears it.
+For now, progress is kept in memory only: reloading the page starts from scratch (anything an older version saved in `localStorage` is wiped on load). *Menu → Reset progress* starts over without a reload.
 
 ## Files
 
@@ -31,8 +31,10 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 - Start screen with the two panes, menu (modes, how to play, about, credits, reset).
 - **Worm (tutorial):** 3 levels, all open, highlighted once played (compute goal reached). Build screen with budget: extra exploits, aggression, stealth, persistence, credential module. The worm then spreads blindly on its own.
-- **AI-worm (campaign):** 3 sequential levels, unlocked by compute goals; wallet and skills shop.
-  Per-node compute setting (Off/Low/Med/High), decision events with three options and a 30 s timer (random pick on timeout),
+- **AI-worm (campaign):** 3 sequential levels, unlocked by compute goals; wallet and a Skills screen (buy skills, choose what the worm carries).
+  Skills in four classes (attack, stealth, reconnaissance, coordination), each with a compute cost to run.
+  Per-node compute setting (None/Low/Medium/High). Every idle copy waits for its own LLM prompt: the player picks any carried skill,
+  the copy gathers its cost in compute, the skill takes effect, and the next prompt is ready. Carrying more than four skills makes the worm louder and less reliable at copying itself.
   recon / fog of war, message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, self-replicating prompt via mail,
   decoy, ticket flood, mail to spam, stolen credentials, re-code (variants vs. signatures), research of new zero-days.
 - Per-node suspicion, investigation meter → *Found* → Contained bar; incident states with countermeasures
@@ -49,8 +51,8 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low).
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
 - Tap a machine: its menu opens on the right, starting with its **compute power** selector (None / Low / Medium / High). In AI-Worm mode it sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Below: suspicion, software with known holes, network details.
-- A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a decision or when a machine is taken over.
-- AI-Worm decisions: a bubble with a countdown ring pops up next to the machine; tap it to choose on the right. Choosing closes the menu.
+- A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a prompt or when a machine is taken over.
+- AI-Worm prompts: every copy waiting for a prompt shows a small purple bubble. Tap it to pick a skill on the right (grouped by class, with cost and estimated time). Choosing closes the menu; a purple pie on the machine shows the progress, and the node menu can stop it.
 - No speed controls: the game runs at one fixed pace (Worm levels a bit faster than AI-Worm levels) and only pauses while a teaching card or the leave dialog is open, or the tab is hidden.
 
 ## Not yet / simplified

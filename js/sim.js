@@ -19,7 +19,7 @@
   class Sim {
     /**
      * @param level  LevelDef from WG.LEVELS
-     * @param opts   { build } for worm levels, { skills } for AI-worm levels, { seed }
+     * @param opts   { build } for worm levels, { skills } (the skills the AI-worm carries) for AI-worm levels, { seed }
      */
     constructor(level, opts = {}) {
       this.level = level;
@@ -27,7 +27,7 @@
       this.rng = rngFrom(opts.seed ?? (Date.now() & 0xffffffff));
       this.scn = WG.SCENARIOS[level.scenario];
       this.vulns = JSON.parse(JSON.stringify(WG.VULNS));
-      this.skills = new Set(opts.skills || []);
+      this.skills = new Set(opts.skills || WG.START_SKILLS);
       this.tick = 0;
       this.log = [];
       this.cards = [];
@@ -37,7 +37,7 @@
       this.goalReached = false;
       this.outcome = null;
       this.history = [{ day: 0, infected: 1, earned: 0 }];
-      this.stats = { peakInfected: 0, everInfected: new Set(), everDetected: new Set(), timeouts: 0, decisions: 0, variants: 1, researched: 0 };
+      this.stats = { peakInfected: 0, everInfected: new Set(), everDetected: new Set(), decisions: 0, variants: 1, researched: 0 };
       this.variantSeq = 1;
 
       // malware build
@@ -49,8 +49,13 @@
         stealth: b.stealth ?? 0,
         persistence: !!b.persistence,
       };
+      // load: the more skills an AI-worm carries, the noisier it is and the less reliably it copies itself
+      this.loadNoise = 1; this.loadRel = 1;
       if (this.mode === 'aiWorm') {
         for (const id of this.skills) if (WG.SKILLS[id] && WG.SKILLS[id].vuln) this.malware.exploits.add(WG.SKILLS[id].vuln);
+        const extra = this.skills.size - T.loadBase;
+        this.loadNoise = Math.max(0.6, 1 + T.loadNoisePer * extra);
+        this.loadRel = Math.min(1.15, Math.max(0.4, 1 - T.loadRelPer * extra));
       }
 
       // segments & links
@@ -67,7 +72,7 @@
           cu: t.cu, mon: t.mon, cadence: t.patch, value: t.value, stack: t.stack.slice(), role: t.role,
           infection: 'clean', suspicion: 0, patched: new Set(), online: true, timesCleaned: 0,
           variant: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false,
-          parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {},
+          parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {}, task: null,
         };
       }
       this.mailHub = Object.values(this.nodes).find((n) => n.role === 'mailHub') || null;
@@ -93,10 +98,8 @@
       this.used = new Set();
 
       // AI-worm state
-      this.ai = this.mode === 'aiWorm' ? {
-        thinking: T.thinkThreshold, decision: null, lastDecisionTick: -999, lastRecode: -1e9, lastResearch: -1e9,
-        known: new Set(), boardComp: {}, compSize: {},
-      } : null;
+      // each active copy is either waiting for a prompt (task null) or working on one skill (§7.9)
+      this.ai = this.mode === 'aiWorm' ? { known: new Set(), boardComp: {}, compSize: {}, lastRecode: -99, lastResearch: -99 } : null;
 
       // patient zero
       const pz = this.nodes[level.entry[0]];
@@ -172,7 +175,7 @@
       return this.reachable(S, T2, WG.SOFTWARE[v.software].channel);
     }
 
-    noiseMul() { return (1 - 0.25 * (this.malware.stealth || 0)) * (this.skills.has('lowProfile') ? 0.75 : 1); }
+    noiseMul() { return (1 - 0.25 * (this.malware.stealth || 0)) * (this.skills.has('lowProfile') ? 0.75 : 1) * this.loadNoise; }
     heat(n, amount) {
       if (!n || amount <= 0) return;
       let a = amount * T.monFactor[Math.max(0, Math.min(3, n.mon))];
@@ -188,7 +191,7 @@
       T2.variant = parent ? parent.variant : 'v1';
       T2.knows = parent && parent.knows ? new Set(parent.knows) : new Set(this.malware.exploits);
       T2.setting = 'medium';
-      T2.board = false; T2.autonomous = false; T2.credentials = false;
+      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.task = null;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
       if (this.ai) this.reveal(T2.segs, false);
@@ -212,7 +215,7 @@
       this.heat(T2, noise);
       const l = this.viaLink(S, T2);
       if (l && l.monitored && l.via) this.heat(this.nodes[l.via], noise * 0.5);
-      if (this.rng() < Math.min(0.98, v.rel + bonus)) { this.infect(T2, S, vid); return true; }
+      if (this.rng() < Math.min(0.98, (v.rel + bonus) * this.loadRel)) { this.infect(T2, S, vid); return true; }
       return false;
     }
 
@@ -239,7 +242,7 @@
         rate += u;
         const bonus = this.ai ? Math.min(T.boardBonusMax, T.boardBonusPer * ((this.ai.compSize[this.ai.boardComp[n.id]] || 1) - 1)) : 0;
         earnedTick += (u * (1 + bonus) * (this.skills.has('efficient') ? 1.25 : 1)) / 24;
-        this.heat(n, (T.computeNoise * u) / 24);
+        this.heat(n, (T.computeNoise * u * this.loadNoise) / 24);
       }
       this.compute.rate = rate;
       this.compute.peak = Math.max(this.compute.peak, rate);
@@ -255,7 +258,7 @@
         for (const n of act) this.autoSpread(n, perTick, n.knows);
       } else {
         for (const n of act) if (n.autonomous) this.autoSpread(n, (2 * T.wormAttemptsPerDay) / 24, n.knows);
-        this.think(rate);
+        this.work();
       }
       if (newDay) {
         this.daily();
@@ -469,76 +472,87 @@
 
     /* ---------- AI-worm (§7.9) ---------- */
     reveal(segs, withLinked) {
+      for (const n of this.revealable(segs, withLinked)) this.ai.known.add(n.id);
+    }
+    /** machines recon would show: this segment and, with links, its neighbours */
+    revealable(segs, withLinked) {
       const set = new Set(segs);
       if (withLinked) for (const a of segs) for (const l of this.links) { if (l.a === a) set.add(l.b); if (l.b === a) set.add(l.a); }
-      for (const n of Object.values(this.nodes)) if (n.segs.some((s) => set.has(s))) this.ai.known.add(n.id);
+      return Object.values(this.nodes).filter((n) => n.segs.some((s) => set.has(s)));
     }
     isKnown(n) { return !this.ai || this.ai.known.has(n.id); }
 
-    think(rate) {
-      const ai = this.ai;
-      ai.thinking += rate / 24;
-      if (ai.decision) return;
-      if (this.tick - ai.lastDecisionTick < T.minDecisionGapDays * 24) return;
-      if (ai.thinking < T.thinkThreshold) return;
-      const nodes = this.activeNodes().filter((n) => this.usedCU(n) > 0);
-      if (!nodes.length) return;
-      // who has the idea: weighted by used compute
-      let total = nodes.reduce((s, n) => s + this.usedCU(n), 0), r = this.rng() * total, who = nodes[0];
-      for (const n of nodes) { r -= this.usedCU(n); if (r <= 0) { who = n; break; } }
-      const options = this.buildOptions(who);
-      if (!options.length) return;
-      ai.thinking -= T.thinkThreshold;
-      ai.lastDecisionTick = this.tick;
-      ai.decision = { node: who.id, options, remaining: T.decisionSeconds };
-      this.stats.decisions++;
+    /* ---------- prompts: every copy runs one skill at a time ----------
+     * A copy without a task waits for a prompt. The player picks any carried skill (options()); the
+     * copy then gathers the skill's cost in compute (its own, or its board network's for the big
+     * ones) and the skill takes effect when the cost is reached. Then the next prompt is ready. */
+    waiting() { return this.ai ? this.activeNodes().filter((n) => !n.task) : []; }
+
+    /** every carried skill this copy could run now, plus the ones it cannot (with the reason) */
+    options(n) {
+      const out = [];
+      const has = (s) => this.skills.has(s);
+      const add = (skill, extra = {}) => out.push(Object.assign({ skill, cls: WG.SKILLS[skill].cls, cost: WG.SKILLS[skill].cost, pooled: skill === 'recode' || skill === 'research' }, extra));
+      const si = this.stateIdx();
+      const known = Object.values(this.nodes).filter((t) => this.isKnown(t));
+      const targets = (prompt) => {
+        const best = {};
+        for (const vid of n.knows) {
+          if ((this.vulns[vid].vector === 'prompt') !== prompt) continue;
+          for (const t of known) if (this.canExploit(n, t, vid) && (!best[t.id] || this.vulns[vid].rel > this.vulns[best[t.id]].rel)) best[t.id] = vid;
+        }
+        return Object.entries(best).sort((a, b) => this.nodes[b[0]].cu - this.nodes[a[0]].cu || a[0].localeCompare(b[0]));
+      };
+      if (has('exploit')) {
+        const ts = targets(false);
+        if (ts.length) for (const [id, vid] of ts) add('exploit', { target: id, vuln: vid });
+        else add('exploit', { why: 'no reachable machine with a hole this copy knows' });
+      }
+      if (has('prompt')) {
+        const ts = targets(true);
+        if (ts.length) for (const [id, vid] of ts) add('prompt', { target: id, vuln: vid });
+        else add('prompt', { why: 'no AI assistant reachable by mail' });
+      }
+      if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
+      if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
+      if (has('lieLow')) add('lieLow', n.suspicion < 5 ? { why: 'no traces to hide' } : {});
+      if (has('decoy')) add('decoy', si < STATE_IDX.suspicionRaised ? { why: 'only once the defenders are suspicious' } : {});
+      if (has('ticketFlood')) add('ticketFlood', si < STATE_IDX.weirdBehavior ? { why: 'only once the defenders notice something' } : {});
+      if (has('mailSpam')) add('mailSpam', n.role !== 'mailHub' ? { why: 'only on the mail server' } : this.def.spamUntil > this.tick ? { why: 'already running' } : {});
+      if (has('recode')) add('recode', !this.def.found ? { why: 'only once the defenders have found you' } : this.pooledBusy(n, 'recode') || {});
+      if (has('recon')) add('recon', this.revealable(n.segs, true).every((t) => this.isKnown(t)) ? { why: 'nothing new to find from here' } : {});
+      if (has('research')) { const sw = this.researchTarget(n); add('research', !sw ? { why: 'no unknown software in sight' } : this.pooledBusy(n, 'research') || { software: sw }); }
+      if (has('board')) add('board', n.board ? { why: 'already a message board' } : {});
+      return out;
     }
 
-    buildOptions(n) {
-      const has = (s) => this.skills.has(s) || WG.START_SKILLS.includes(s);
-      const u = this.usedCU(n);
-      const si = this.stateIdx();
-      const cands = [];
-      const known = Object.values(this.nodes).filter((t) => this.isKnown(t));
-      // exploit: a known, reachable target with a vulnerability this copy knows
-      const ex = [];
-      for (const vid of n.knows) {
-        if (this.vulns[vid].vector === 'prompt') continue;
-        for (const t of known) if (this.canExploit(n, t, vid)) ex.push({ target: t.id, vuln: vid, cu: t.cu });
+    /** re-code and research: one copy at a time in the whole worm, with a cooldown after each */
+    pooledBusy(n, skill) {
+      if (this.activeNodes().some((m) => m.task && m.task.skill === skill)) return { why: 'another copy is already on it' };
+      const last = skill === 'recode' ? this.ai.lastRecode : this.ai.lastResearch;
+      const wait = (skill === 'recode' ? T.recodeCooldownDays : T.researchCooldownDays) - (this.day - last);
+      return wait > 0 ? { why: `ready again in ${Math.ceil(wait)} day${Math.ceil(wait) === 1 ? '' : 's'}` } : null;
+    }
+
+    /** compute per day a task on this copy gathers */
+    taskRate(n, o) { return o.pooled ? this.poolCU(n) : this.usedCU(n); }
+
+    assign(id, o) {
+      const n = this.nodes[id];
+      if (!n || !this.active(n) || o.why) return false;
+      n.task = Object.assign({}, o, { done: 0 });
+      this.stats.decisions++;
+      return true;
+    }
+    cancel(id) { const n = this.nodes[id]; if (n) n.task = null; }
+
+    work() {
+      for (const n of this.activeNodes()) {
+        const t = n.task;
+        if (!t) continue;
+        t.done += this.taskRate(n, t) / 24;
+        if (t.done >= t.cost) { n.task = null; this.execute(n, t); }
       }
-      if (ex.length) { ex.sort((a, b) => b.cu - a.cu + (this.rng() - 0.5) * 6); cands.push({ skill: 'exploit', ...ex[0], w: 5 }); }
-      if (has('prompt') && this.skills.has('prompt')) {
-        const pv = [...n.knows].find((v) => this.vulns[v].vector === 'prompt');
-        if (pv) {
-          const ts = known.filter((t) => this.canExploit(n, t, pv));
-          if (ts.length) cands.push({ skill: 'prompt', target: this.rand(ts).id, vuln: pv, w: 4 });
-        }
-      }
-      const unknownNear = this.neighbourhood(n).some((t) => !this.isKnown(t));
-      cands.push({ skill: 'recon', w: unknownNear ? 3 : 0.5 });
-      if (n.suspicion > 10) cands.push({ skill: 'lieLow', w: n.suspicion > 50 ? 3 : 1 });
-      if (!n.board) cands.push({ skill: 'board', w: this.activeNodes().length > 2 ? 2 : 0.7 });
-      if (this.skills.has('autonomous') && !n.autonomous) cands.push({ skill: 'autonomous', w: 1.5 });
-      if (this.skills.has('decoy') && si >= STATE_IDX.suspicionRaised) cands.push({ skill: 'decoy', w: 1 });
-      if (this.skills.has('ticketFlood') && si >= STATE_IDX.weirdBehavior) cands.push({ skill: 'ticketFlood', w: 1 });
-      if (this.skills.has('mailSpam') && n.role === 'mailHub' && this.def.spamUntil <= this.tick) cands.push({ skill: 'mailSpam', w: 2 });
-      if (this.skills.has('credentials') && n.role === 'domainControl' && !n.credentials) cands.push({ skill: 'credentials', w: 4 });
-      if (this.skills.has('research') && this.poolCU(n) >= T.researchMinCU && this.tick - this.ai.lastResearch >= T.researchCooldownDays * 24) {
-        const sw = this.researchTarget(n);
-        if (sw) cands.push({ skill: 'research', software: sw, w: 2 });
-      }
-      const out = [];
-      if (this.skills.has('recode') && this.def.found && this.poolCU(n) >= T.recodeMinCU && this.tick - this.ai.lastRecode >= T.recodeCooldownDays * 24) out.push({ skill: 'recode' }); // guaranteed emergency slot
-      const pool = cands.filter((c) => c.w > 0);
-      while (out.length < 3 && pool.length) {
-        const total = pool.reduce((s, c) => s + c.w, 0);
-        let r = this.rng() * total, i = 0;
-        for (; i < pool.length; i++) { r -= pool[i].w; if (r <= 0) break; }
-        const c = pool.splice(Math.min(i, pool.length - 1), 1)[0];
-        delete c.w;
-        out.push(c);
-      }
-      return out;
     }
 
     /** compute a node can bring to bear: its own, or its whole board network's */
@@ -572,39 +586,20 @@
         case 'ticketFlood': return { title: 'Ticket flood', sub: 'defenders −5 %' };
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
         case 'credentials': return { title: 'Steal credentials', sub: 'log in to clients' };
-        case 'recode': return { title: 'Re-code (emergency)', sub: `new variant · Contained −${T.recodeDrop} %` };
+        case 'recode': return { title: 'Re-code', sub: `new variant · Contained −${T.recodeDrop} %` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
       }
       return { title: o.skill, sub: '' };
     }
 
-    /** advance the decision countdown by real seconds; returns true if it timed out */
-    realTime(sec) {
-      const d = this.ai && this.ai.decision;
-      if (!d || this.outcome) return false;
-      d.remaining -= sec;
-      if (d.remaining <= 0) {
-        this.stats.timeouts++;
-        const i = Math.floor(this.rng() * d.options.length);
-        this.event(`No decision in time: the LLM picked "${this.describe(d.options[i]).title}" on its own.`, 'ai');
-        this.card('timeout', 'The AI acted on its own', 'Nobody answered, so the LLM chose at random. Autonomous AI agents act without human oversight, for better or worse.');
-        this.choose(i);
-        return true;
-      }
-      return false;
-    }
-
-    choose(i) {
-      const d = this.ai.decision;
-      if (!d) return;
-      this.ai.decision = null;
-      const o = d.options[i];
-      const n = this.nodes[d.node];
-      if (!n || !this.active(n)) return;
+    /** a finished task takes effect (the world may have changed while the copy was thinking) */
+    execute(n, o) {
+      if (!this.active(n)) return;
       const k = this.noiseMul();
       switch (o.skill) {
         case 'exploit': case 'prompt': {
           const t = this.nodes[o.target];
+          if (t.infection !== 'clean' || !this.canExploit(n, t, o.vuln)) { this.event(`${n.id}: ${t.id} is no longer a target.`, 'ai'); break; }
           if (!this.attempt(n, t, o.vuln, 0.2)) this.event(`${n.id} failed to infect ${t.id}.`, 'ai');
           break;
         }
@@ -614,6 +609,7 @@
           break;
         case 'lieLow': n.suspicion = Math.max(0, n.suspicion - 30); this.event(`${n.id} hid its traces.`, 'ai'); break;
         case 'board':
+          if (n.board) break;
           n.board = true; this.syncBoards();
           this.event(`${n.id} is now a message board.`, 'ai');
           this.card('board', 'Message board', 'Copies that can reach a board share what they know and coordinate their work: +5 % compute per connected copy. But boards are conspicuous, more so the more they hold.');
@@ -634,13 +630,12 @@
           this.event('Security alerts now land in spam (5 days).', 'ai');
           break;
         case 'credentials': n.credentials = true; this.event('Domain credentials stolen: clients open up.', 'ai'); break;
-        case 'recode': this.recode(n); break;
-        case 'research': this.research(n, o.software); break;
+        case 'recode': if (this.def.found) { this.recode(n); this.ai.lastRecode = this.day; } break;
+        case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
     }
 
     recode(n) {
-      this.ai.lastRecode = this.tick;
       const comp = this.ai.boardComp[n.id];
       const members = this.activeNodes().filter((m) => m === n || (comp !== undefined && this.ai.boardComp[m.id] === comp));
       const variant = 'v' + (++this.variantSeq);
@@ -653,7 +648,6 @@
     }
 
     research(n, software) {
-      this.ai.lastResearch = this.tick;
       const id = 'r-' + (++this.stats.researched);
       const name = WG.RESEARCH_NAMES[(this.stats.researched - 1) % WG.RESEARCH_NAMES.length];
       const kind = WG.SOFTWARE[software].kind;

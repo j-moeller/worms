@@ -65,23 +65,31 @@
 
   // AI-worm skills (§7.10). price in ⚡ compute; 0 = starting pool.
   WG.SKILLS = {
-    exploit: { name: 'Exploit', kind: 'action', price: 0, rarity: 1, info: 'Use a known vulnerability to infect a neighbour.' },
-    recon: { name: 'Recon', kind: 'action', price: 0, rarity: 2, info: 'Look around: reveals nodes in this and linked segments.' },
-    lieLow: { name: 'Lie low', kind: 'action', price: 0, rarity: 2, info: 'Hide traces: −30 suspicion on this node.' },
-    board: { name: 'Promote to message board', kind: 'upgrade', price: 0, rarity: 2, info: 'Connected copies share findings and earn more compute. Boards draw suspicion.' },
-    autonomous: { name: 'Autonomous spreading', kind: 'upgrade', price: 300, rarity: 2, info: 'This node scans and exploits on its own, like a classic static worm. Noisy.' },
-    prompt: { name: 'Self-replicating prompt', kind: 'action', price: 400, rarity: 1, info: 'Mail a prompt injection to an AI assistant. Infected assistants keep spreading it.' },
-    decoy: { name: 'Decoy', kind: 'action', price: 400, rarity: 3, info: 'Make this node loud on purpose to tie up an analyst for 3 days.' },
-    ticketFlood: { name: 'Ticket flood', kind: 'action', price: 300, rarity: 3, info: 'Fake alerts: the defenders lose 5 % progress.' },
-    mailSpam: { name: 'Mail to spam', kind: 'action', price: 500, rarity: 2, info: 'Security mails land in spam for 5 days: defenders slow down, patches arrive later.' },
-    credentials: { name: 'Steal credentials', kind: 'action', price: 600, rarity: 1, info: 'On the AD server: log in to clients instead of breaking in.' },
-    recode: { name: 'Re-code', kind: 'action', price: 600, rarity: 1, info: 'Rewrite the worm into a new variant: pushes the Contained bar back.' },
-    research: { name: 'Research vulnerability', kind: 'action', price: 1500, rarity: 2, info: 'Find a new zero-day in software seen nearby. Needs a strong node.' },
-    lowProfile: { name: 'Low profile', kind: 'passive', price: 400, info: '−25 % noise everywhere.' },
-    efficient: { name: 'Efficient scheduling', kind: 'passive', price: 500, info: '+25 % earned compute.' },
-    kitPrinter: { name: 'Exploit kit: printers', kind: 'tool', price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot (n-day, printers).' },
-    kitTV: { name: 'Exploit kit: smart TVs', kind: 'tool', price: 100, vuln: 'v-static', info: 'Every copy knows Static (n-day, smart TVs).' },
-    kitRouter: { name: 'Exploit kit: routers', kind: 'tool', price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass (n-day, routers).' },
+    // cls: attack | stealth | recon | coord. cost: compute (CU) a copy gathers to carry the skill out;
+    // higher impact = higher cost. Passives and exploit kits cost nothing to run but still add weight.
+    exploit: { name: 'Exploit', cls: 'attack', kind: 'action', cost: 6, price: 0, info: 'Use a known vulnerability to copy the worm to a neighbour.' },
+    prompt: { name: 'Self-replicating prompt', cls: 'attack', kind: 'action', cost: 8, price: 400, info: 'Mail a prompt injection to an AI assistant. Infected assistants keep spreading it.' },
+    credentials: { name: 'Steal credentials', cls: 'attack', kind: 'action', cost: 14, price: 600, info: 'On the directory server: log in to clients instead of breaking in.' },
+    autonomous: { name: 'Autonomous spreading', cls: 'attack', kind: 'upgrade', cost: 16, price: 300, info: 'This copy scans and exploits on its own, like a classic worm. Noisy.' },
+    kitPrinter: { name: 'Exploit kit: printers', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot (n-day, printers).' },
+    kitTV: { name: 'Exploit kit: smart TVs', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static (n-day, smart TVs).' },
+    kitRouter: { name: 'Exploit kit: routers', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass (n-day, routers).' },
+    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 3, price: 0, info: 'Hide traces: −30 suspicion on this copy.' },
+    decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, price: 400, info: 'Make this copy loud on purpose to tie up an analyst for 3 days.' },
+    ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Fake alerts: the defenders lose 5 % progress.' },
+    mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
+    recode: { name: 'Re-code', cls: 'stealth', kind: 'action', cost: 24, price: 600, info: 'Once found: rewrite the worm into a new variant, pushes the Contained bar back. Boards pool compute for it.' },
+    lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: '−25 % noise everywhere.' },
+    recon: { name: 'Recon', cls: 'recon', kind: 'action', cost: 3, price: 0, info: 'Look around: reveals machines in this and linked segments.' },
+    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a new zero-day in software seen nearby. Boards pool compute for it.' },
+    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, price: 0, info: 'Connected copies share findings, pool compute and earn more. Boards draw suspicion.' },
+    efficient: { name: 'Efficient scheduling', cls: 'coord', kind: 'passive', cost: 0, price: 500, info: '+25 % earned compute.' },
+  };
+  WG.SKILL_CLASSES = {
+    attack: { name: 'Attack', info: 'Spread to new machines' },
+    stealth: { name: 'Stealth', info: 'Stay hidden, slow the defenders' },
+    recon: { name: 'Reconnaissance', info: 'Find machines and weaknesses' },
+    coord: { name: 'Coordination', info: 'Copies working together' },
   };
   WG.START_SKILLS = ['exploit', 'recon', 'lieLow', 'board'];
 
@@ -98,12 +106,11 @@
     patchDelay: { fast: 0, normal: 3, slow: 14, never: Infinity },
     cleanupPerDay: 2,
     settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 },
-    thinkThreshold: 3, // CU·days of used compute per decision event
-    minDecisionGapDays: 1,
-    decisionSeconds: 30,
+    // load: every skill a worm carries beyond the four it starts with makes it noisier and copies less reliably
+    loadBase: 4, loadNoisePer: 0.1, loadRelPer: 0.06,
+    recodeCooldownDays: 5, researchCooldownDays: 3, // one copy at a time, then a pause: pooled skills cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,
-    recodeMinCU: 12, researchMinCU: 5, // research may pool a board's compute
-    recodeCooldownDays: 5, researchCooldownDays: 3, containedRampPerDay: 0.15, // defenders escalate over time
+    containedRampPerDay: 0.15, // defenders escalate over time
     wormAttemptsPerDay: 3, // per aggression level + 1
   };
 

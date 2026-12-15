@@ -1070,7 +1070,7 @@ Once the security team has found the worm (state *Found*, §7.15.3), it attacks 
 | Effect | **Kills** every offspring of a known variant on scanned nodes. When all are gone, the **round ends**. | **Blocks movement:** patched nodes can't be infected through that vulnerability. Infected nodes stay infected. |
 | Per | Malware **variant** | **Vulnerability** |
 | Counter-play | ***Re-code*** (expensive, §7.9.5): a new variant, and the track starts over | Research a **new vulnerability** (§7.10): a new CVE track starts |
-| Can't be escaped by | Patches | Re-coding |
+| Doesn't help against it | A new vulnerability (the code is still known) | Re-coding (the door stays closed) |
 
 - **Scan rollout:** each node running a signed variant is scanned after a delay set by its monitoring: level 3 after half a day, level 2 after 1 day, level 1 after 3 days. **Unmonitored devices (level 0) are never scanned.** Infected printers and TVs therefore survive, which is realistic and a debrief lesson.
 - **UI:** two bars in the top area, *Detection* (per variant) and *Patch* (per vulnerability).

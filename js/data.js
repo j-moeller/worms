@@ -1,0 +1,245 @@
+/* Static game data: catalog, scenarios, levels, tunables (DESIGN.md §7, §9, §11). */
+(function (root) {
+  const WG = root.WG || (root.WG = {});
+
+  WG.CHANNELS = ['web', 'mail', 'files', 'remote', 'db', 'directory', 'mgmt', 'print', 'vpn', 'ai'];
+
+  WG.SOFTWARE = {
+    deskOS: { name: 'Desktop OS', kind: 'os', channel: 'files' },
+    serverOS: { name: 'Server OS', kind: 'os', channel: 'remote' },
+    routerFW: { name: 'Router firmware', kind: 'firmware', channel: 'web' },
+    printerFW: { name: 'Printer firmware', kind: 'firmware', channel: 'print' },
+    tvOS: { name: 'Smart-TV OS', kind: 'firmware', channel: 'web' },
+    aiAssistant: { name: 'AI assistant', kind: 'ai', channel: 'mail' },
+    webApp: { name: 'Web application', kind: 'service', channel: 'web' },
+    mailService: { name: 'Mail service', kind: 'service', channel: 'mail' },
+    gitService: { name: 'Git hosting', kind: 'service', channel: 'web' },
+    fileShare: { name: 'File share', kind: 'service', channel: 'files' },
+    database: { name: 'Database', kind: 'service', channel: 'db' },
+    directoryService: { name: 'Directory service', kind: 'service', channel: 'directory' },
+    mgmtAgent: { name: 'Management agent', kind: 'service', channel: 'mgmt' },
+    vpnService: { name: 'VPN service', kind: 'service', channel: 'vpn' },
+    mlRuntime: { name: 'ML runtime', kind: 'service', channel: 'ai' },
+  };
+
+  // cu, monitoring 0..3, patch cadence, value 0..3, default stack, short label for the map
+  WG.NODE_TYPES = {
+    devLaptop: { name: 'Developer laptop', abbr: 'LAP', cu: 2, mon: 2, patch: 'normal', value: 2, stack: ['deskOS', 'aiAssistant'] },
+    devWorkstation: { name: 'Developer workstation', abbr: 'WS', cu: 10, mon: 2, patch: 'normal', value: 2, stack: ['deskOS', 'aiAssistant', 'mlRuntime'] },
+    deptPC: { name: 'Department PC', abbr: 'PC', cu: 1, mon: 2, patch: 'fast', value: 1, stack: ['deskOS', 'mgmtAgent'] },
+    printer: { name: 'Printer', abbr: 'PRN', cu: 0, mon: 0, patch: 'never', value: 1, stack: ['printerFW'] },
+    router: { name: 'Router', abbr: 'RT', cu: 0, mon: 1, patch: 'slow', value: 2, stack: ['routerFW'], role: 'edgeControl' },
+    smartTV: { name: 'Smart TV', abbr: 'TV', cu: 1, mon: 0, patch: 'never', value: 0, stack: ['tvOS'] },
+    webServer: { name: 'Web server', abbr: 'WEB', cu: 2, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'webApp', 'database'] },
+    gitServer: { name: 'Git server', abbr: 'GIT', cu: 2, mon: 2, patch: 'normal', value: 3, stack: ['serverOS', 'gitService', 'webApp'] },
+    mgmtServer: { name: 'Management server', abbr: 'MGT', cu: 2, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'webApp'] },
+    dataServer: { name: 'Data server', abbr: 'DAT', cu: 2, mon: 3, patch: 'normal', value: 3, stack: ['serverOS', 'fileShare', 'database'] },
+    gpuServer: { name: 'GPU server', abbr: 'GPU', cu: 50, mon: 2, patch: 'slow', value: 3, stack: ['serverOS', 'mlRuntime'] },
+    computeServer: { name: 'Compute server', abbr: 'CMP', cu: 8, mon: 1, patch: 'slow', value: 2, stack: ['serverOS', 'fileShare'] },
+    adServer: { name: 'Directory / AD server', abbr: 'AD', cu: 2, mon: 3, patch: 'fast', value: 3, stack: ['serverOS', 'directoryService'], role: 'domainControl' },
+    mailServer: { name: 'Mail server', abbr: 'MAIL', cu: 2, mon: 3, patch: 'fast', value: 2, stack: ['serverOS', 'mailService', 'aiAssistant'], role: 'mailHub' },
+    vpnServer: { name: 'VPN server', abbr: 'VPN', cu: 1, mon: 3, patch: 'normal', value: 2, stack: ['vpnService'] },
+    gateway: { name: 'Gateway / firewall', abbr: 'GW', cu: 0, mon: 3, patch: 'normal', value: 3, stack: ['routerFW'], role: 'edgeControl' },
+  };
+
+  WG.VULNS = {
+    'v-postmortem': { name: 'Postmortem', software: 'mailService', vector: 'remote', rel: 0.6, noise: 4, origin: 'zeroDay' },
+    'v-floodgate': { name: 'Floodgate', software: 'deskOS', vector: 'remote', rel: 0.5, noise: 6, origin: 'zeroDay' },
+    'v-gatecrash': { name: 'Gatecrash', software: 'webApp', vector: 'remote', rel: 0.7, noise: 5, origin: 'zeroDay' },
+    'v-keymaster': { name: 'Keymaster', software: 'directoryService', vector: 'remote', rel: 0.4, noise: 8, origin: 'zeroDay' },
+    'v-parrot': { name: 'Parrot', software: 'aiAssistant', vector: 'prompt', rel: 0.5, noise: 1, origin: 'zeroDay' },
+    'v-inkblot': { name: 'Inkblot', software: 'printerFW', vector: 'remote', rel: 0.9, noise: 1, origin: 'nDay' },
+    'v-static': { name: 'Static', software: 'tvOS', vector: 'remote', rel: 0.9, noise: 1, origin: 'nDay' },
+    'v-overpass': { name: 'Overpass', software: 'routerFW', vector: 'remote', rel: 0.7, noise: 2, origin: 'nDay' },
+    'v-backchannel': { name: 'Backchannel', software: 'vpnService', vector: 'remote', rel: 0.6, noise: 3, origin: 'nDay' },
+  };
+  // names for zero-days the AI-worm researches during a level
+  WG.RESEARCH_NAMES = ['Nightshift', 'Hollowpoint', 'Glasshouse', 'Undertow', 'Sleeper', 'Rust Bell', 'Quiet Fox', 'Lantern'];
+
+  // AI-worm skills (§7.10). price in ⚡ compute; 0 = starting pool.
+  WG.SKILLS = {
+    exploit: { name: 'Exploit', kind: 'action', price: 0, rarity: 1, info: 'Use a known vulnerability to infect a neighbour.' },
+    recon: { name: 'Recon', kind: 'action', price: 0, rarity: 2, info: 'Look around: reveals nodes in this and linked segments.' },
+    lieLow: { name: 'Lie low', kind: 'action', price: 0, rarity: 2, info: 'Hide traces: −30 suspicion on this node.' },
+    board: { name: 'Promote to message board', kind: 'upgrade', price: 0, rarity: 2, info: 'Connected copies share findings and earn more compute. Boards draw suspicion.' },
+    autonomous: { name: 'Autonomous spreading', kind: 'upgrade', price: 300, rarity: 2, info: 'This node scans and exploits on its own, like a classic static worm. Noisy.' },
+    prompt: { name: 'Self-replicating prompt', kind: 'action', price: 400, rarity: 1, info: 'Mail a prompt injection to an AI assistant. Infected assistants keep spreading it.' },
+    decoy: { name: 'Decoy', kind: 'action', price: 400, rarity: 3, info: 'Make this node loud on purpose to tie up an analyst for 3 days.' },
+    ticketFlood: { name: 'Ticket flood', kind: 'action', price: 300, rarity: 3, info: 'Fake alerts: the defenders lose 5 % progress.' },
+    mailSpam: { name: 'Mail to spam', kind: 'action', price: 500, rarity: 2, info: 'Security mails land in spam for 5 days: defenders slow down, patches arrive later.' },
+    credentials: { name: 'Steal credentials', kind: 'action', price: 600, rarity: 1, info: 'On the AD server: log in to clients instead of breaking in.' },
+    recode: { name: 'Re-code', kind: 'action', price: 600, rarity: 1, info: 'Rewrite the worm into a new variant: pushes the Contained bar back.' },
+    research: { name: 'Research vulnerability', kind: 'action', price: 1500, rarity: 2, info: 'Find a new zero-day in software seen nearby. Needs a strong node.' },
+    lowProfile: { name: 'Low profile', kind: 'passive', price: 400, info: '−25 % noise everywhere.' },
+    efficient: { name: 'Efficient scheduling', kind: 'passive', price: 500, info: '+25 % earned compute.' },
+    kitPrinter: { name: 'Exploit kit: printers', kind: 'tool', price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot (n-day, printers).' },
+    kitTV: { name: 'Exploit kit: smart TVs', kind: 'tool', price: 100, vuln: 'v-static', info: 'Every copy knows Static (n-day, smart TVs).' },
+    kitRouter: { name: 'Exploit kit: routers', kind: 'tool', price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass (n-day, routers).' },
+  };
+  WG.START_SKILLS = ['exploit', 'recon', 'lieLow', 'board'];
+
+  WG.TUN = {
+    tickMs: 10000 / 24, // 1 in-game day ≈ 10 s at 1×
+    monFactor: [0, 0.5, 1, 2],
+    noiseScale: 0.55, // global scale for attempt noise
+    decayPerDay: 5,
+    computeNoise: 0.1,
+    investigationBase: 3, investigationPerDetect: 5, investigationPerDetectV3: 10,
+    containedBase: 3, containedPerKnown: 0.5, containedPerCM: 1,
+    recodeDrop: 20, newCveDrop: 10, ticketFloodDrop: 5,
+    stageDays: { 2: 3, 3: 2, 4: 7, 5: 10 },
+    patchDelay: { fast: 0, normal: 3, slow: 14, never: Infinity },
+    cleanupPerDay: 2,
+    settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 },
+    thinkThreshold: 3, // CU·days of used compute per decision event
+    minDecisionGapDays: 1,
+    decisionSeconds: 30,
+    boardBonusPer: 0.05, boardBonusMax: 1,
+    recodeMinCU: 20, researchMinCU: 5, // research may pool a board's compute
+    recodeCooldownDays: 5, researchCooldownDays: 3, containedRampPerDay: 0.15, // defenders escalate over time
+    wormAttemptsPerDay: 3, // per aggression level + 1
+  };
+
+  /* ---------- scenarios ---------- */
+  // Segments: x,y,w,h in a 360-wide map. Nodes: [id, type, segment]. Via nodes carry x,y.
+  function nodes(list) { return list.map(([id, type, seg, extra]) => Object.assign({ id, type, seg }, extra || {})); }
+  function range(prefix, n, type, seg) { return Array.from({ length: n }, (_, i) => [`${prefix}-0${i + 1}`, type, seg]); }
+
+  WG.SCENARIOS = {
+    office: {
+      name: 'Small office',
+      segments: [{ id: 'office', name: 'Office LAN', x: 10, y: 10, w: 340, h: 170, internal: '*' }],
+      nodes: nodes([...range('pc', 6, 'deptPC', 'office'), ['prn-01', 'printer', 'office'], ['prn-02', 'printer', 'office'], ['tv-01', 'smartTV', 'office']]),
+      links: [],
+    },
+    dmz: {
+      name: 'Stuck in the DMZ',
+      segments: [
+        { id: 'internet', name: 'Internet', x: 10, y: 10, w: 340, h: 36, internal: [] },
+        { id: 'dmz', name: 'DMZ', x: 10, y: 90, w: 165, h: 80, internal: '*' },
+        { id: 'office', name: 'Office LAN', x: 185, y: 90, w: 165, h: 130, internal: '*' },
+        { id: 'server', name: 'Server LAN', x: 10, y: 250, w: 340, h: 80, internal: '*' },
+      ],
+      nodes: nodes([
+        ['gw-01', 'gateway', null, { x: 180, y: 66 }], ['rt-01', 'router', null, { x: 180, y: 232 }],
+        ['web-01', 'webServer', 'dmz'], ['mail-01', 'mailServer', 'dmz'],
+        ...range('pc', 4, 'deptPC', 'office'),
+        ['ad-01', 'adServer', 'server'], ['data-01', 'dataServer', 'server'],
+      ]),
+      links: [
+        { a: 'internet', b: 'dmz', aToB: ['web', 'mail'], bToA: ['mail', 'web'], via: 'gw-01', monitored: true },
+        { a: 'dmz', b: 'office', aToB: [], bToA: ['web', 'mail'], via: 'gw-01', monitored: true },
+        { a: 'dmz', b: 'server', aToB: ['db', 'directory'], bToA: ['mgmt'], via: 'rt-01' },
+        { a: 'office', b: 'server', aToB: ['files', 'directory'], bToA: ['mgmt'], via: 'rt-01' },
+      ],
+    },
+    iot: {
+      name: 'Forgotten devices',
+      segments: [
+        { id: 'office', name: 'Office LAN', x: 10, y: 10, w: 340, h: 170, internal: '*' },
+        { id: 'meeting', name: 'Meeting rooms', x: 10, y: 220, w: 165, h: 80, internal: '*' },
+        { id: 'dev', name: 'Dev LAN', x: 185, y: 220, w: 165, h: 80, internal: '*' },
+      ],
+      nodes: nodes([
+        ['rt-01', 'router', null, { x: 180, y: 200 }],
+        ...range('pc', 6, 'deptPC', 'office'), ['prn-01', 'printer', 'office'], ['prn-02', 'printer', 'office'],
+        ['tv-01', 'smartTV', 'meeting'], ['tv-02', 'smartTV', 'meeting'],
+        ['ws-01', 'devWorkstation', 'dev'], ['ws-02', 'devWorkstation', 'dev'],
+      ]),
+      links: [
+        { a: 'office', b: 'meeting', aToB: ['web'], bToA: ['print'], via: 'rt-01', essential: false },
+        { a: 'dev', b: 'office', aToB: ['print', 'files'], bToA: [], via: 'rt-01' },
+        { a: 'meeting', b: 'dev', aToB: ['files'], bToA: ['web'], via: 'rt-01', essential: false },
+      ],
+    },
+    devteam: {
+      name: 'Dev team',
+      segments: [
+        { id: 'office', name: 'Office LAN', x: 10, y: 10, w: 165, h: 130, internal: '*' },
+        { id: 'dev', name: 'Dev LAN', x: 185, y: 10, w: 165, h: 130, internal: '*' },
+        { id: 'server', name: 'Server LAN', x: 10, y: 180, w: 340, h: 80, internal: '*' },
+      ],
+      nodes: nodes([
+        ['rt-01', 'router', null, { x: 180, y: 160 }],
+        ...range('pc', 4, 'deptPC', 'office'), ['prn-01', 'printer', 'office'],
+        ...range('lap', 3, 'devLaptop', 'dev'), ['ws-01', 'devWorkstation', 'dev'], ['ws-02', 'devWorkstation', 'dev'], ['git-01', 'gitServer', 'dev'],
+        ['data-01', 'dataServer', 'server'], ['cmp-01', 'computeServer', 'server'],
+      ]),
+      links: [
+        { a: 'dev', b: 'office', aToB: ['print', 'files'], bToA: ['web'], via: 'rt-01', essential: false },
+        { a: 'office', b: 'server', aToB: ['files', 'directory'], bToA: ['mgmt'], via: 'rt-01' },
+        { a: 'dev', b: 'server', aToB: ['files', 'remote', 'db', 'ai'], bToA: ['mgmt'], via: 'rt-01' },
+      ],
+    },
+    corp: {
+      name: 'Example Corp',
+      segments: [
+        { id: 'internet', name: 'Internet', x: 10, y: 8, w: 340, h: 34, internal: [] },
+        { id: 'dmz', name: 'DMZ', x: 10, y: 84, w: 165, h: 80, internal: '*' },
+        { id: 'remote', name: 'Remote access', x: 185, y: 84, w: 165, h: 80, internal: '*' },
+        { id: 'office', name: 'Office LAN', x: 10, y: 206, w: 165, h: 176, internal: '*' },
+        { id: 'dev', name: 'Dev LAN', x: 185, y: 206, w: 165, h: 130, internal: '*' },
+        { id: 'server', name: 'Server LAN', x: 10, y: 420, w: 340, h: 80, internal: '*' },
+      ],
+      nodes: nodes([
+        ['gw-01', 'gateway', null, { x: 180, y: 62 }], ['rt-01', 'router', null, { x: 180, y: 186 }],
+        ['web-01', 'webServer', 'dmz'], ['mail-01', 'mailServer', 'dmz'],
+        ['vpn-01', 'vpnServer', 'remote'],
+        ...range('pc', 6, 'deptPC', 'office'), ['prn-01', 'printer', 'office'], ['prn-02', 'printer', 'office'], ['tv-01', 'smartTV', 'office'],
+        ...range('lap', 3, 'devLaptop', 'dev'), ['ws-01', 'devWorkstation', 'dev'], ['ws-02', 'devWorkstation', 'dev'], ['git-01', 'gitServer', 'dev'],
+        ['ad-01', 'adServer', 'server'], ['data-01', 'dataServer', 'server'], ['mgmt-01', 'mgmtServer', 'server'], ['cmp-01', 'computeServer', 'server'], ['gpu-01', 'gpuServer', 'server'],
+      ]),
+      links: [
+        { a: 'internet', b: 'dmz', aToB: ['web', 'mail'], bToA: ['mail', 'web', 'ai'], via: 'gw-01', monitored: true },
+        { a: 'internet', b: 'remote', aToB: ['vpn'], bToA: [], via: 'gw-01', monitored: true },
+        { a: 'internet', b: 'office', aToB: [], bToA: ['web', 'ai'], via: 'gw-01', monitored: true },
+        { a: 'internet', b: 'dev', aToB: [], bToA: ['web', 'ai'], via: 'gw-01', monitored: true },
+        { a: 'dmz', b: 'office', aToB: [], bToA: ['web', 'mail'], via: 'gw-01', monitored: true },
+        { a: 'dmz', b: 'dev', aToB: [], bToA: ['web', 'mail'], via: 'gw-01', monitored: true },
+        { a: 'dmz', b: 'server', aToB: ['db', 'directory'], bToA: ['mgmt'], via: 'rt-01' },
+        { a: 'remote', b: 'dev', aToB: ['remote', 'web', 'files'], bToA: [], via: 'rt-01', essential: false },
+        { a: 'office', b: 'server', aToB: ['files', 'directory'], bToA: ['mgmt'], via: 'rt-01' },
+        { a: 'dev', b: 'server', aToB: ['files', 'directory', 'remote', 'db', 'ai'], bToA: ['mgmt'], via: 'rt-01' },
+        { a: 'dev', b: 'office', aToB: ['print'], bToA: [], via: 'rt-01', essential: false },
+      ],
+    },
+  };
+
+  /* ---------- levels ---------- */
+  WG.LEVELS = [
+    {
+      id: 'w1', mode: 'worm', index: 1, title: 'Nodes & software', scenario: 'office', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 20,
+      teaches: 'A vulnerability only affects machines that run the vulnerable software. Look at each node\'s stack.',
+      build: { budget: 4, nDays: [], zeroDays: [], roles: [] },
+    },
+    {
+      id: 'w2', mode: 'worm', index: 2, title: 'Segments & pivots', scenario: 'dmz', zeroDay: 'v-postmortem', entry: ['mail-01'], goal: 40,
+      teaches: 'Firewalls only let some channels through, in one direction. A worm stuck in the DMZ needs a second exploit to pivot.',
+      build: { budget: 10, nDays: [], zeroDays: ['v-keymaster', 'v-floodgate'], roles: ['domainControl'] },
+    },
+    {
+      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 400,
+      teaches: 'PCs get patched quickly. Printers and smart TVs never do, and nobody monitors them.',
+      build: { budget: 8, nDays: ['v-inkblot', 'v-static'], zeroDays: [], roles: [] },
+    },
+    {
+      id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 300,
+      teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more noise.',
+    },
+    {
+      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1500,
+      teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" in the shop to use the Parrot zero-day.',
+    },
+    {
+      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 2500,
+      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in.',
+    },
+  ];
+
+  WG.STATES = ['unknown', 'weirdBehavior', 'suspicionRaised', 'found', 'highPriority', 'patched', 'contained'];
+  WG.STATE_NAMES = {
+    unknown: 'Unknown', weirdBehavior: 'Weird behaviour', suspicionRaised: 'Suspicion raised', found: 'Found',
+    highPriority: 'High priority', patched: 'Patches applied / worm detection', contained: 'Contained',
+  };
+  WG.CVE_STAGES = ['Unknown', 'Misbehaviour detected', 'Behaviour analysed', 'Disclosure started', 'CVE assigned', 'Patch released', 'Patch applied'];
+})(typeof window !== 'undefined' ? window : globalThis);

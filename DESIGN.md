@@ -1,7 +1,7 @@
 # Design Document — Educational Worm Game (working title TBD)
 
-> **Status:** Draft 0.2 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.2:** two modes only (Worm, AI-Worm); the start screen has two panes that lead to level selection; the worm tutorial and the AI-worm campaign get their own progression, with compute as the AI-worm currency (§4, §5, §7.10, §7.12).
+> **Status:** Draft 0.3 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **New in 0.3:** every level has a **compute goal**. Reaching it marks a worm level as played, or unlocks the next AI-worm level. Both modes are open from the start. There is no global difficulty setting; difficulty comes from level design (§4, §5, §7.5, §7.12).
 > Sections marked **TBD** are open and will be continued.
 
 ---
@@ -147,7 +147,7 @@ The start screen has **two large panes**, Worm and AI-Worm, stacked vertically s
 │ ║  Build it. Release it.       ║ │
 │ ║  Learn how networks work.    ║ │
 │ ║                              ║ │
-│ ║                 3/10 played  ║ │  tutorial progress
+│ ║  TUTORIAL       3/10 played  ║ │  tutorial label and progress
 │ ╚══════════════════════════════╝ │
 │ ╔══════════════════════════════╗ │
 │ ║                              ║ │
@@ -160,14 +160,13 @@ The start screen has **two large panes**, Worm and AI-Worm, stacked vertically s
 ```
 
 - Each pane has a subtle animated background: for the worm, a few nodes turning red one after the other; for the AI-worm, a slowly "thinking" glow.
-- On the very first launch the Worm pane carries a small "Start here" badge.
+- **Both panes are available from the start.** Players can begin with the worm tutorial or go straight to the AI-worm. The Worm pane is labelled "Tutorial" so newcomers know where the basics are.
 
 ### 4.2 Menu (top right)
 
 | Entry | Content |
 |---|---|
 | **Modes** | A detailed explanation of Worm and AI-Worm (comparison table from §5, with a short animation per mode). |
-| **Difficulty** | Easy, Normal or Hard (§11.2). |
 | **How to play** | A short illustrated guide and the glossary (§10). |
 | **Credits** | Team, institute, licences of fonts and icons. |
 | **About / Research** | Links to the institute and its papers (`<institute URL>`, `<paper links>`). **TBD:** the list of links. |
@@ -175,7 +174,7 @@ The start screen has **two large panes**, Worm and AI-Worm, stacked vertically s
 
 ### 4.3 Worm level selection
 
-All worm levels are **playable from the start**. A level becomes **highlighted** once it has been played. Each card names the concept that its level teaches.
+All worm levels are **playable from the start**. A level counts as **played**, and is **highlighted**, once the worm has earned the level's **compute goal** in one run (§7.12). Each card names the concept that its level teaches and shows the best compute earned against the goal.
 
 ```
 ┌──────────────────────────────────┐
@@ -188,7 +187,7 @@ All worm levels are **playable from the start**. A level becomes **highlighted**
 │ ┌─────────────┐ ┌─────────────┐  │
 │ │ 03          │ │ 04          │  │  not yet played: outline only,
 │ │ Segments    │ │ Firewall    │  │  still playable
-│ │             │ │ directions  │  │
+│ │      12/40  │ │ directions  │  │  best compute / goal
 │ └─────────────┘ └─────────────┘  │
 │               …                  │
 └──────────────────────────────────┘
@@ -225,7 +224,7 @@ Tapping a level opens its briefing. The INFECT button lives here: it starts the 
 │  │  (segments and nodes)      │  │
 │  └────────────────────────────┘  │
 │  You'll learn: firewall rules     │  worm: the concept of the level
-│  have a direction.                │  AI-worm: "Goal: earn 250 CU"
+│  have a direction. Goal: 40 CU    │  AI-worm: "Goal: earn 250 CU"
 │  ┌ ZERO-DAY DISCOVERED ───────┐  │
 │  │ Postmortem · Mail service  │  │  the vulnerability "we" just found (§7.6)
 │  │ remote · channel: mail     │  │
@@ -241,7 +240,7 @@ After INFECT:
 | 1 | **Build:** construct the worm within the level's budget and options (§7.8). Some early levels skip this step. | — (the player's skills are the "build", §7.10) |
 | 2 | **Patient zero:** choose the entry node among highlighted candidates, or the level fixes it. | Same |
 | 3 | **Play:** the worm runs on its own; the player watches and can change the speed. | **Play:** the player makes decisions per infected node (§7.9). |
-| 4 | **Debrief** (§10.3); the level is marked as played. | **Debrief**; earned compute goes to the wallet, and the next level may be unlocked. |
+| 4 | **Debrief** (§10.3). The level is highlighted if the compute goal was reached. | **Debrief.** Earned compute goes to the wallet, and the next level is unlocked if the goal was reached. |
 
 ### 4.6 Game screen (draft)
 
@@ -250,7 +249,7 @@ After INFECT:
 │ Day 12  ⏸ ▶ ▶▶   ⚡ 34 CU   ☣ 7/25 │  time and speed · compute · infected/total
 │ Postmortem ◉─◉─◉─○─○─○  CVE soon │  response timer per active vulnerability (collapsible)
 │ Parrot     ◉─○─○─○─○─○           │
-│ Goal ▓▓▓▓▓▓░░░░ 160/250 CU       │  AI-worm: progress towards unlock
+│ Goal ▓▓▓▓▓▓░░░░ 160/250 CU       │  progress towards the level's compute goal
 │                                  │
 │        ┌ network map ┐           │  segments as rounded regions, nodes as icons,
 │        │  pan / zoom │           │  links as lines with lock badges
@@ -269,20 +268,20 @@ After INFECT:
 | | **Worm** | **AI-Worm** |
 |---|---|---|
 | Role in the game | **Tutorial** for the platform: one level per network concept | **Campaign** with progression |
-| Level access | All levels playable from the start; played levels are highlighted | Sequential; earning enough compute in a level unlocks the next |
+| Level access | All levels playable from the start; reaching a level's compute goal marks it as played (highlighted) | Sequential; reaching a level's compute goal unlocks the next |
 | How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **LLM-driven decisions**: exploits, self-replicating prompts, and abilities bought with compute |
 | Behaviour | **Fixed at creation (static)** | **Adaptive:** decides per infected node |
 | Knows the network? | No; it scans blindly | Yes; it observes and reasons (fog of war) |
 | Reacts to defence? | No | Yes: mutates, goes quiet, researches new vulnerabilities |
 | Player role | Designer: build, release, watch | **The worm's LLM** ("the brain") |
-| Compute (CU) | Only a statistic and, in some levels, an objective | **The currency:** earned by infected machines; spent on actions, skills and tools; unlocks levels |
+| Compute (CU) | **The measure of success:** earned by infected machines; reaching the goal marks the level as played. Not a currency. | **The currency:** earned by infected machines; spent on actions, skills and tools; reaching the goal unlocks the next level |
 | Real-world reference | Morris worm (1988), Code Red (2001), Slammer (2003), WannaCry (2017) | Morris II (2024, a research prototype that spreads through GenAI-powered apps) |
 
 ### 5.1 Worm: the tutorial
 
 - **Purpose:** teach the platform and, level by level, **each concept and component of a network**. The worm is the simplest possible malware, so the network itself is the focus.
 - **Mechanics:** the player **builds the worm before the level** (exploits, aggressiveness, stealth, persistence) and then releases it. **After release there is no control.** The player watches the race against the response timers and can change the game speed. A classic worm is fire-and-forget: it can't react when its vulnerability gets patched.
-- **Access:** every level is playable at any time, in any order. A level that has been played is **highlighted** on the level selection.
+- **Access:** every level is playable at any time, in any order. A level counts as **played** once the worm reaches the level's **compute goal**, a minimum amount of compute earned in one run. Played levels are **highlighted** on the level selection.
 - **Level design: TBD.** Each level will be designed individually later. The candidate list in §7.12.1 is only a starting point.
 
 ### 5.2 AI-Worm: the campaign
@@ -299,12 +298,13 @@ After INFECT:
 ## 6. Core gameplay
 
 - **Goal:**
-  - In a **worm** level: the level's objective (§7.11), e.g. infect a certain server.
-  - In an **AI-worm** level: earn the level's compute goal, and as much compute beyond it as possible, before being found.
+  - In every level: earn the level's **compute goal** before being found (§7.12).
+    - In a **worm** level this marks the level as played.
+    - In an **AI-worm** level it unlocks the next level, and every extra CU is currency for skills.
 - **Opponent:** the game itself. It runs one **response timer per active vulnerability** (the counterpart to *Plague Inc.*'s cure bar, §7.7), plus a simple **defender model**: suspicion, isolation and cleanup (§7.13, §8).
-- **Core tension:** spreading, and in AI-worm mode also computing, creates **noise**. Noise on monitored machines turns into **detection**, and detection feeds the response timers. The player trades speed and income against stealth.
+- **Core tension:** spreading and computing create **noise**. Noise on monitored machines turns into **detection**, and detection feeds the response timers. The player trades speed and income against stealth.
 - **Fundamental resources and mechanics:**
-  - **Computing power (CU):** what infected machines contribute; in AI-worm mode also the currency (§7.5).
+  - **Computing power (CU):** what infected machines contribute. It decides whether a level's goal is reached, and in AI-worm mode it is also the currency (§7.5).
   - **Software stacks:** which machines a given vulnerability affects (§7.3).
   - **Network topology and firewall rules:** who can reach whom (§7.4.3).
   - **Response timers:** how long each vulnerability stays usable (§7.7).
@@ -321,16 +321,15 @@ The data model has four layers. The two static layers are plain JSON, so new con
 | Layer | Contains | Changes? |
 |---|---|---|
 | **Catalog** | Channels, software, node types, the vulnerability pool, response stages, AI-worm skills and info cards. Shared by all levels. | No |
-| **Levels** | Scenarios (company networks: segments, nodes, links) and level definitions (mode, order, starting zero-day, objectives or compute goal). | No |
+| **Levels** | Scenarios (company networks: segments, nodes, links) and level definitions (mode, order, starting zero-day, compute goal). | No |
 | **Run state** | Everything that changes during one level: infections, timers, compute, the defender and the event log. | Yes. It is serialisable, which allows pausing, resuming, replays and the debrief. |
-| **Player progress** | Played worm levels, unlocked AI-worm levels, the compute wallet, owned skills and settings. | Yes. Stored locally on the device (e.g. `localStorage`); no account. |
+| **Player progress** | Played worm levels, unlocked AI-worm levels, the compute wallet, owned skills and settings. Both modes are open from the start. | Yes. Stored locally on the device (e.g. `localStorage`); no account. |
 
 The types below use TypeScript notation for precision. They describe the data and do not commit to an implementation. All IDs are strings.
 
 ```ts
-type Mode       = 'worm' | 'aiWorm';
-type Difficulty = 'easy' | 'normal' | 'hard';
-type Level      = 0 | 1 | 2 | 3;          // none / low / medium / high
+type Mode  = 'worm' | 'aiWorm';
+type Level = 0 | 1 | 2 | 3;          // none / low / medium / high
 ```
 
 ### 7.1 Time
@@ -432,7 +431,7 @@ interface NodeType {
   stack: SoftwareId[];         // default software stack
   monitoring: Level;           // logging/EDR coverage → how fast noise becomes detection
   patchCadence: PatchCadence;  // how quickly released patches are applied
-  value: Level;                // importance → defender priorities, objectives
+  value: Level;                // importance → defender priorities
   role?: NodeRole;             // special ability when infected, §7.4.2
   info: string;                // educational blurb
 }
@@ -521,24 +520,25 @@ Semantics, kept simple on purpose:
 - **No transit.** A node reaches only nodes in its own segment or in a **directly linked** segment. To go further, the malware must first infect a node in between (a **pivot**). This makes segmentation meaningful and lateral movement visible.
 - **The `via` node belongs to both segments** of every link it enforces. For example, a router's admin panel can be reached from each side, subject to that side's rule.
 - **The `internet` segment is the attacker's origin.** It contains no attackable nodes.
-- **Effective node values** are the node-type defaults, then the `NodeDef` overrides, then the difficulty modifiers (§11.2).
+- **Effective node values** are the node-type defaults, overridden by the `NodeDef`. There is no global difficulty setting: a level becomes harder through its design (network, monitoring, goal) and, if needed, its own `tuning` (§7.12).
 
 ### 7.5 Computing power & currency (CU)
 
 Computing power is a fundamental mechanic. It stands for **GPU capacity in reality**.
 
 - **Unit:** CU (compute unit). 1 CU is roughly an office PC without a dedicated GPU, and a GPU server is around 50 CU (§7.4.1).
-- **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing (in AI-worm mode, nodes on standing order `quiet` don't produce, §7.9). It is shown in the top bar.
+- **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces; in AI-worm mode, nodes on standing order `quiet` don't (§7.9). The rate is shown in the top bar.
+- **Earned compute:** every in-game day, the rate is added to the compute **earned** in this run. Earned compute is measured against the level's **compute goal** (§7.12) in both modes.
 
 How compute is used in each mode:
 
 | | Worm | AI-Worm |
 |---|---|---|
-| What it means | A statistic: how much computing power the worm controls | **The currency** |
-| Earning | — | Every in-game day, the compute rate is added to the wallet as CU |
-| Spending | — | **Actions** during a level (thinking costs compute, §7.9) and **skills and tools** (§7.10) |
-| Progression | Some levels use it as an objective (e.g. "control 20 CU") | **Compute earned in a level** (not the wallet balance) counts towards the level's unlock goal (§7.12) |
-| Cost of using it | — | Producing compute makes noise: a GPU at full load is visible (§8.4) |
+| What it means | The measure of success; not a currency | **The currency** |
+| Earning | Every in-game day, the compute rate is added to `earned` | Same, and it is also added to the wallet |
+| Spending | — (the worm can't think) | **Actions** during a level (thinking costs compute, §7.9) and **skills and tools** (§7.10) |
+| Goal reached (`earned ≥ computeGoal`) | The level counts as **played** and is highlighted | The **next level unlocks**. Spending never reduces `earned`. |
+| Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same |
 
 **The brain.** The AI must run its LLM somewhere, and that again depends on compute. A remote API is noisy and can be cut off, while a strong local GPU lets the AI think quietly and more often (§7.9.1).
 
@@ -614,7 +614,7 @@ interface VulnTimer {
 }
 ```
 
-| # | Stage (event) | Reached when (Normal difficulty) | Defender effect | Info card topic |
+| # | Stage (event) | Reached when (default tuning) | Defender effect | Info card topic |
 |---|---|---|---|---|
 | 0 | **Unknown** (zero-day) | The vulnerability is first used | — | Zero-days |
 | 1 | **Misbehaviour detected** | Evidence ≥ threshold: detected nodes that were infected via this vulnerability (§8.4) | SOC on alert. Monitoring +1 in affected segments. Detected nodes get **isolated**. | Monitoring and anomaly detection |
@@ -626,7 +626,7 @@ interface VulnTimer {
 
 Notes:
 
-- **Durations of time-based stages** are multiplied by the difficulty and shortened by pressure: more detected nodes, or detections on high-value nodes (§11.1).
+- **Durations of time-based stages** come from the tunables (a level may override them) and are shortened by pressure: more detected nodes, or detections on high-value nodes (§11.1).
 - **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. Stage 2 also produces a *signature* of the malware. An AI-worm can **mutate** to make the signature useless, and can slow down analysis during stage 1, **but nothing undoes a patch.** That is the key learning moment.
 - **Patching doesn't clean an infection.** It prevents re-infection. Exception: malware without `persistence` is wiped by the reboot that comes with a patch.
 - **N-day timers** start directly at stage 6.
@@ -767,12 +767,6 @@ interface Scenario {
   nodes: NodeDef[];
   links: Link[];
 }
-
-type Objective =                                    // worm levels
-  | { kind: 'infectCount';    count: number }
-  | { kind: 'infectNode';     node: NodeId }       // e.g. data-01, ad-01
-  | { kind: 'controlCompute'; cu: number }
-  | { kind: 'survive';        days: number };
 ```
 
 ### 7.12 Levels & player progress
@@ -788,33 +782,38 @@ interface LevelDef {
   scenario: ScenarioId;
   zeroDay: VulnId;                   // the vulnerability "we discover" at the start
   entryPoints: NodeId[];             // patient-zero candidates (one = fixed)
+  computeGoal: number;               // CU to earn in one run: worm → played, AI-worm → next level unlocks
+  tuning?: Partial<Tunables>;        // per-level balancing instead of a global difficulty (§11)
   // worm
   build?: { budget: number; options: BuildOption[] } | { fixed: MalwareBuild };
   nDays?: VulnId[];                  // offered as build options
-  objectives?: Objective[];
   // AI-worm
-  unlockCompute?: number;            // CU to earn in this level to unlock the next
   shopUnlocks?: SkillId[];           // skills/tools that appear in the shop from here on
 }
 
 interface PlayerProgress {           // stored locally, no account
-  worm: Record<LevelId, { played: boolean; bestScore?: number }>;
+  worm: Record<LevelId, { played: boolean; bestEarned: number }>;   // played = goal reached once
   aiWorm: {
     unlockedIndex: number;           // highest unlocked level
     wallet: number;                  // CU available to spend
     skills: SkillId[];               // owned skills and tools (permanent)
     bestEarned: Record<LevelId, number>;
   };
-  settings: { difficulty: Difficulty; sound: boolean; haptics: boolean; reducedMotion: boolean };
+  settings: { sound: boolean; haptics: boolean; reducedMotion: boolean };
 }
 ```
 
 Rules:
 
-- **Worm:** every level is available from the start. When a level ends, win or lose, it is marked `played`, and the level selection **highlights** it.
+- **Both modes are open from the start.** A player can begin with the worm tutorial or go directly to the AI-worm.
+- **Compute goal:** both modes measure success the same way: the compute **earned** in one run against the level's `computeGoal`.
+- **Worm:**
+  - Every level is available from the start.
+  - As soon as `earned ≥ computeGoal`, the level is marked `played`. This is saved at once, and the level selection **highlights** it. The run continues until it ends (§8.7).
+  - A run that ends below the goal doesn't count as played. Its best result is still shown on the card.
 - **AI-worm:**
   - Only levels up to `unlockedIndex` can be played.
-  - As soon as the compute **earned** in the current run reaches `unlockCompute`, the next level is unlocked. This takes effect immediately and is saved at once. A banner announces it, and the player can **keep going** to earn more or leave the level.
+  - As soon as `earned ≥ computeGoal`, the next level is unlocked. This takes effect immediately and is saved at once. A banner announces it, and the player can **keep going** to earn more or leave the level.
   - Spending compute on actions or skills doesn't reduce progress towards the goal: earning and spending are counted separately.
   - **All earned compute stays in the wallet**, even when the AI-worm is eradicated. A player who is stuck can replay, buy skills and try again (proposal, §12).
 
@@ -835,15 +834,17 @@ Each worm level will be designed individually later. This list of candidate conc
 | 9 | Key servers | AD, management and git roles |
 | 10 | Computing power | GPU servers; a bridge to the AI-worm |
 
+Every worm level needs a compute goal that is reachable once the player understands the level's concept (values TBD with the level design).
+
 #### 7.12.2 AI-worm campaign (draft arc)
 
-| # | Title | Focus | Unlock goal |
+| # | Title | Focus | Compute goal |
 |---|---|---|---|
 | 1 | First thoughts | Recon, targeted exploits, standing orders, compute as currency | 100 CU |
 | 2 | Inbox | AI assistants everywhere: self-replicating prompts | 250 CU |
 | 3 | Dev team | GPU workstations: local inference, the brain | 500 CU |
 | 4 | SOC | Strong monitoring: polymorphism, going quiet | 800 CU |
-| 5 | The cluster | GPU servers behind strict segmentation: router takeover, vulnerability research | — (finale) |
+| 5 | The cluster | GPU servers behind strict segmentation: router takeover, vulnerability research | 1500 CU (finale) |
 
 ### 7.13 Run state
 
@@ -871,7 +872,6 @@ interface DefenderState {
 interface RunState {
   seed: number;                // deterministic RNG → replays & debrief
   level: LevelId;
-  difficulty: Difficulty;
   tick: number;
   speed: 0 | 1 | 2 | 3;        // 0 = paused
   nodes: Record<NodeId, NodeState>;
@@ -882,12 +882,12 @@ interface RunState {
   defender: DefenderState;
   compute: {
     rate: number;              // CU per day right now
-    earned: number;            // AI-worm: earned in this run (unlock goal)
-    peak: number;              // highest rate (debrief, worm objectives)
+    earned: number;            // earned in this run → compared with the compute goal
+    peak: number;              // highest rate (debrief)
   };
-  objectives: Record<number, { done: boolean; progress: number }>;
+  goalReached: boolean;
   log: GameEvent[];
-  outcome?: 'won' | 'lost' | 'left';
+  outcome?: 'eradicated' | 'incidentClosed' | 'left';
 }
 ```
 
@@ -911,7 +911,7 @@ Node state machine:
 interface GameEvent {
   tick: number;
   type: 'infection' | 'detection' | 'stage' | 'patch' | 'isolation' | 'cleanup'
-      | 'objective' | 'unlock' | 'ai' | 'system';
+      | 'goal' | 'unlock' | 'ai' | 'system';
   node?: NodeId;
   vuln?: VulnId;
   text: string;                // ticker headline
@@ -932,7 +932,7 @@ interface InfoCard {
 
 ### 8.1 Tick order
 
-1. **Compute:** update the compute rate. On the hour that closes each day, add it to the wallet and to `earned` (AI-worm).
+1. **Compute:** update the compute rate. On the hour that closes each day, add it to `earned` (both modes) and to the wallet (AI-worm only).
 2. **Malware acts.**
    - Worm: automatic attempts per infected node (§8.3).
    - AI-worm: finish due tasks, then run the standing orders.
@@ -941,7 +941,7 @@ interface InfoCard {
 5. **Timers:** add evidence and time, then apply the effects of any stage reached (§7.7).
 6. **Defender:** isolate detected nodes, reimage isolated nodes, roll out patches (§8.5).
 7. **Events:** append to the log, update the ticker and show any new info cards.
-8. **Check** objectives, the unlock goal and the end of the level (§8.7).
+8. **Check** the compute goal and the end of the level (§8.7).
 
 ### 8.2 Reachability
 
@@ -967,7 +967,7 @@ valid = T runs v.software
       ∧ v ∉ T.patched
       ∧ reachable(S, T, v.channel)          (mail: relay rule)
 
-p     = v.reliability × difficulty.reliability × AI bonus (§7.9)
+p     = v.reliability × AI bonus (§7.9)
 ```
 
 - **Worm attempts per infected node per tick:** `aggression + 1`. Targets are chosen by strategy:
@@ -984,19 +984,19 @@ p     = v.reliability × difficulty.reliability × AI bonus (§7.9)
 noise                    = v.noise × (1 + aggression) × (1 − 0.25 × stealth)
 suspicion(node)         += noise × monitoringFactor[node.monitoring]   // source and target
 suspicion(via)          += noise × monitoringFactor[via.monitoring]    // cross-segment, monitored link
-compute noise (AI-worm) : +0.1 × node CU × monitoringFactor per day    // harvest / spread
+compute noise           : +0.1 × node CU × monitoringFactor per day    // every producing node
 daily decay             : −5 per day (×3 on standing order quiet)
 signature known (stage 2, same version): +10 × monitoringFactor per day on every infected node
 ```
 
 - At **suspicion ≥ 100** the node becomes **detected**. The vulnerability timer that infected it gains 1 evidence, and `alert` rises by `5 × (1 + value)`.
 - **Unmonitored nodes** (printers, TVs) are never detected. They are realistic safe havens, which the debrief points out.
-- **Compute noise** makes GPU machines lucrative but risky: harvesting the GPU server at full speed will eventually be noticed.
+- **Compute noise** makes GPU machines lucrative but risky: running the GPU server at full load will eventually be noticed. In AI-worm mode the player can switch a node to `quiet`; a worm can't.
 
 ### 8.5 Defender: isolation, cleanup, patching
 
 - **Isolation:** from stage 1 of any timer, detected nodes are isolated within a few hours. Isolated nodes can't act and can't be reached.
-- **Cleanup:** from stage 2, the IT team reimages up to `cleanupPerDay` isolated nodes per day, highest value first. A reimaged node is clean and receives every patch already released.
+- **Cleanup:** from stage 2, the IT team reimages up to `cleanupPerDay` isolated nodes per day (base value in §11.1), highest value first. A reimaged node is clean and receives every patch already released.
 - **Patch rollout:** from stage 5, each node is patched after its cadence delay ± 50 % (§11.1). A node with `never` cadence is never patched.
 - **Alert level** scales `cleanupPerDay` and shortens the time-based stages (§11.1).
 
@@ -1010,12 +1010,12 @@ signature known (stage 2, same version): +10 × monitoringFactor per day on ever
 
 | | Worm level | AI-worm level |
 |---|---|---|
-| **Success** | All of the level's objectives are complete; the level ends. | `earned ≥ unlockCompute`: the **next level unlocks** at once, and the level keeps running until it ends as below. |
-| **Ends when** | Success, eradication or incident closed | The player leaves, eradication or incident closed |
+| **Goal reached** (`earned ≥ computeGoal`) | The level is marked **played** at once (banner); the level keeps running | The **next level unlocks** at once (banner); the level keeps running |
+| **Ends when** | The player leaves, eradication or incident closed | Same |
 | **Eradicated** | No node is infected and running (all are clean or isolated) | Same |
 | **Incident closed** | Every vulnerability the malware has used is at stage 6, and there has been no new infection for 10 days | Same |
-| **Afterwards** | The level is marked played and highlighted | Earned compute stays in the wallet; best result saved |
-| **Score** (debrief) | Objectives, days survived, peak infected nodes, stealth (share never detected) | Compute earned, days survived, stealth |
+| **Afterwards** | Played levels are highlighted; best compute saved | Earned compute stays in the wallet; best result saved |
+| **Score** (debrief) | Compute earned vs. goal, days survived, peak infected nodes, stealth (share never detected) | Compute earned vs. goal, days survived, stealth |
 
 ---
 
@@ -1070,7 +1070,7 @@ signature known (stage 2, same version): +10 × monitoringFactor per day on ever
 | Dev ↔ Server | files, directory, remote, db, ai | mgmt | rt-01 | – |
 | Dev ↔ Office | print | — | rt-01 | – |
 
-As an AI-worm level, the unlock goal could be 500 CU.
+As an AI-worm level, the compute goal could be 500 CU.
 
 The scenario contains several intended stories, which make good hints:
 
@@ -1108,7 +1108,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | Each timer stage (§7.7) | One card per stage: detection, analysis, disclosure, CVE, patch, rollout |
 | First infected printer or TV | Why IoT devices are rarely patched or monitored |
 | First role used (AD, mgmt, git) | Why attackers target these servers |
-| First compute earned (AI-worm) | Why AI needs GPUs |
+| First compute earned | Why attackers want computing power, and why AI needs GPUs |
 | Remote brain cut off, first *Host brain*, *Research*, *Mutate* | Cloud vs. local models, AI-assisted vulnerability discovery, adaptive malware |
 | Each skill bought | The real-world concept behind it (from the skill's `info`) |
 
@@ -1130,7 +1130,9 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 
 ## 11. Tunables (initial values)
 
-### 11.1 Global
+There is no global difficulty setting. These values are the defaults; a level can override any of them (`LevelDef.tuning`, §7.12), so difficulty is part of level design.
+
+### 11.1 Defaults
 
 | Parameter | Value |
 |---|---|
@@ -1138,44 +1140,32 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | Speed 1× | ≈ 10 s per in-game day (2×, 3×, pause) |
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
 | Suspicion decay | −5 per day (×3 on standing order `quiet`) |
-| Compute noise (AI-worm) | 0.1 × node CU × monitoringFactor per day |
+| Compute noise | 0.1 × node CU × monitoringFactor per day |
 | Signature pressure | +10 × monitoringFactor per day |
+| Evidence threshold (stage 0 → 1) | 2 detected nodes |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d |
 | Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 % |
+| Cleanup per day (base) | 2 nodes, scaled by alert level |
 | Remote brain | 3 decisions per day, +3 noise at the gateway per decision |
 | Local brain | 1 + ⌊CU / 10⌋ decisions per day; needs node CU ≥ 10 |
 | Worm build budget (default) | 10 points |
-| AI-worm unlock goals | 100 / 250 / 500 / 800 CU (draft, §7.12.2) |
-
-### 11.2 Difficulty
-
-| | Easy | Normal | Hard |
-|---|---|---|---|
-| Stage durations × | 1.5 | 1.0 | 0.6 |
-| Evidence threshold (stage 0 → 1) | 3 | 2 | 1 |
-| Monitoring level modifier | −1 | ±0 | +1 |
-| Patch delays × | 1.5 | 1.0 | 0.6 |
-| Cleanup per day (base) | 1 | 2 | 4 |
-| Exploit reliability × | 1.2 | 1.0 | 0.8 |
+| Compute goals | Worm: per level, TBD with the level design. AI-worm: 100 / 250 / 500 / 800 / 1500 CU (draft, §7.12.2). |
 
 ---
 
 ## 12. Open questions / to be continued
 
 1. **Working title and branding.**
-2. **Worm level design:** each level individually (§7.12.1 is only a candidate list), including network size, build options and objectives.
-3. **"Played" vs. "won":** should a worm level be highlighted after any finished attempt, or only after reaching its objectives? Maybe two states, *played* and *completed*.
-4. **Access to the AI-worm:** open from the start, or only after a few worm levels? Currently open, with a "Start here" hint on the Worm pane.
-5. **Farming:** all earned compute is kept, even after a loss, and levels can be replayed. Do replays need diminishing returns? Should skills be refundable (respec)?
-6. **AI-worm level design:** the arc in §7.12.2 is a draft; networks and goals per level are still open.
-7. **Fog of war in worm mode:** show the full map, since the player is a spectator after release? Or keep the fog for consistency?
-8. **Worm mode engagement:** after release the player only watches. The tutorial levels should therefore be short; fast-forward is available.
-9. **AI-worm controls:** per-node micro-management versus standing orders; which events auto-pause; real-time versus turn-based.
-10. **Difficulty in a level-based game:** keep a global setting, or bake difficulty into the levels?
-11. **Sound design.**
-12. **Content of the institute and paper links** (§4.2, §10.4).
-13. **Languages** beyond English.
-14. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
+2. **Worm level design:** each level individually (§7.12.1 is only a candidate list), including network size, build options and compute goal.
+3. **Farming:** all earned compute is kept, even after a loss, and levels can be replayed. Do replays need diminishing returns? Should skills be refundable (respec)?
+4. **AI-worm level design:** the arc in §7.12.2 is a draft; networks and goals per level are still open.
+5. **Fog of war in worm mode:** show the full map, since the player is a spectator after release? Or keep the fog for consistency?
+6. **Worm mode engagement:** after release the player only watches. The tutorial levels should therefore be short; fast-forward is available.
+7. **AI-worm controls:** per-node micro-management versus standing orders; which events auto-pause; real-time versus turn-based.
+8. **Sound design.**
+9. **Content of the institute and paper links** (§4.2, §10.4).
+10. **Languages** beyond English.
+11. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
 
 *To be continued.*

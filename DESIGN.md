@@ -779,11 +779,13 @@ This is the stealth-vs-compute trade-off. Turning the GPU server to High makes t
   - Once per in-game day, every infected node that can reach a board **syncs** with it: it publishes what it knows and learns what the board knows. Any channel counts, under the normal reachability rules (§8.2).
   - Boards that can reach each other sync too.
 - **Risks:**
-  - Sync traffic makes noise, mostly on the board (§8.4).
+  - **Being a board is risky in itself.** A board's suspicion rises every day, more so the more items (known exploits) it holds. A rich board is valuable and conspicuous (§8.4).
+  - Sync traffic adds noise on the board, and also at the `via` node for syncs across segments.
   - After stage 2 of any timer, defenders recognise board traffic, and board noise doubles.
   - Isolating a board cuts its part of the worm off from new findings.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
-- **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and traffic can be detected.
+- **Trade-off:** several small boards are harder to spot than one large one, but findings take longer to reach everyone. The player may want to retire a board that has become too rich: demote it, or let it go dormant.
+- **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and both traffic and stored data can be detected.
 
 #### 7.9.4 Compute links (draft, idea in progress)
 
@@ -1104,8 +1106,9 @@ noise                    = v.noise × (1 + aggression) × (1 − 0.25 × stealth
 suspicion(node)         += noise × monitoringFactor[node.monitoring]   // source and target
 suspicion(via)          += noise × monitoringFactor[via.monitoring]    // cross-segment, monitored link
 compute noise           : +0.1 × used CU × monitoringFactor per day    // worm: used CU = node CU
-board sync (AI-worm)    : +1 × monitoringFactor on the board per syncing node per day
-                          (×2 after stage 2; cross-segment syncs also at `via`)
+board (AI-worm)         : +(2 + 1 × items on board) × monitoringFactor per day on the board
+                          + 1 × monitoringFactor per syncing node per day
+                          (all ×2 after stage 2; cross-segment syncs also at `via`)
 compute link (AI-worm)  : +0.05 × lent CU × monitoringFactor per day on both ends
 daily decay             : −5 per day (×3 with compute setting Off)
 signature pressure      : +10 × monitoringFactor per day on nodes running a known variant
@@ -1281,7 +1284,8 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Minimum interval between decision events | 1 in-game day |
 | Decision timer | 30 s real time; random option on timeout |
 | Options per decision event | 3 |
-| Message-board sync | Once per day; +1 × monitoringFactor noise on the board per syncing node (×2 after stage 2) |
+| Message board noise | Per day: (2 base + 1 per item held) × monitoringFactor, plus 1 × monitoringFactor per syncing node; ×2 after stage 2 |
+| Message-board sync | Once per day |
 | Compute link noise | 0.05 × lent CU × monitoringFactor per day, on both ends |
 | Signature for a new variant | 1 day after its first detection (from stage 2) |
 | Worm build budget (default) | 10 points |

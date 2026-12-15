@@ -1,7 +1,8 @@
 # Design Document — Educational Worm Game (working title TBD)
 
-> **Status:** Draft 0.3 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.3:** every level has a **compute goal**. Reaching it marks a worm level as played, or unlocks the next AI-worm level. Both modes are open from the start. There is no global difficulty setting; difficulty comes from level design (§4, §5, §7.5, §7.12).
+> **Status:** Draft 0.4 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **New in 0.4:** the AI-worm is decentralised. The player sets the compute of each infected node and answers timed **decision events** (random choice after 30 s). Findings spread through **message boards**, offspring can **mutate** against signatures, and **compute links** are a first draft (§5.2, §7.9, §7.10).
+> **Since 0.3:** every level has a compute goal; both modes are open from the start; there is no global difficulty setting.
 > Sections marked **TBD** are open and will be continued.
 
 ---
@@ -32,7 +33,7 @@ The player builds a **worm** or controls an **AI-worm**. The malware spreads thr
 The game has two modes:
 
 - **Worm:** a tutorial. Each level teaches one concept or component of a network.
-- **AI-Worm:** a campaign. The player is the AI's "brain" (the LLM), earns computing power and uses it to unlock levels and buy new skills.
+- **AI-Worm:** a campaign. The player is the LLM inside every copy of the worm: they set how much computing power each infected machine uses and make the worm's decisions. Computing power unlocks levels and buys new skills.
 
 The genre is the only inspiration. The game has its own name, art, terminology and mechanics.
 
@@ -41,7 +42,7 @@ The genre is the only inspiration. The game has its own name, art, terminology a
 After playing, a player should be able to explain:
 
 1. **What a worm is:** a self-replicating program that spreads automatically by exploiting vulnerabilities in reachable machines, without human help. Its behaviour is fixed when it is built.
-2. **What an AI-worm is**, and how it differs from a classic worm: it *decides and adapts* instead of following a fixed program. It needs **computing power (GPUs)** or access to an LLM to do so, and it can spread through AI-powered applications with self-replicating prompts.
+2. **What an AI-worm is**, and how it differs from a classic worm: it *decides and adapts* instead of following a fixed program. It needs **computing power (GPUs)** to do so, and it can spread through AI-powered applications with self-replicating prompts. It is **decentralised**: every copy thinks for itself, and what one copy learns has to travel through the worm's own communication network.
 3. **The building blocks of a network:** nodes, software stacks, segments, firewall rules (direction and ports), monitoring and patch management. The worm tutorial teaches these one level at a time.
 4. **The vulnerability lifecycle:** zero-day → misbehaviour detected → behaviour analysed → responsible disclosure → CVE → patch released → patch applied. And why some devices, such as printers and smart TVs, stay vulnerable forever.
 5. **Why some machines are high-value targets:** directory (AD), mail, management and GPU servers.
@@ -108,6 +109,8 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Isolated | `ice` outline | Broken-link badge, links greyed out |
 | Patched / immune (for the selected vulnerability) | `ice` | Shield badge |
 | Offline | Any state at 30 % opacity | Moon badge |
+| Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
+| Compute setting (AI-worm) | `poison` | 0–3 small bars under the node (Off / Low / Medium / High) |
 
 ### 3.4 Typography & icons
 
@@ -119,6 +122,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
 - Each unit of compute earned floats up as a small green "+CU" towards the counter.
+- A decision event slides up as a card with a green countdown ring; the last 5 seconds tick with haptic feedback.
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
 
@@ -152,7 +156,7 @@ The start screen has **two large panes**, Worm and AI-Worm, stacked vertically s
 │ ╔══════════════════════════════╗ │
 │ ║                              ║ │
 │ ║  AI-WORM                     ║ │  green accent (poison)
-│ ║  You are the brain.          ║ │
+│ ║  You are the LLM.            ║ │
 │ ║                              ║ │
 │ ║  Level 2 / 5      ⚡ 340 CU   ║ │  campaign progress and wallet
 │ ╚══════════════════════════════╝ │
@@ -211,7 +215,7 @@ AI-worm levels are **sequential**. A level unlocks once the player has **earned 
 └──────────────────────────────────┘
 ```
 
-The **Skills & tools** screen is a list or small tree of purchasable upgrades (§7.10). Each entry shows its cost, what it unlocks and a one-line explanation of the real-world concept. Items the player can't afford or hasn't unlocked yet are dimmed. The shop can also be opened during a level; the game pauses while it is open.
+The **Skills & tools** screen is a list or small tree of purchasable skills (§7.10). Skills bought here join the pool that **decision events** draw from. Each entry shows its cost, what it unlocks and a one-line explanation of the real-world concept. Items the player can't afford or hasn't unlocked yet are dimmed. The shop can also be opened during a level; the game pauses while it is open.
 
 ### 4.5 Level briefing
 
@@ -239,7 +243,7 @@ After INFECT:
 |---|---|---|
 | 1 | **Build:** construct the worm within the level's budget and options (§7.8). Some early levels skip this step. | — (the player's skills are the "build", §7.10) |
 | 2 | **Patient zero:** choose the entry node among highlighted candidates, or the level fixes it. | Same |
-| 3 | **Play:** the worm runs on its own; the player watches and can change the speed. | **Play:** the player makes decisions per infected node (§7.9). |
+| 3 | **Play:** the worm runs on its own; the player watches and can change the speed. | **Play:** the player sets the compute of each infected node and answers decision events (§7.9). |
 | 4 | **Debrief** (§10.3). The level is highlighted if the compute goal was reached. | **Debrief.** Earned compute goes to the wallet, and the next level is unlocked if the goal was reached. |
 
 ### 4.6 Game screen (draft)
@@ -257,7 +261,29 @@ After INFECT:
 │                                  │
 │ » SOC notices unusual traffic …  │  news ticker (tap to open the log)
 ├──────────────────────────────────┤
-│  node sheet: mail-01 · infected  │  bottom sheet: node details, stack, actions (AI-worm)
+│  node sheet: mail-01 · infected  │  bottom sheet: node details, stack,
+│  compute ○Off ○Low ●Med ○High    │  compute setting (AI-worm, §7.9.1)
+└──────────────────────────────────┘
+```
+
+**Decision event (AI-worm, §7.9.2).** A card slides up over the map while the game keeps running:
+
+```
+┌──────────────────────────────────┐
+│ » ws-01 has an idea        ◔ 23 s│  countdown ring, 30 s
+│ ┌──────────────────────────────┐ │
+│ │ EXPLOIT gpu-01               │ │  option 1
+│ │ with new zero-day · noise ▮▮▯│ │
+│ └──────────────────────────────┘ │
+│ ┌──────────────────────────────┐ │
+│ │ PROMOTE TO MESSAGE BOARD     │ │  option 2
+│ │ share findings with Dev LAN  │ │
+│ └──────────────────────────────┘ │
+│ ┌──────────────────────────────┐ │
+│ │ REWRITE OFFSPRING            │ │  option 3
+│ │ new variant · evades sigs    │ │
+│ └──────────────────────────────┘ │
+│  no choice in time → random pick │
 └──────────────────────────────────┘
 ```
 
@@ -269,12 +295,12 @@ After INFECT:
 |---|---|---|
 | Role in the game | **Tutorial** for the platform: one level per network concept | **Campaign** with progression |
 | Level access | All levels playable from the start; reaching a level's compute goal marks it as played (highlighted) | Sequential; reaching a level's compute goal unlocks the next |
-| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **LLM-driven decisions**: exploits, self-replicating prompts, and abilities bought with compute |
+| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **decisions of its LLMs**: every infected node thinks and offers choices (exploit a neighbour, share findings, mutate …) |
 | Behaviour | **Fixed at creation (static)** | **Adaptive:** decides per infected node |
-| Knows the network? | No; it scans blindly | Yes; it observes and reasons (fog of war) |
-| Reacts to defence? | No | Yes: mutates, goes quiet, researches new vulnerabilities |
-| Player role | Designer: build, release, watch | **The worm's LLM** ("the brain") |
-| Compute (CU) | **The measure of success:** earned by infected machines; reaching the goal marks the level as played. Not a currency. | **The currency:** earned by infected machines; spent on actions, skills and tools; reaching the goal unlocks the next level |
+| Knows the network? | No; it scans blindly | Partly: each copy knows what it inherited or learned; message boards share findings |
+| Reacts to defence? | No | Yes: rewrites its offspring, lowers its compute, lies low, researches new vulnerabilities |
+| Player role | Designer: build, release, watch | **The LLMs** of all its copies: set compute per node, answer decision events |
+| Compute (CU) | **The measure of success:** earned by infected machines; reaching the goal marks the level as played. Not a currency. | **The currency:** earned by infected machines; spent on skills and tools; reaching the goal unlocks the next level |
 | Real-world reference | Morris worm (1988), Code Red (2001), Slammer (2003), WannaCry (2017) | Morris II (2024, a research prototype that spreads through GenAI-powered apps) |
 
 ### 5.1 Worm: the tutorial
@@ -286,12 +312,24 @@ After INFECT:
 
 ### 5.2 AI-Worm: the campaign
 
-- **Purpose:** show what changes when malware can think. The player **is the LLM**: for each infected node they decide what the AI does there (§7.9).
-- **Compute is the currency.** Infected machines produce compute (CU), GPU-rich machines most of all. The player spends it on:
-  - **actions** during a level (thinking costs compute), and
-  - **skills and tools** that permanently extend the AI-worm (§7.10).
-- **Unlocking:** each level has a **compute goal**. Once the player has earned that much compute *in this level*, the next level unlocks. Spending doesn't count against the goal (§7.12).
-- **The lesson:** an AI-worm adapts. It can change its appearance and find new ways in. It can't undo a patch, though, and **without its "brain" it degrades to a plain, static worm.**
+- **Purpose:** show what changes when malware can think.
+  - The AI-worm is **decentralised**: every infected node runs its own copy (an *offspring*) with its own LLM.
+  - The player **is these LLMs** (§7.9).
+- **Core loop:**
+  1. **Set compute per node** (Off, Low, Medium, High). More compute means more income and more thinking, but also more noise. This is the stealth-vs-compute trade-off.
+  2. **Answer decision events.**
+     - While the worm thinks, decision events pop up regularly, more often the more compute it uses.
+     - Each event offers three skills for one node: for example, exploit a neighbour, promote the node to a message board, or rewrite its offspring.
+     - The player has **30 seconds** to choose; otherwise **a random option is chosen**.
+- **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
+- **Mutation:** offspring can be rewritten so that signature-based detection (antivirus) no longer recognises them (§7.9.5).
+- **Compute is the currency.**
+  - Earned compute counts towards the level's goal; reaching it unlocks the next level.
+  - It is also spent in the shop on new skills, which then appear in decision events (§7.10).
+- **The lesson:** an AI-worm adapts: it changes its appearance and finds new ways in. But:
+  - it can't undo a patch;
+  - its knowledge spreads only as far as its communication network reaches;
+  - machines without computing power can't think.
 
 ---
 
@@ -308,6 +346,7 @@ After INFECT:
   - **Software stacks:** which machines a given vulnerability affects (§7.3).
   - **Network topology and firewall rules:** who can reach whom (§7.4.3).
   - **Response timers:** how long each vulnerability stays usable (§7.7).
+  - **Decision events** (AI-worm): the player answers what the worm's LLMs "think" (§7.9.2).
 - **End of a level:** see §8.7.
 
 ---
@@ -527,7 +566,7 @@ Semantics, kept simple on purpose:
 Computing power is a fundamental mechanic. It stands for **GPU capacity in reality**.
 
 - **Unit:** CU (compute unit). 1 CU is roughly an office PC without a dedicated GPU, and a GPU server is around 50 CU (§7.4.1).
-- **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces; in AI-worm mode, nodes on standing order `quiet` don't (§7.9). The rate is shown in the top bar.
+- **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces at full power. In AI-worm mode each node produces what its compute setting uses (§7.9.1). The rate is shown in the top bar.
 - **Earned compute:** every in-game day, the rate is added to the compute **earned** in this run. Earned compute is measured against the level's **compute goal** (§7.12) in both modes.
 
 How compute is used in each mode:
@@ -536,11 +575,11 @@ How compute is used in each mode:
 |---|---|---|
 | What it means | The measure of success; not a currency | **The currency** |
 | Earning | Every in-game day, the compute rate is added to `earned` | Same, and it is also added to the wallet |
-| Spending | — (the worm can't think) | **Actions** during a level (thinking costs compute, §7.9) and **skills and tools** (§7.10) |
+| Spending | — (the worm can't think) | **Skills and tools** in the shop (§7.10). Thinking itself is paid for through the compute setting: used compute drives decision events (§7.9.2). |
 | Goal reached (`earned ≥ computeGoal`) | The level counts as **played** and is highlighted | The **next level unlocks**. Spending never reduces `earned`. |
-| Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same |
+| Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same; the compute setting per node controls it |
 
-**The brain.** The AI must run its LLM somewhere, and that again depends on compute. A remote API is noisy and can be cut off, while a strong local GPU lets the AI think quietly and more often (§7.9.1).
+**Thinking.** In AI-worm mode, the compute a node uses is also its thinking capacity. More compute means more frequent decisions and, on strong nodes, bigger ideas (§7.9).
 
 ### 7.6 Vulnerabilities
 
@@ -563,7 +602,7 @@ interface Vulnerability {
 - **Vectors:**
   - `remote`: a network-exploitable flaw in a service, OS or firmware.
   - `prompt`: prompt injection into `ai` software. It is zero-click and spreads through content (mail). In AI-worm levels it needs the *Self-replicating prompts* skill.
-- **Zero-day:** **discovered by us at the start of each level** (the level defines which one, §7.12), or researched by the AI-worm during a level. Nobody else knows about it, so its response timer starts at stage 0 (§7.7). A researched zero-day exists only within that level.
+- **Zero-day:** **discovered by us at the start of each level** (the level defines which one, §7.12), or researched by the AI-worm during a level. Nobody else knows about it, so its response timer starts at stage 0 (§7.7). A researched zero-day exists only within that level, and at first only the offspring that found it knows it (§7.9.3).
 - **N-day:** already public, with a CVE and a patch. At level start every node is already patched against it **except those that never patch** (and a random half of `slow` nodes). This teaches why old vulnerabilities still work on printers and TVs.
   - **Worm levels** offer n-days as cheap build options.
   - **AI-worm levels:** the player buys them as **tools** in the shop (§7.10).
@@ -618,7 +657,7 @@ interface VulnTimer {
 |---|---|---|---|---|
 | 0 | **Unknown** (zero-day) | The vulnerability is first used | — | Zero-days |
 | 1 | **Misbehaviour detected** | Evidence ≥ threshold: detected nodes that were infected via this vulnerability (§8.4) | SOC on alert. Monitoring +1 in affected segments. Detected nodes get **isolated**. | Monitoring and anomaly detection |
-| 2 | **Behaviour analysed** | 3 days after stage 1 | **Signature** for the current malware version (§7.8): endpoint security raises suspicion on every infected node. Cleanup (reimaging) starts. Outbound `ai` traffic from infected hosts is blocked. | Malware analysis and signatures |
+| 2 | **Behaviour analysed** | 3 days after stage 1 | **Signatures** for the malware variants seen on detected nodes (§7.9.5): endpoint security raises suspicion on every infected node. Cleanup (reimaging) starts. AI-worm message-board traffic is recognised (board noise ×2). | Malware analysis and signatures |
 | 3 | **Responsible disclosure started** | 2 days after stage 2 | None yet (the vendor is working on a fix) | Coordinated disclosure and embargo |
 | 4 | **CVE assigned** | 7 days after stage 3 | Advisory published; nodes with `fast` patch cadence apply a **workaround** (they count as patched) | The CVE system |
 | 5 | **Patch released** | 10 days after stage 4 | **Rollout:** each node gets patched after a delay set by its cadence (§11.1). Patched nodes are immune. | Patch management |
@@ -627,7 +666,7 @@ interface VulnTimer {
 Notes:
 
 - **Durations of time-based stages** come from the tunables (a level may override them) and are shortened by pressure: more detected nodes, or detections on high-value nodes (§11.1).
-- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. Stage 2 also produces a *signature* of the malware. An AI-worm can **mutate** to make the signature useless, and can slow down analysis during stage 1, **but nothing undoes a patch.** That is the key learning moment.
+- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. Stage 2 also produces *signatures* of the malware variants seen so far. An AI-worm can **rewrite its offspring** to make those signatures useless, and can slow down analysis during stage 1, **but nothing undoes a patch.** That is the key learning moment.
 - **Patching doesn't clean an infection.** It prevents re-infection. Exception: malware without `persistence` is wiped by the reboot that comes with a patch.
 - **N-day timers** start directly at stage 6.
 - **UI:** one compact row per active vulnerability with six stage pips. The current stage is yellow, and a fill shows progress towards the next one. Tapping a row opens the explanation.
@@ -637,7 +676,7 @@ Notes:
 ```ts
 interface MalwareBuild {
   mode: Mode;
-  version: number;                 // signature version; AI-worm 'mutate' increments it
+  version: number;                 // worm: its single variant; AI-worm: variants live per node (§7.9.5)
   exploits: VulnId[];              // vulnerabilities the malware can use
   roles: NodeRole[];               // role modules it can use (§7.4.2)
   // Worm only: fixed at release (static)
@@ -658,102 +697,171 @@ interface MalwareBuild {
   - each role module: 2.
 - After release the build is **locked**, and the UI shows a lock on it. The worm then behaves strictly by its build (§8.3). It is blind: with `random` strategy many attempts hit machines that don't run the vulnerable software, so they make noise for nothing.
 
-**AI-worm:** there is no construction step. Its build follows from the owned skills and tools (§7.10): `exploits` = the level's zero-day + owned exploit tools + researched zero-days; `roles` = roles unlocked by skills.
+**AI-worm:** there is no construction step. Patient zero starts out knowing the level's zero-day plus all owned exploit tools (§7.10), and every offspring inherits what its parent knew (§7.9.3). Roles come from skills.
 
-### 7.9 AI-worm (the player is the LLM)
+### 7.9 AI-worm: the player is the LLM
+
+There is no central brain. Every infected node runs an **offspring**: a copy of the worm with its own LLM. The player controls all of them in two ways:
+
+1. **the compute setting** of each infected node (§7.9.1), and
+2. **decision events**, in which a node's LLM proposes three options and the player picks one (§7.9.2).
 
 ```ts
-interface AiWormState {
-  brain: { location: 'remote' | NodeId | 'none' };
-  known: Record<NodeId, 'seen' | 'scanned'>;   // fog of war: what the AI knows
-  orders: Record<NodeId, AiOrder>;             // standing order per infected node
-  tasks: AiTask[];                             // running actions
-  actionsToday: number;                        // limited by the brain, §7.9.1
+type ComputeSetting = 'off' | 'low' | 'medium' | 'high';
+
+interface Offspring {                        // AI-worm part of NodeState (§7.13)
+  setting: ComputeSetting;
+  parent?: NodeId;                           // who infected this node (family tree)
+  variant: VariantId;                        // code variant, inherited (§7.9.5)
+  knows: VulnId[];                           // exploits this offspring knows (§7.9.3)
+  board: boolean;                            // promoted to message board
+  lendsTo?: { node: NodeId; cu: number };    // compute link (§7.9.4)
+  autonomous: boolean;                       // has "Autonomous spreading"
 }
 
-type AiOrder = 'quiet' | 'harvest' | 'spread';
+interface DecisionEvent {
+  node: NodeId;                              // the node that "had the idea"
+  options: DecisionOption[];                 // usually 3
+  shownAt: number;                           // real time (ms)
+  expiresAt: number;                         // shownAt + 30 s
+}
 
-type AiAction =
-  | { kind: 'recon' }
-  | { kind: 'exploit'; target: NodeId; vuln: VulnId }
-  | { kind: 'injectPrompt'; target: NodeId }
-  | { kind: 'hostBrain' }
-  | { kind: 'mutate' }
-  | { kind: 'openFirewall'; link: LinkId }
-  | { kind: 'research'; software: SoftwareId };
-
-interface AiTask { node: NodeId; action: AiAction; start: number; end: number; }
+interface DecisionOption {
+  skill: SkillId;
+  target?: NodeId | LinkId;                  // e.g. which neighbour to exploit
+  vuln?: VulnId;
+  software?: SoftwareId;                     // research target
+}
 ```
 
-**Standing orders** say what an infected node does by itself. They are pre-programmed, so they need no brain:
+#### 7.9.1 Compute setting
 
-| Order | Produces compute? | Behaviour |
+Every infected node has a compute setting, changed in its bottom sheet. New offspring start on **Medium**.
+
+| Setting | Share of effective CU used | Notes |
 |---|---|---|
-| `harvest` *(default)* | Yes | Uses the node's computing power for the AI; makes compute noise (§8.4) |
-| `quiet` | No | Does nothing; suspicion decays 3× faster |
-| `spread` | Yes | Like `harvest`, plus **blind, static scanning** with known exploits (exactly like a worm: random strategy, aggression 1) |
+| Off | 0 % | Dormant: earns nothing and adds nothing to thinking; suspicion decays 3× faster |
+| Low | 25 % | |
+| Medium | 50 % | Default for new offspring |
+| High | 100 % | |
 
-**Actions** are the brain's decisions. The player taps an infected node and picks an action from the bottom sheet. Each action costs compute from the wallet and one of the brain's daily decisions (§7.9.1). *Proposal:* the game auto-pauses on important events.
+- **Effective CU** = the node's own CU, plus CU it receives through compute links, minus CU it lends away (§7.9.4).
+- **Used CU** = effective CU × share. Used CU does three things:
+  - it **earns compute** (goal and wallet, §7.5);
+  - it **fills the thinking meter**, which produces decision events (§7.9.2);
+  - it makes **compute noise** (§8.4).
 
-| Action | Needs skill | Cost (CU) | Duration | Noise | Effect |
-|---|---|---|---|---|---|
-| Recon | — (start) | 2 | 2 h | Low | Reveals nodes in the node's own and linked segments, including their stacks and the link rules |
-| Exploit | — (start) | 3 | 1 h | Vulnerability's noise | Targeted infection attempt against a known, reachable node; reliability +20 % (the AI picks its moment) |
-| Inject prompt | Self-replicating prompts | 2 | 1 h | Very low | Infects the target's AI assistant with a **self-replicating prompt**. That node then spreads the prompt further by itself, like a mini-worm (§8.6). |
-| Host brain | Local inference | 10 | 12 h | Low | Moves the brain onto this node (node CU ≥ 10) |
-| Mutate | Polymorphism | 15 | 12 h | — | `version + 1`: known signatures become useless; any timer in stage 1 loses 50 % of its progress |
-| Open firewall | Router takeover | 5 | 2 h | High | On a node with `edgeControl`: adds one channel to a link that this node enforces |
-| Research | Vulnerability research | 40 | 2 days | None | **Finds a new zero-day** in software seen on a known node. Adds a new vulnerability (this level only) and starts a **new response timer**. |
+This is the stealth-vs-compute trade-off. Turning the GPU server to High makes the worm rich and clever, and gets it noticed.
 
-#### 7.9.1 The brain
+#### 7.9.2 Decision events
 
-- **Remote brain (start of every level).** The AI calls a cloud LLM API.
-  - It works as long as **any** infected node can open an `ai` connection to the internet.
-  - It allows 3 decisions per in-game day, and every decision adds noise at the gateway.
-  - When any timer reaches stage 2, defenders block outbound AI traffic, and the remote brain is **cut off**.
-- **Local brain.** With the *Local inference* skill, the player can use *Host brain* to move the brain onto a node with at least 10 CU.
-  - It allows `1 + ⌊node CU / 10⌋` decisions per day: 2 on a GPU workstation, 6 on the GPU server.
-  - It is quiet.
-  - If the brain node is isolated or cleaned, the brain is lost.
-- **Headless.** Without any brain, no actions are possible. Standing orders keep running, so `spread` nodes behave exactly like a static worm. The lesson: an AI-worm without its LLM is just a worm.
+- **Thinking meter:** one meter for the whole worm, filled by the total used CU of all offspring. When it reaches the threshold (§11.1), a decision event opens.
+- **Who has the idea:** a random infected node, weighted by its used CU. Big thinkers have more ideas.
+- **Options:**
+  - Three different options are drawn from the **skill pool** (the skills owned, §7.10), filtered to what is possible at that node and weighted by rarity.
+  - Some skills need the thinking node to use enough compute (`minUsedCU`); *Research*, for example, needs 10. Big brains have big ideas.
+  - If fewer than three skills apply, the event fills up with *Recon* or *Lie low*.
+- **Choosing:** the event appears as a card (§4.6). The player taps one option within **30 seconds** of real time. If the timer runs out, **a random option is chosen**, and the ticker says that the LLM acted without oversight.
+- **Flow:**
+  - Game time keeps running while the card is open.
+  - Only one decision event is open at a time. Meanwhile the meter keeps filling, but holds back at most one further event.
+  - A minimum interval between events (§11.1) keeps a large worm from flooding the player.
+  - Pausing the game also pauses the countdown (proposal, §12).
+- **Effects:** the chosen option runs at its node as a short task (1–12 in-game hours). Its noise applies when the task finishes.
 
-### 7.10 AI-worm skills & tools (shop)
+#### 7.9.3 Decentralised knowledge & message boards
 
-Skills and tools are bought with compute from the wallet. They are **permanent for the whole campaign**. The shop is open on the AI-worm level selection and during a level (the game pauses).
+- **What an offspring knows:** each offspring knows a list of exploits.
+  - Patient zero knows the level's zero-day and all owned exploit tools.
+  - A new offspring inherits what its parent knew at the moment of infection.
+- **New findings stay local.** A vulnerability found with *Research* is known only to the offspring that found it, and to its future offspring.
+- **Message boards** spread findings. A node can be **promoted to message board** through a decision.
+  - Once per in-game day, every infected node that can reach a board **syncs** with it: it publishes what it knows and learns what the board knows. Any channel counts, under the normal reachability rules (§8.2).
+  - Boards that can reach each other sync too.
+- **Risks:**
+  - Sync traffic makes noise, mostly on the board (§8.4).
+  - After stage 2 of any timer, defenders recognise board traffic, and board noise doubles.
+  - Isolating a board cuts its part of the worm off from new findings.
+- **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
+- **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and traffic can be detected.
+
+#### 7.9.4 Compute links (draft, idea in progress)
+
+Edge devices such as printers, routers and smart TVs have little or no computing power, so they can barely think. Yet some of them sit in key positions; a router, for example, enforces firewall rules.
+
+- The *Compute link* skill lets an infected node **lend part of its CU** to another infected node it can reach.
+  - The borrower's effective CU rises, and the lender's falls.
+  - Link traffic makes noise on both ends.
+- **Uses:**
+  - let a router "think" big enough for *Open firewall*;
+  - pool many small devices into one capable thinker.
+- **Still open:**
+  - chains of links;
+  - pooling many-to-one vs. one-to-one;
+  - limits on latency or distance.
+
+#### 7.9.5 Mutation & variants
+
+- **Variants:** every offspring runs a variant of the worm's code, inherited from its parent. In worm mode there is only one variant.
+- **Rewrite offspring** (a decision): the node rewrites its own code and that of its future offspring. This creates a **new variant**.
+- **Signatures** (antivirus, endpoint security):
+  - From stage 2, defenders hold a signature for every variant seen on a detected node. Nodes running a known variant get signature pressure (§8.4).
+  - A new variant stays unknown until one of its nodes is detected; analysts then need a day to create its signature.
+- **Rewrite during stage 1:** a rewrite while a timer is in stage 1 also sets that timer back by 50 %.
+- **Debrief:** a **family tree** of offspring, coloured by variant, shows how the worm spread and mutated.
+- **Lesson:** polymorphic code defeats signatures, but not patches, and it can't hide behaviour forever.
+
+### 7.10 Skills: pool & shop
+
+**Skills are what decision events offer.**
+
+- The AI-worm starts the campaign with a small starting pool.
+- More skills are bought in the **shop** with compute from the wallet. Every purchase is permanent for the campaign.
+- The shop is open on the AI-worm level selection and during a level (the game pauses while it is open).
+
+There are four kinds of skill:
+
+- **Actions:** one-off effects at the thinking node.
+- **Upgrades:** lasting changes to that node.
+- **Passives:** always on; never offered in decision events.
+- **Tools:** n-day exploits that every offspring knows from the start.
 
 ```ts
 interface Skill {
   id: SkillId;
   name: string;
-  category: 'ability' | 'role' | 'passive' | 'tool';
-  cost: number;                  // CU
+  kind: 'action' | 'upgrade' | 'passive' | 'tool';
+  price: number;                 // CU in the shop; 0 = in the starting pool
   requires?: SkillId[];          // prerequisites (small skill tree)
   availableFrom?: number;        // AI-worm level index from which it appears in the shop
-  grants:
-    | { action: AiAction['kind'] }
-    | { role: NodeRole }
-    | { modifier: { noise?: number; yield?: number } }
-    | { exploit: VulnId };       // tools: n-day exploits
+  rarity: 1 | 2 | 3;             // 1 = offered often
+  minUsedCU?: number;            // the thinking node must use at least this much compute
+  condition?: string;            // when it can be offered (see table)
+  effect: SkillEffect;           // see table
   info: string;                  // the real-world concept it teaches
 }
 ```
 
-**Draft catalog** (costs are placeholders for balancing):
+**Draft catalog** (prices are placeholders for balancing):
 
-| Skill / tool | Category | Cost (CU) | Requires | Grants | Teaches |
+| Skill | Kind | Price (CU) | Offered when | Effect | Teaches |
 |---|---|---|---|---|---|
-| Recon, Exploit | ability | owned from the start | — | Basic actions | Reconnaissance, exploitation |
-| Self-replicating prompts | ability | 40 | — | *Inject prompt*; use of `prompt` vulnerabilities | Prompt injection, zero-click spreading through AI apps |
-| Local inference | ability | 60 | — | *Host brain* | AI needs GPUs; local vs. cloud models |
-| Polymorphism | ability | 80 | — | *Mutate* | Signatures vs. adaptive malware |
-| Router takeover | role | 50 | — | *Open firewall*; `edgeControl` | Network devices are computers too |
-| Credential theft | role | 60 | — | `domainControl` | Why AD is the "keys to the kingdom" |
-| Deployment hijack | role | 60 | — | `softwareDeploy` | Abusing legitimate admin tools |
-| Supply-chain poisoning | role | 80 | — | `codeHub` | Supply-chain attacks |
-| Vulnerability research | ability | 150 | Local inference | *Research* | AI-assisted vulnerability discovery |
+| Exploit | action | start | A known, reachable node runs software with a vulnerability this offspring knows | Infection attempt (+20 % reliability); the new offspring inherits knowledge and variant | Exploitation, lateral movement |
+| Recon | action | start | Always | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
+| Lie low | action | start | Always | −30 suspicion on this node | Stealth |
+| Promote to message board | upgrade | start | Node is not a board | Node becomes a message board (§7.9.3) | Decentralised command and control |
+| Autonomous spreading | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
+| Self-replicating prompt | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
+| Rewrite offspring | action | 60 | — | New variant for this node and its future offspring (§7.9.5) | Signatures vs. polymorphism |
+| Compute link | upgrade | 60 | Another infected node is reachable | Lends CU to it (§7.9.4) | Distributed computing |
+| Open firewall | action | 50 | Node has `edgeControl` | Adds one channel to a link that the node enforces | Network devices are computers too |
+| Steal credentials | action | 60 | Node is the AD server | `domainControl` (§7.4.2) | Why AD is the "keys to the kingdom" |
+| Hijack deployment | action | 60 | Node is the management server | `softwareDeploy` | Abusing legitimate admin tools |
+| Poison repository | action | 80 | Node is the git server | `codeHub` | Supply-chain attacks |
+| Research vulnerability | action | 150 | Used CU ≥ 10; software seen on a known node | New zero-day, known only to this offspring (§7.9.3); its timer starts when first used | AI-assisted vulnerability discovery; why GPUs matter |
 | Low profile | passive | 40 | — | −25 % noise | Stealth |
-| Efficient scheduling | passive | 50 | — | +25 % compute yield | Resource abuse (e.g. cryptomining) |
-| Exploit kit: printers / TVs / routers / VPN | tool | 10–20 each | — | n-day exploit (Inkblot, Static, Overpass, Backchannel) | Old vulnerabilities are cheap and still work on unpatched devices |
+| Efficient scheduling | passive | 50 | — | +25 % earned compute | Resource abuse (e.g. cryptomining) |
+| Exploit kit: printers / TVs / routers / VPN | tool | 10–20 each | — | n-day known to every offspring (Inkblot, Static, Overpass, Backchannel) | Old vulnerabilities are cheap and still work on unpatched devices |
 
 ### 7.11 Scenario
 
@@ -840,11 +948,11 @@ Every worm level needs a compute goal that is reachable once the player understa
 
 | # | Title | Focus | Compute goal |
 |---|---|---|---|
-| 1 | First thoughts | Recon, targeted exploits, standing orders, compute as currency | 100 CU |
+| 1 | First thoughts | Compute settings, decision events, exploit and recon | 100 CU |
 | 2 | Inbox | AI assistants everywhere: self-replicating prompts | 250 CU |
-| 3 | Dev team | GPU workstations: local inference, the brain | 500 CU |
-| 4 | SOC | Strong monitoring: polymorphism, going quiet | 800 CU |
-| 5 | The cluster | GPU servers behind strict segmentation: router takeover, vulnerability research | 1500 CU (finale) |
+| 3 | Dev team | Research a zero-day and spread it through message boards | 500 CU |
+| 4 | SOC | Strong monitoring: rewriting offspring, lowering compute, lying low | 800 CU |
+| 5 | The edge | Few GPUs, many small devices: compute links, router takeover | 1500 CU (finale) |
 
 ### 7.13 Run state
 
@@ -855,18 +963,29 @@ interface NodeState {
   infection: Infection;
   infectedAt?: number;
   infectedVia?: VulnId | 'credentials' | 'deployment' | 'supplyChain';
-  version?: number;            // malware version running here (signatures)
+  variant?: VariantId;         // malware variant running here (signatures)
+  ai?: Offspring;              // AI-worm only (§7.9)
   suspicion: number;           // 0..100
   patched: VulnId[];
   online: boolean;
   timesCleaned: number;        // debrief
 }
 
+interface AiWormState {
+  thinking: number;                          // meter towards the next decision event
+  decision?: DecisionEvent;                  // the open decision (one at a time)
+  lastDecisionAt: number;                    // tick, for the minimum interval
+  timeouts: number;                          // random picks (debrief)
+  known: Record<NodeId, 'seen' | 'scanned'>; // shared map knowledge (fog of war)
+  boards: Record<NodeId, VulnId[]>;          // what each message board holds
+  tasks: { node: NodeId; option: DecisionOption; end: number }[];
+}
+
 interface DefenderState {
   alert: number;               // 0..100, global "threat level"
   cleanupPerDay: number;       // nodes the IT team can reimage per day
-  signatures: number[];        // malware versions with a known signature
-  aiEgressBlocked: boolean;    // remote brain cut off
+  signatures: VariantId[];     // variants with a known signature
+  boardsRecognised: boolean;   // after stage 2: board noise ×2
 }
 
 interface RunState {
@@ -911,7 +1030,7 @@ Node state machine:
 interface GameEvent {
   tick: number;
   type: 'infection' | 'detection' | 'stage' | 'patch' | 'isolation' | 'cleanup'
-      | 'goal' | 'unlock' | 'ai' | 'system';
+      | 'goal' | 'unlock' | 'decision' | 'mutation' | 'board' | 'system';
   node?: NodeId;
   vuln?: VulnId;
   text: string;                // ticker headline
@@ -935,7 +1054,7 @@ interface InfoCard {
 1. **Compute:** update the compute rate. On the hour that closes each day, add it to `earned` (both modes) and to the wallet (AI-worm only).
 2. **Malware acts.**
    - Worm: automatic attempts per infected node (§8.3).
-   - AI-worm: finish due tasks, then run the standing orders.
+   - AI-worm: fill the thinking meter and open a decision event when it is full (§7.9.2); finish due tasks; run autonomous spreading; once per day, sync message boards (§7.9.3).
 3. **Resolve infections and noise** (§8.3, §8.4).
 4. **Detection:** suspicion ≥ 100 marks the node as detected, adds evidence and raises the alert level.
 5. **Timers:** add evidence and time, then apply the effects of any stage reached (§7.7).
@@ -974,7 +1093,7 @@ p     = v.reliability × AI bonus (§7.9)
   - `random`: any node in a reachable segment, whether or not the attempt is valid;
   - `local`: same segment first;
   - `hubs`: servers first.
-- **AI-worm:** the *Exploit* action targets one known node. Nodes with standing order `spread` scan like a worm (`random`, aggression 1).
+- **AI-worm:** an *Exploit* decision targets one known node, using a vulnerability that the thinking offspring knows. Nodes with *Autonomous spreading* scan like a worm (`random`, aggression 1) with what they know.
 - **Invalid attempts** (wrong software, blocked channel) still create **noise on the source node**. This is blind scanning.
 - **Roles** (§7.4.2) create extra attempts that don't need a vulnerability: `credentials`, `deployment` and `supplyChain`.
 
@@ -984,14 +1103,17 @@ p     = v.reliability × AI bonus (§7.9)
 noise                    = v.noise × (1 + aggression) × (1 − 0.25 × stealth)
 suspicion(node)         += noise × monitoringFactor[node.monitoring]   // source and target
 suspicion(via)          += noise × monitoringFactor[via.monitoring]    // cross-segment, monitored link
-compute noise           : +0.1 × node CU × monitoringFactor per day    // every producing node
-daily decay             : −5 per day (×3 on standing order quiet)
-signature known (stage 2, same version): +10 × monitoringFactor per day on every infected node
+compute noise           : +0.1 × used CU × monitoringFactor per day    // worm: used CU = node CU
+board sync (AI-worm)    : +1 × monitoringFactor on the board per syncing node per day
+                          (×2 after stage 2; cross-segment syncs also at `via`)
+compute link (AI-worm)  : +0.05 × lent CU × monitoringFactor per day on both ends
+daily decay             : −5 per day (×3 with compute setting Off)
+signature pressure      : +10 × monitoringFactor per day on nodes running a known variant
 ```
 
 - At **suspicion ≥ 100** the node becomes **detected**. The vulnerability timer that infected it gains 1 evidence, and `alert` rises by `5 × (1 + value)`.
 - **Unmonitored nodes** (printers, TVs) are never detected. They are realistic safe havens, which the debrief points out.
-- **Compute noise** makes GPU machines lucrative but risky: running the GPU server at full load will eventually be noticed. In AI-worm mode the player can switch a node to `quiet`; a worm can't.
+- **Compute noise** makes GPU machines lucrative but risky: running the GPU server at full load will eventually be noticed. In AI-worm mode the player can turn a node's compute down; a worm can't.
 
 ### 8.5 Defender: isolation, cleanup, patching
 
@@ -1002,9 +1124,12 @@ signature known (stage 2, same version): +10 × monitoringFactor per day on ever
 
 ### 8.6 AI-worm specifics
 
-- Actions are queued per node; one action per node at a time. Cost is paid at the start of an action, and noise is applied at its end.
-- **Fog of war:** the AI knows patient zero, its segment, and whatever *Recon* reveals. Exploits need a known target.
-- **Infected AI assistants** spread the self-replicating prompt automatically. At most one attempt per day per assistant, through the mail relay, at low noise. It is a "worm inside the AI-worm".
+- **Thinking:** every tick, `thinking += total used CU / 24`. When the meter reaches the threshold, a decision event opens, as long as none is open and the minimum interval has passed (§7.9.2).
+- **Timeout:** after 30 seconds of real time a random option is applied. Timeouts are counted for the debrief ("decisions the AI made on its own").
+- **Tasks:** one task per node at a time. Noise applies when the task finishes.
+- **Knowledge sync:** once per day, nodes sync with every board they can reach, and boards sync with each other (§7.9.3).
+- **Infected AI assistants** spread the self-replicating prompt automatically. At most one attempt per day per assistant, through the mail relay, at low noise. The new offspring inherits knowledge and variant as usual.
+- **Fog of war:** the map shows patient zero, its segment and whatever *Recon* revealed. *Exploit* options only target known nodes.
 
 ### 8.7 End of a level
 
@@ -1077,13 +1202,13 @@ The scenario contains several intended stories, which make good hints:
 - **Worm, "stuck in the DMZ".** The worm uses *Postmortem* to infect `mail-01`. The DMZ can only reach the server LAN on `db` and `directory`, so the worm goes nowhere unless the build also carries *Keymaster*. Keymaster takes it to `ad-01`, and the `domainControl` module then opens every client. Lesson: segmentation works, and worms must be planned in advance.
 - **Printer pivot.** An infected developer machine can reach office printers on `print` and infect them with the n-day *Inkblot*. From there, a PC exploit such as *Floodgate* reaches every PC in the segment (internal rule `'*'`), and nobody monitors printers.
 - **AI-worm, "follow the GPUs".**
-  1. *Parrot* is a prompt injection mailed to `mail-01`'s AI assistant. It needs the *Self-replicating prompts* skill.
-  2. The self-replicating prompt reaches the developer laptops' assistants through the mail relay.
-  3. *Local inference* and *Host brain* on `ws-01` (10 CU) give a quiet brain with 2 decisions per day. Alternatively the AI keeps the remote brain for now.
-  4. With *Vulnerability research*, the AI finds a zero-day in `mlRuntime` (seen on `ws-01`) and exploits `gpu-01` over `ai`.
-  5. It hosts its brain on `gpu-01` (6 decisions per day) and harvests 50 CU per day, carefully, because of compute noise.
+  1. With the *Self-replicating prompt* skill, *Parrot* turns `mail-01`'s AI assistant into a carrier. The prompt reaches the developer laptops' assistants through the mail relay.
+  2. The laptops have little compute. Turning `ws-01` (10 CU) to High brings more decision events, at the cost of more noise.
+  3. A decision on `ws-01` offers *Research vulnerability*: a zero-day in `mlRuntime`. Only `ws-01` knows it.
+  4. Either `ws-01` exploits `gpu-01` over `ai` itself, or the player promotes `lap-01` to a message board so that the whole Dev LAN learns the zero-day.
+  5. On `gpu-01` (50 CU) the worm is rich and full of ideas, but at High the GPU server's compute noise soon gets it detected. Turning it down to Medium, or rewriting the offspring before stage 2, buys time.
 
-  Lesson: AI-worms need compute and can adapt, but every new vulnerability starts a new timer.
+  Lesson: AI-worms need compute and can adapt, but knowledge has to travel, and every new vulnerability starts a new timer.
 
 ---
 
@@ -1100,7 +1225,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | Trigger | Card |
 |---|---|
 | First worm level | What is a worm? |
-| First AI-worm level | What is an AI-worm? The LLM as the brain |
+| First AI-worm level | What is an AI-worm? An LLM inside every copy |
 | Discovery card | What is a vulnerability? What is a zero-day? |
 | First infection via `remote` / `prompt` | Exploits vs. prompt injection |
 | First invalid attempt | Why blind scanning is noisy |
@@ -1109,7 +1234,11 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | First infected printer or TV | Why IoT devices are rarely patched or monitored |
 | First role used (AD, mgmt, git) | Why attackers target these servers |
 | First compute earned | Why attackers want computing power, and why AI needs GPUs |
-| Remote brain cut off, first *Host brain*, *Research*, *Mutate* | Cloud vs. local models, AI-assisted vulnerability discovery, adaptive malware |
+| First decision event | The player as the LLM: how AI agents choose actions |
+| First decision timeout | Autonomous AI acting without human oversight |
+| First message board | Decentralised malware and command-and-control |
+| First *Rewrite offspring* | Signatures vs. polymorphic code |
+| First compute link, first *Research* | Distributed computing; AI-assisted vulnerability discovery |
 | Each skill bought | The real-world concept behind it (from the skill's `info`) |
 
 ### 10.3 Debrief
@@ -1139,7 +1268,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Tick | 1 in-game hour |
 | Speed 1× | ≈ 10 s per in-game day (2×, 3×, pause) |
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
-| Suspicion decay | −5 per day (×3 on standing order `quiet`) |
+| Suspicion decay | −5 per day (×3 with compute setting Off) |
 | Compute noise | 0.1 × node CU × monitoringFactor per day |
 | Signature pressure | +10 × monitoringFactor per day |
 | Evidence threshold (stage 0 → 1) | 2 detected nodes |
@@ -1147,8 +1276,14 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 % |
 | Cleanup per day (base) | 2 nodes, scaled by alert level |
-| Remote brain | 3 decisions per day, +3 noise at the gateway per decision |
-| Local brain | 1 + ⌊CU / 10⌋ decisions per day; needs node CU ≥ 10 |
+| Compute settings (AI-worm) | Off 0 % / Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
+| Thinking threshold | 6 CU·days of used compute per decision event |
+| Minimum interval between decision events | 1 in-game day |
+| Decision timer | 30 s real time; random option on timeout |
+| Options per decision event | 3 |
+| Message-board sync | Once per day; +1 × monitoringFactor noise on the board per syncing node (×2 after stage 2) |
+| Compute link noise | 0.05 × lent CU × monitoringFactor per day, on both ends |
+| Signature for a new variant | 1 day after its first detection (from stage 2) |
 | Worm build budget (default) | 10 points |
 | Compute goals | Worm: per level, TBD with the level design. AI-worm: 100 / 250 / 500 / 800 / 1500 CU (draft, §7.12.2). |
 
@@ -1162,10 +1297,16 @@ There is no global difficulty setting. These values are the defaults; a level ca
 4. **AI-worm level design:** the arc in §7.12.2 is a draft; networks and goals per level are still open.
 5. **Fog of war in worm mode:** show the full map, since the player is a spectator after release? Or keep the fog for consistency?
 6. **Worm mode engagement:** after release the player only watches. The tutorial levels should therefore be short; fast-forward is available.
-7. **AI-worm controls:** per-node micro-management versus standing orders; which events auto-pause; real-time versus turn-based.
-8. **Sound design.**
-9. **Content of the institute and paper links** (§4.2, §10.4).
-10. **Languages** beyond English.
-11. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
+7. **Decision events:**
+   - one global thinking meter (current proposal), or one per node?
+   - Does pausing stop the 30-second countdown?
+   - How many events per minute stay fun on a phone?
+8. **Compute links:** the design is still in progress (§7.9.4).
+9. **Knowledge per offspring:** only exploits are local for now. Should map knowledge be local too?
+10. **Shop vs. decision pool:** how large should the starting pool be? Does buying a skill only make it *possible* in decisions, or also more likely?
+11. **Sound design.**
+12. **Content of the institute and paper links** (§4.2, §10.4).
+13. **Languages** beyond English.
+14. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
 
 *To be continued.*

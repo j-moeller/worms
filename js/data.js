@@ -75,7 +75,7 @@
     kitPrinter: { name: 'Exploit kit: printers', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot (n-day, printers).' },
     kitTV: { name: 'Exploit kit: smart TVs', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static (n-day, smart TVs).' },
     kitRouter: { name: 'Exploit kit: routers', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass (n-day, routers).' },
-    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 3, price: 0, info: 'Hide traces: −30 suspicion on this copy.' },
+    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 3, price: 0, info: 'Wipe traces: −30 activity suspicion on this copy. Turn compute down to lower its base.' },
     decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, price: 400, info: 'Make this copy loud on purpose to tie up an analyst for 3 days.' },
     ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Fake alerts: the defenders lose 5 % progress.' },
     mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
@@ -97,10 +97,12 @@
   WG.TUN = {
     tickMs: 10000 / 24, // 1 in-game day ≈ 10 s at 1×
     monFactor: [0, 0.5, 1, 2],
-    noiseScale: 0.55, // global scale for attempt noise
-    decayPerDay: 5,
-    computeNoise: 0.1,
-    investigationBase: 3, investigationPerDetect: 5, investigationPerDetectV3: 10,
+    noiseScale: 0.2, // global scale for attempt noise
+    activityFade: 0.25, // share of a machine's activity suspicion that fades per day (stops once the worm is found)
+    computeBase: 1.2, // base suspicion (%) per CU in use, × monitoring: computing is visible (CPU/GPU load)
+    // detection: a daily check per machine; suspicion = chance to be noticed (no base rate: quiet worms stay hidden)
+    noticeGain: 6, watchDays: 3, investigationPerDetect: 5, investigationPerDetectV3: 10,
+    commNoise: 0.04, boardNoise: 0.1, // board traffic per CU of compute it carries
     containedBase: 3, containedPerKnown: 0.5, containedPerCM: 1,
     recodeDrop: 20, newCveDrop: 10, ticketFloodDrop: 5,
     stageDays: { 2: 3, 3: 2, 4: 7, 5: 10 },
@@ -234,7 +236,7 @@
       build: { budget: 10, nDays: [], zeroDays: ['v-keymaster', 'v-floodgate'], roles: ['domainControl'] },
     },
     {
-      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 1300,
+      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 1100,
       teaches: 'PCs get patched quickly. Printers and smart TVs never do, and nobody monitors them.',
       build: { budget: 8, nDays: ['v-inkblot', 'v-static'], zeroDays: [], roles: [] },
     },
@@ -243,11 +245,11 @@
       teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more noise.',
     },
     {
-      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 1200,
+      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 900,
       teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" on the Skills screen to use the Parrot zero-day.',
     },
     {
-      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 5000, firewallTip: true,
+      id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 3500, firewallTip: true,
       teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in. Once they find you, the firewall splits your boards.',
     },
   ];

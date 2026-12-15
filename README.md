@@ -39,7 +39,11 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   recon / fog of war, message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, self-replicating prompt via mail,
   decoy, ticket flood, mail to spam, stolen credentials, re-code (variants vs. signatures), research of new zero-days.
-- Per-node suspicion, investigation meter → *Found* → Contained bar; incident states with countermeasures
+- Per-node suspicion = a **base** from the compute in use plus **activity** from network interaction (exploits, recon, mail, board traffic).
+  Activity fades by a quarter a day, until *Found*: then the defenders watch all network traffic and it stays.
+  Once a day the defenders check every machine; its suspicion is the chance they notice something. A notice moves the investigation;
+  a copy noticed twice within 3 days is detected. No base rate: if every copy is off, nothing is noticed.
+- Investigation meter → *Found* → Contained bar; incident states with countermeasures
   (non-essential hops shut down, mail server offline, password reset); CVE timers per vulnerability with patch rollout by cadence; n-days.
 - Teaching cards (shown once), debrief with timeline chart and "What would have stopped this?".
 
@@ -48,7 +52,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - The network is a graph. Four kinds of machines, from least to most compute, each with its own icon (drawn in `js/graph.js`, slightly bigger the more compute it has): **printer** (body, paper going in on top, paper coming out of the slot; 1 CU), **router** (flat body with two antennas and status lights; 2 CU), **laptop / PC** (screen over a keyboard base; 4 CU), **server** (database cylinder; every ring doubles the compute: 1 ring = 8 CU for mail, web, VPN, git, management and directory servers, 2 rings = 16 CU for the backend data and compute servers, 3 rings = 32 CU for the GPU server; more rings make the cylinder taller). The legend shows *Server* and *Backend* separately.
 - Grey machines are clean. Machines running the worm are coloured: red in Worm mode, green in AI-Worm mode. Isolated machines turn blue inside a dashed blue ring; unknown machines (AI fog of war) are a dashed "?".
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
-- The **ring** around a machine is its suspicion, growing from green through yellow to red.
+- The **ring** around a machine is its suspicion, growing from green through yellow to red. A yellow eye pops up when the defenders notice a machine; it then wears a small eye badge while they watch it (3 days). The machine's menu splits suspicion into compute base and activity and says when the next check is.
 - Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).
 - No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low).
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.

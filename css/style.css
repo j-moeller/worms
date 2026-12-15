@@ -174,6 +174,7 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd .badge { display: none; }
 .nd .badge circle { stroke: var(--bg); stroke-width: 2; }
 .nd .badge path { fill: none; stroke-width: 2; stroke-linecap: round; }
+.nd.watched .badge.wat { display: block; } .nd .badge.wat circle { fill: var(--bg); stroke: var(--danger); stroke-width: 1.6; } .nd .badge.wat path { fill: var(--danger); stroke: none; }
 .nd.detected .badge.det { display: block; } .nd .badge.det circle { fill: var(--danger); } .nd .badge.det path { stroke: #0A0B0D; }
 .nd.board .badge.brd { display: block; } .nd .badge.brd circle { fill: var(--cap-light); } .nd .badge.brd path { stroke: #0A0B0D; }
 /* firewall: a shield on routers while the strict rules are up (dashed while a hole is open) */
@@ -251,7 +252,10 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .bar { height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 8px; transition: width .3s linear; }
 .bar.compute i { background: var(--cap); }
-.bar.inv i { background: var(--danger); } .bar.cont i { background: var(--blood); }
+.bar.inv i { background: var(--danger); }
+.bar.susp { display: flex; } .bar.susp i { border-radius: 0; } .bar.susp i.b { background: #8B919C; } .bar.susp i.a:last-child { border-radius: 0 8px 8px 0; }
+.detect.bump .track i { animation: bump .6s ease-out; }
+@keyframes bump { 0% { filter: brightness(2.2); } 100% { filter: none; } } .bar.cont i { background: var(--blood); }
 .seg-ctl { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-ctl button { min-height: 44px; border: 0; background: var(--surface-2); font: 600 13px var(--mono); color: var(--muted); }
 .seg-ctl button + button { border-left: 1px solid var(--line); }

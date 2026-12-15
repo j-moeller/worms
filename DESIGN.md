@@ -7,8 +7,13 @@
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
+> - **Detection is a daily draw.** A machine's suspicion is the **chance** that the defenders notice something when they look at it once a day. Suspicion has two parts:
+>   - a **base** that follows the compute in use right now;
+>   - **activity** from network interaction (exploits, recon, mail, board traffic). Activity fades a little every day, until the worm is *Found*: from then on the defenders watch all network traffic, and it stays.
 >
-> See §5.2, §7.9.2, §7.9.3, §7.10 and §7.15.4.
+>   Each notice moves the investigation forward. A copy noticed twice within a few days is **detected**. There is **no base rate**: a worm with every copy turned off is never noticed, but it also earns nothing.
+>
+> See §5.2, §7.9.2, §7.9.3, §7.10, §7.15 and §8.4.
 >
 > **In 0.6:**
 > - Once the worm is **found**, one **Contained bar** runs. *Re-code* (mutation) and every newly found CVE push it back. When it is full, the round ends.
@@ -764,7 +769,7 @@ Every infected node has a compute setting, changed in its bottom sheet. New offs
 
 | Setting | Share of effective CU used | Notes |
 |---|---|---|
-| Off | 0 % | Dormant: earns nothing and adds nothing to thinking; suspicion decays 3× faster |
+| Off | 0 % | Dormant: earns nothing and adds nothing to thinking; base suspicion 0, so an Off copy with no traffic is never noticed |
 | Low | 25 % | |
 | Medium | 50 % | Default for new offspring |
 | High | 100 % | |
@@ -806,7 +811,7 @@ This is the stealth-vs-compute trade-off. Turning the GPU server to High makes t
 - **On the map:** every copy in a board network sends small green packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted green. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
   - Isolating a board cuts its part of the worm off from new findings and from the compute bonus.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
-- **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has become too rich can be turned Off (it stops syncing, and its suspicion decays). A *Demote board* option that wipes its contents is an open idea (§12).
+- **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has become too rich can be turned Off (it stops syncing and making traffic, and its activity fades, until *Found*). A *Demote board* option that wipes its contents is an open idea (§12).
 - **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and both traffic and stored data can be detected.
 
 #### 7.9.4 Compute links (draft, idea in progress)
@@ -883,7 +888,7 @@ interface Skill {
 |---|---|---|---|---|---|
 | Exploit | action | start | A known, reachable node runs software with a vulnerability this offspring knows | Infection attempt (+20 % reliability); the new offspring inherits knowledge and variant | Exploitation, lateral movement |
 | Recon | action | start | Always | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
-| Lie low | action | start | Always | −30 suspicion on this node | Stealth |
+| Lie low | action | start | The copy has activity suspicion to wipe | −30 activity suspicion on this node (the compute base only drops by turning compute down) | Stealth |
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Autonomous spreading | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
 | Self-replicating prompt | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
@@ -1054,7 +1059,7 @@ Node state machine:
 ```
            exploit / prompt / credentials / deployment
   clean ───────────────────────────────────────────────▶ infected
-    ▲                                                       │ suspicion ≥ 100
+    ▲                                                       │ noticed twice in 3 days
     │  reimaged by IT (patched if a patch exists)           ▼
     └──────────────── isolated ◀──── SOC isolates ───── detected
     ▲
@@ -1086,13 +1091,18 @@ interface InfoCard {
 
 > Draft from the design discussion, still in progress. It adds a **global** company response to the **per-node** suspicion ("heat"). There are two phases: the team **searches** for the worm (investigation meter), and once it has been found, the team **contains** it (Contained bar).
 
-**Why.** Suspicion per node is realistic, and every network request raises it. But on its own it has a loophole: a worm that spreads widely with low compute keeps every node cool and is never caught. The game needs a **global clock that always runs**, so that stealth buys time but never immunity.
+**Why.** Suspicion per node is realistic, and every network request raises it. The investigation meter turns many small, per-node chances into one visible clock.
+
+- **Before 0.7** the meter also had a base rate, so that a worm that spread widely at low compute could not hide for ever.
+- **Since 0.7** there is no base rate. The loophole is closed another way: compute in use is itself suspicious (the *base* part of suspicion, §8.4), and every machine is checked every day. A wide, busy worm collects notices on many machines; only a worm that does nothing stays hidden, and it earns nothing. Stealth buys time, never immunity, and the bar does not move while the player waits.
 
 #### 7.15.1 Before *Found*: the investigation meter
 
 - **One global investigation meter** (0–100 %), driven by the company's internal security team: SOC analysts and internal pentesters (the blue team).
-- **It always advances at a slow base rate** (routine audits, scheduled pentests), even when the worm is silent.
-- **Heat speeds it up.** Every detected node gives the team a lead. Detections on well-monitored or high-value nodes count more.
+- **Daily checks.** Once a day, at its own random hour, the team looks at every machine that has any suspicion. The machine's suspicion is the **chance that they notice something**: 10 % suspicion is a 10 % chance per day, scaled by how many analysts are free (*Decoy*, *Mail to spam*).
+- **A notice** moves the meter by +6 % (+12 % on high-value machines), and the machine is **watched** for 3 days (a yellow eye on the map).
+- **A second notice while watched** means the copy is **detected**: another +5 % (+10 % if high value), and the team has a lead (isolation, cleanup, §8.5).
+- **No base rate.** The meter never moves on its own. If every copy is off and nothing is happening on the network, nothing is noticed. Routine audits are modelled by the checks themselves: they find only what is there.
 - **The team has limited capacity,** e.g. 3 analysts, shown as small figures in the UI. Each analyst works on one lead (a node, a segment or a vulnerability). Analysts tied up by a *Decoy* don't advance the meter.
 - **At 100 % the worm is *Found*:** the team knows the worm and the vulnerabilities it has used so far. The CVE track for each of them starts (§7.7), and the Contained bar appears.
 
@@ -1126,7 +1136,7 @@ Unknown → Weird behaviour → Suspicion raised → Found → High priority
 
 | # | State | Reached when (draft) | Countermeasures and effects |
 |---|---|---|---|
-| 0 | **Unknown** | Round start | None. The meter runs at its base rate. |
+| 0 | **Unknown** | Round start | None. Daily checks only; the meter moves only when something is noticed. |
 | 1 | **Weird behaviour** | Investigation meter 25 %, or any node's heat above 50 % | Helpdesk tickets ("my PC is slow"). Monitoring +1 on the affected nodes. |
 | 2 | **Suspicion raised** | Meter 50 %, or the first detected node | SOC opens an incident, and analysts start working leads. Detected nodes are isolated. |
 | 3 | **Found** | Meter 100 % | The CVE tracks start (§7.7), and the **Contained bar** appears. Cleanup of isolated nodes starts. |
@@ -1192,7 +1202,7 @@ interface IncidentRun {           // part of DefenderState (§7.13)
    - Worm: automatic attempts per infected node (§8.3).
    - AI-worm: recharging copies gather compute towards the cost of their last skill and become ready for a prompt when it is reached (§7.9.2); run autonomous spreading; once per day, sync message boards (§7.9.3).
 3. **Resolve infections and noise** (§8.3, §8.4).
-4. **Detection:** suspicion ≥ 100 marks the node as detected, which gives the security team a lead (§7.15.1).
+4. **Detection:** update each node's suspicion (base from compute in use, activity fading until *Found*). At its daily check hour, a node is noticed with probability suspicion / 100; a second notice while watched marks it as detected, which gives the security team a lead (§7.15.1).
 5. **Defender clocks:** advance the investigation meter or the Contained bar (§7.15) and the CVE timers (§7.7), then apply the effects of any state or stage reached.
 6. **Defender:** isolate detected nodes, reimage isolated nodes, roll out patches (§8.5).
 7. **Events:** append to the log, update the ticker and show any new info cards.
@@ -1235,22 +1245,32 @@ p     = v.reliability × AI bonus (§7.9)
 
 ### 8.4 Noise, suspicion & detection
 
+A machine's suspicion (0–100 %) has two parts. The ring on the map shows the sum; the machine's menu shows both.
+
 ```
-noise                    = v.noise × (1 + aggression) × (1 − 0.25 × stealth)
-suspicion(node)         += noise × monitoringFactor[node.monitoring]   // source and target
-suspicion(via)          += noise × monitoringFactor[via.monitoring]    // cross-segment, monitored link
-compute noise           : +0.1 × used CU × monitoringFactor per day    // worm: used CU = node CU
-board (AI-worm)         : +(2 + 1 × items on board) × monitoringFactor per day on the board
-                          + 1 × monitoringFactor per syncing node per day
-                          (all ×2 once Found; cross-segment syncs also at `via`)
-compute link (AI-worm)  : +0.05 × lent CU × monitoringFactor per day on both ends
-daily decay             : −5 per day (×3 with compute setting Off)
-known variant (state 5)  : heat rises ×1.5 on monitored infected nodes running it
+suspicion(node)  = min(100, base + activity)
+
+base             = 1.2 × used CU × monitoringFactor × noiseMul          // compute in use right now
+                   (0 when the copy is off, isolated or clean; ×1.5 from state 5 if signatures match)
+noiseMul         = (1 − 0.25 × stealth) × (0.75 with Low profile) × payload weight (§7.10)
+
+activity        += noise × monitoringFactor[node.monitoring]            // every network interaction
+  exploit        : noise = v.noise × (1 + 0.5 × aggression) × noiseMul × 0.2
+                   target +noise, source +0.4 × noise (+0.2 × noise only, if the attempt was blind),
+                   `via` +0.5 × noise on a monitored cross-segment link
+  recon          : +3 · mail to spam +40 · decoy +60 · exploit firewall +15 · ticket flood +10 per board copy
+  board traffic  : copy  +0.04 × used CU per day
+  (AI-worm)        board +0.1 × CU of its whole network × (1 + 0.1 × items held) per day, ×2 once Found
+activity fade    : −25 % of the activity per day — stops once the worm is Found
+lie low          : activity −30 on this copy
 ```
 
-- At **suspicion ≥ 100** the node becomes **detected**. It gives the security team a lead: the investigation meter rises (§7.15.1), or, after *Found*, the Contained bar rises faster.
-- **Unmonitored nodes** (printers, TVs) are never detected. They are realistic safe havens, which the debrief points out.
-- **Compute noise** makes GPU machines lucrative but risky: running the GPU server at full load will eventually be noticed. In AI-worm mode the player can turn a node's compute down; a worm can't.
+- **Daily check** (§7.15.1): once a day the defenders notice the machine with probability *suspicion / 100 × free analysts*. Two notices within 3 days → **detected**.
+- **Base vs activity.** The base is immediate: turn a copy's compute down and its base drops at once. Activity is a memory of what the copy did on the network; it fades slowly while nobody is looking closely.
+- **After *Found*, activity no longer fades.** The defenders now watch all network traffic, so everything the worm has done and does on the network stays visible. From then on the only ways down are *Lie low*, a re-code or a cleaned machine.
+- **Nothing happens, nothing is noticed.** A copy that is off and makes no traffic has 0 % suspicion and is skipped by the checks.
+- **Unmonitored nodes** (printers, TVs) have monitoringFactor 0: they never gain suspicion and are never noticed. They are realistic safe havens, which the debrief points out.
+- **Compute is suspicious.** GPU machines are lucrative but risky: the GPU server at full load has a high base and will soon be noticed. In AI-worm mode the player can turn a node's compute down; a worm can't.
 
 ### 8.5 Defender: isolation, cleanup, patching
 
@@ -1405,8 +1425,12 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Tick | 1 in-game hour |
 | Speed 1× | ≈ 10 s per in-game day (2×, 3×, pause) |
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
-| Suspicion decay | −5 per day (×3 with compute setting Off) |
-| Compute noise | 0.1 × node CU × monitoringFactor per day |
+| Suspicion | base + activity, max 100 (§8.4) |
+| Base suspicion | 1.2 × used CU × monitoringFactor (× stealth, payload weight) |
+| Activity fade | −25 % per day; none after *Found* |
+| Daily check | Once a day per machine, at a random hour; chance = suspicion % × free analysts |
+| Notice | Investigation +6 % (+12 % value 3); watched for 3 days; second notice while watched = detected |
+| Attempt noise scale | 0.2 |
 | Re-code | Only after *Found*; 24 CU pooled; one at a time, 5-day cooldown; Contained bar −20 % (proportional) |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d |
 | Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
@@ -1417,9 +1441,9 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Pooled skills | Re-code, Research: recharge with the board network's compute; worm-wide cooldown 5 d / 3 d |
 | Payload weight | 4 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Found* (AI-worm); holes from *Exploit firewall* last 6 days |
-| Message board noise | Per day: (2 base + 1 per item held) × monitoringFactor, plus 1 × monitoringFactor per syncing node; ×2 once Found |
+| Board traffic noise | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 once Found; all × monitoringFactor |
 | Message board compute bonus | +5 % per other offspring in the same board network, max +100 % |
-| Investigation meter | Base +2 % per day; +5 % per detected node (+10 % if value 3) |
+| Investigation meter | No base rate; +6 % per notice (+12 % value 3); +5 % per detected node (+10 % if value 3) |
 | Contained bar | Base +3 % per day; +0.5 % per day per known infected node; +1 % per day per active countermeasure |
 | Bar reductions | Re-code −20 % (proportional); new CVE −10 %; Ticket flood −5 %; Decoy −1/3 fill rate per analyst for 3 d; Mail to spam: half rate for 5 d |
 | Message-board sync | Once per day |

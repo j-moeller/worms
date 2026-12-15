@@ -70,9 +70,10 @@
         this.nodes[d.id] = {
           id: d.id, type: d.type, t, segs: [...new Set(segs)], x: d.x, y: d.y,
           cu: t.cu, mon: t.mon, cadence: t.patch, value: t.value, stack: t.stack.slice(), role: t.role,
-          infection: 'clean', suspicion: 0, patched: new Set(), online: true, timesCleaned: 0,
+          infection: 'clean', suspicion: 0, base: 0, activity: 0, patched: new Set(), online: true, timesCleaned: 0,
           variant: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false,
           parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {}, cool: null,
+          checkHour: Math.floor(this.rng() * 24), notices: 0, watchedUntil: -1, // the defenders' daily look at this machine
         };
       }
       this.mailHub = Object.values(this.nodes).find((n) => n.role === 'mailHub') || null;
@@ -180,7 +181,15 @@
       if (!n || amount <= 0) return;
       let a = amount * T.monFactor[Math.max(0, Math.min(3, n.mon))];
       if (this.stateIdx() >= STATE_IDX.patched && n.variant && this.def.signatures.has(n.variant)) a *= 1.5;
-      n.suspicion = Math.min(120, n.suspicion + a);
+      n.activity = Math.min(100, n.activity + a);
+      n.suspicion = Math.min(100, n.base + n.activity);
+    }
+    /** base suspicion: follows the compute in use right now (none = 0) */
+    baseSusp(n) {
+      if (!this.active(n)) return 0;
+      let b = T.computeBase * this.usedCU(n) * T.monFactor[Math.max(0, Math.min(3, n.mon))] * this.noiseMul();
+      if (this.stateIdx() >= STATE_IDX.patched && n.variant && this.def.signatures.has(n.variant)) b *= 1.5;
+      return b;
     }
 
     infect(T2, parent, via, silent) {
@@ -242,8 +251,8 @@
         rate += u;
         const bonus = this.ai ? Math.min(T.boardBonusMax, T.boardBonusPer * ((this.ai.compSize[this.ai.boardComp[n.id]] || 1) - 1)) : 0;
         earnedTick += (u * (1 + bonus) * (this.skills.has('efficient') ? 1.25 : 1)) / 24;
-        this.heat(n, (T.computeNoise * u * this.loadNoise) / 24);
       }
+      if (this.ai) this.trafficNoise();
       this.compute.rate = rate;
       this.compute.peak = Math.max(this.compute.peak, rate);
       this.compute.earned += earnedTick;
@@ -267,8 +276,13 @@
 
       // decay & detection
       for (const n of Object.values(this.nodes)) {
-        if (n.suspicion > 0) n.suspicion = Math.max(0, n.suspicion - (T.decayPerDay * (n.setting === 'off' && this.ai ? 3 : 1)) / 24);
-        if (n.infection === 'infected' && n.suspicion >= 100) this.detect(n);
+        // suspicion = base (compute in use now) + activity (network interaction). Activity fades a
+        // little every day, until the worm is found: from then on the defenders watch all network
+        // traffic, so whatever the worm does on the network stays visible.
+        if (n.activity > 0 && !this.def.found) { n.activity -= (n.activity * T.activityFade) / 24; if (n.activity < 0.05) n.activity = 0; }
+        n.base = this.baseSusp(n);
+        n.suspicion = Math.min(100, n.base + n.activity);
+        if (this.tick % 24 === n.checkHour) this.check(n);
         if (n.infection === 'detected' && this.stateIdx() >= STATE_IDX.suspicionRaised && this.tick - n.detectedAt >= 6) {
           n.infection = 'isolated';
           this.event(`Defenders isolated ${n.id}.`, 'defense');
@@ -325,12 +339,49 @@
     }
 
     /* ---------- defenders (§7.15) ---------- */
+    /** Board traffic makes noise, more the more compute it carries: copies send their share to the
+     *  board, boards carry their whole network's traffic (more so the more they hold). */
+    trafficNoise() {
+      const ai = this.ai, netCU = {};
+      for (const n of this.activeNodes()) {
+        const b = ai.boardOf[n.id];
+        if (!b) continue;
+        const u = this.usedCU(n);
+        netCU[b] = (netCU[b] || 0) + u;
+        if (b !== n.id) this.heat(n, (T.commNoise * u * this.loadNoise) / 24);
+      }
+      const found = this.def.found ? 2 : 1;
+      for (const [id, cu] of Object.entries(netCU)) {
+        const b = this.nodes[id];
+        if (!this.active(b)) continue; // cleaned since the last sync
+        this.heat(b, (T.boardNoise * cu * (1 + 0.1 * b.knows.size) * found * this.loadNoise) / 24);
+      }
+    }
+
+    /** The defenders look at every machine once a day. Its suspicion is the chance they notice
+     *  something: each notice raises the investigation; a copy noticed twice within a few days is detected. */
+    check(n) {
+      if (n.infection === 'detected' || n.infection === 'isolated' || n.suspicion <= 0) return;
+      const p = Math.min(1, n.suspicion / 100) * this.teamRate();
+      if (this.rng() >= p) return;
+      n.notices++;
+      this.stats.notices = (this.stats.notices || 0) + 1;
+      const d = this.def;
+      if (!d.found) d.investigation += (n.value >= 3 ? 2 : 1) * T.noticeGain;
+      const active = this.active(n);
+      if (active && n.watchedUntil > this.tick) { this.detect(n); return; }
+      if (active) n.watchedUntil = this.tick + T.watchDays * 24;
+      this.event(active ? `The defenders noticed odd behaviour on ${n.id}. They are watching it.` : `The defenders noticed an attack attempt on ${n.id}.`, 'detect');
+      this.card('notice', 'Noticed', 'Every day the defenders look at each machine. Its suspicion is the chance that they notice something. Each notice moves their investigation forward, and a machine noticed twice in a short time is detected. A quiet machine is never noticed.');
+    }
+
     detect(n) {
       n.infection = 'detected';
       n.detectedAt = this.tick;
       this.stats.everDetected.add(n.id);
       this.event(`${n.id} detected (${n.t.name}).`, 'detect');
-      this.card('detect', 'Detected', 'Every action makes noise. Well-monitored machines turn noise into an alert faster. Detected machines give the security team a lead.');
+      this.card('detect', 'Detected', 'This copy was noticed twice in a short time. Every action makes noise, and well-monitored machines turn noise into notices faster. Detected machines give the security team a lead.');
+      n.watchedUntil = -1;
       if (!this.def.found) this.def.investigation += n.value >= 3 ? T.investigationPerDetectV3 : T.investigationPerDetect;
       else if (n.variant) this.def.signatures.add(n.variant);
       if (this.stateIdx() < STATE_IDX.suspicionRaised) this.setState('suspicionRaised');
@@ -348,7 +399,7 @@
       const d = this.def;
       const f = this.teamRate();
       if (!d.found) {
-        d.investigation += (T.investigationBase * f) / 24;
+        // no base rate: the meter only moves when the defenders notice something (check())
         const maxHeat = Math.max(0, ...this.activeNodes().map((n) => n.suspicion));
         if (this.stateIdx() < STATE_IDX.weirdBehavior && (d.investigation >= 25 || maxHeat > 50)) this.setState('weirdBehavior');
         if (this.stateIdx() < STATE_IDX.suspicionRaised && d.investigation >= 50) this.setState('suspicionRaised');
@@ -391,7 +442,7 @@
       if (STATE_IDX[s] <= this.stateIdx()) return;
       d.state = s;
       this.event(`Incident: ${WG.STATE_NAMES[s]}.`, 'state');
-      if (s === 'weirdBehavior') this.card('weird', 'Weird behaviour', 'Users report slow machines and odd traffic. The security team starts to look closer. Their investigation meter always advances, even when you are quiet.');
+      if (s === 'weirdBehavior') this.card('weird', 'Weird behaviour', 'Users report slow machines and odd traffic. The security team starts to look closer. Their investigation only moves when they notice something, so a quiet worm stays hidden; but a quiet worm also earns nothing.');
       if (s === 'found') {
         d.found = true;
         d.foundTick = this.tick;
@@ -400,7 +451,7 @@
         for (const n of this.activeNodes()) if (n.variant) d.signatures.add(n.variant);
         for (const t of Object.values(this.timers)) if (t.stage === 0) { t.stage = 1; t.next = this.tick + T.stageDays[2] * 24; }
         this.event('The security team has found the worm. Containment begins.', 'state');
-        this.card('found', 'Found!', 'The team knows the worm and the vulnerabilities it used. The Contained bar now fills; when it is full, the round ends. Each vulnerability goes to its vendor: disclosure, CVE, patch.');
+        this.card('found', 'Found!', 'The team knows the worm and the vulnerabilities it used. The Contained bar now fills; when it is full, the round ends. From now on they watch all network traffic: the activity part of suspicion no longer fades. Each vulnerability goes to its vendor: disclosure, CVE, patch.');
       }
       if (s === 'highPriority') {
         d.analysts = 4;
@@ -415,7 +466,7 @@
     }
 
     reimage(n) {
-      n.infection = 'clean'; n.suspicion = 0; n.variant = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false;
+      n.infection = 'clean'; n.suspicion = 0; n.base = 0; n.activity = 0; n.variant = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.watchedUntil = -1;
       n.timesCleaned++;
       for (const [vid, t] of Object.entries(this.timers)) if (t.stage >= 5) n.patched.add(vid);
       this.event(`${n.id} reimaged (clean).`, 'defense');
@@ -425,7 +476,7 @@
       if (n.patched.has(vid)) return;
       n.patched.add(vid);
       if (this.mode === 'worm' && !this.malware.persistence && this.active(n) && n.infectedVia === vid) {
-        n.infection = 'clean'; n.suspicion = 0; n.variant = null; n.knows = null;
+        n.infection = 'clean'; n.suspicion = 0; n.base = 0; n.activity = 0; n.variant = null; n.knows = null;
         this.event(`${n.id} patched and rebooted: the worm did not survive (no persistence).`, 'defense');
       }
     }
@@ -523,7 +574,7 @@
       }
       if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
       if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
-      if (has('lieLow')) add('lieLow', n.suspicion < 5 ? { why: 'no traces to hide' } : {});
+      if (has('lieLow')) add('lieLow', n.activity < 5 ? { why: 'no traces to hide' } : {});
       if (has('decoy')) add('decoy', si < STATE_IDX.suspicionRaised ? { why: 'only once the defenders are suspicious' } : {});
       if (has('ticketFlood')) add('ticketFlood', si < STATE_IDX.weirdBehavior ? { why: 'only once the defenders notice something' } : {});
       if (has('mailSpam')) add('mailSpam', n.role !== 'mailHub' ? { why: 'only on the mail server' } : this.def.spamUntil > this.tick ? { why: 'already running' } : {});
@@ -588,7 +639,7 @@
         case 'exploit': return { title: `Exploit ${o.target}`, sub: `with ${v.name} · ${this.nodes[o.target].t.name}` };
         case 'prompt': return { title: `Mail a prompt to ${o.target}`, sub: `self-replicating · ${v.name}` };
         case 'recon': return { title: 'Recon', sub: 'reveal nearby segments' };
-        case 'lieLow': return { title: 'Lie low', sub: '−30 suspicion here' };
+        case 'lieLow': return { title: 'Lie low', sub: 'wipe traces: −30 activity here' };
         case 'board': return { title: 'Promote to message board', sub: 'share findings, more compute' };
         case 'autonomous': return { title: 'Autonomous spreading', sub: 'scan on its own, like a worm' };
         case 'decoy': return { title: 'Decoy', sub: 'tie up an analyst, sacrifice this node' };
@@ -618,7 +669,7 @@
           this.reveal(n.segs, true); this.heat(n, 3 * k);
           this.event(`${n.id} looked around.`, 'ai');
           break;
-        case 'lieLow': n.suspicion = Math.max(0, n.suspicion - 30); this.event(`${n.id} hid its traces.`, 'ai'); break;
+        case 'lieLow': n.activity = Math.max(0, n.activity - 30); n.suspicion = Math.min(100, n.base + n.activity); this.event(`${n.id} hid its traces.`, 'ai'); break;
         case 'board':
           if (n.board) break;
           n.board = true; this.syncBoards();
@@ -714,7 +765,6 @@
         ai.boardOf[n.id] = boards[bi].id;
         (members[c] = members[c] || []).push(n);
       }
-      const found = this.def.found ? 2 : 1;
       for (const [c, ms] of Object.entries(members)) {
         ai.compSize[c] = ms.length;
         const all = new Set();
@@ -723,10 +773,6 @@
           const before = m.knows.size;
           for (const v of all) m.knows.add(v);
           if (m.knows.size > before && this.tick > 0) this.event(`${m.id} learned new exploits from a message board.`, 'ai');
-        }
-        // being a board is risky; the more it holds, the riskier (§7.9.3)
-        for (const b of ms.filter((m) => m.board)) {
-          b.suspicion += ((2 + all.size) * T.monFactor[b.mon] + ms.length * T.monFactor[b.mon]) * found * 0.5;
         }
       }
     }

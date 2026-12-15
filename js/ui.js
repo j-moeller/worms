@@ -40,6 +40,7 @@
     recode: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
     learn: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
     hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
+    notice: { bg: '#FFC233', fg: '#0A0B0D', d: '<path d="M-6.5 0C-4.6-3.4-2.4-4.6 0-4.6S4.6-3.4 6.5 0C4.6 3.4 2.4 4.6 0 4.6S-4.6 3.4-6.5 0z"/><circle r="1.8" fill="#0A0B0D" stroke="none"/>' },
     fail: { bg: '#3A3F48', fg: '#E8E6E3', d: '<path d="M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2" stroke-width="2.4"/>' },
   };
 
@@ -172,7 +173,7 @@
           <p><b class="poison">AI-Worm.</b> An AI-worm carries a language model. Every copy can think: look around, choose targets, hide, even find new vulnerabilities. In this mode you play that model, and thinking needs compute.</p>`);
         if (p === 'how') page('How to play', `
           <div class="legend-block">${legendHtml()}</div>
-          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. At 100 % it is detected.</p>
+          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. It is the chance that the defenders notice something at their daily check of that machine. Computing adds a base that follows the compute in use; network activity (exploits, recon, board traffic, mail) adds more, which fades over time. Once they have found you, they watch all network traffic and activity no longer fades. A notice (<span class="danger">eye</span>) moves the detection bar; a machine noticed twice in a few days is detected. A quiet worm is never noticed.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
           <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm carries: it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt. Big skills, long recharge.</p>
@@ -407,6 +408,7 @@
         <circle class="fog-ring" r="15"/>
         <text class="unknown-mark" y="5">?</text>
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
+        <g class="badge wat" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z"/></g>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
         ${gn.isRouter ? `<g class="badge fwb" transform="translate(${(-sh.r * 0.95).toFixed(1)} ${(sh.r * 0.8).toFixed(1)})"><circle r="9"/><path d="M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z"/></g>` : ''}
@@ -556,7 +558,7 @@
 
   /* ---------- per-frame rendering ---------- */
   function snap(sim, n) {
-    return { inf: n.infection, active: sim.active(n), patched: n.patched.size, board: !!n.board, variant: n.variant, knows: n.knows ? n.knows.size : 0, susp: n.suspicion, known: sim.isKnown(n) };
+    return { inf: n.infection, active: sim.active(n), patched: n.patched.size, board: !!n.board, variant: n.variant, knows: n.knows ? n.knows.size : 0, susp: n.suspicion, act: n.activity, notices: n.notices, known: sim.isKnown(n) };
   }
 
   function render() {
@@ -578,6 +580,10 @@
     $('#detect').classList.toggle('found', d.found);
     $('#det-lbl').textContent = d.found ? 'Containment' : 'Detection';
     const dv = d.found ? d.contained : d.investigation;
+    if (G.lastDv !== undefined && dv - G.lastDv >= 1 && !reduceMotion) { // a notice: the bar jumps
+      const el = $('#detect'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+    }
+    G.lastDv = dv;
     $('#det-fill').style.width = Math.min(100, dv) + '%';
     $('#det-pct').textContent = Math.floor(dv) + ' %';
 
@@ -604,7 +610,8 @@
       const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
       const t = n.cool && st.startsWith('captured') ? n.cool : null; // recharging after a skill
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${t ? ' busy' : ''}${fw}`;
+      const watched = n.infection === 'infected' && n.watchedUntil > sim.tick ? ' watched' : '';
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${t ? ' busy' : ''}${fw}${watched}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
@@ -674,7 +681,8 @@
         if (!p.board && c.board && c.active) pop(n.id, 'board');
         if (c.active && p.active && p.variant && c.variant !== p.variant) pop(n.id, 'recode');
         if (c.active && p.active && c.knows > p.knows) pop(n.id, 'learn');
-        if (c.active && p.susp - c.susp >= 20) pop(n.id, 'hush');
+        if (c.active && p.act - c.act >= 20) pop(n.id, 'hush');
+        if (c.notices > p.notices && c.inf !== 'detected') pop(n.id, 'notice');
       }
       G.prev[n.id] = c;
     }
@@ -942,7 +950,6 @@
       : n.infection === 'isolated' ? '<span class="ice">isolated by the defenders</span>' : n.timesCleaned ? 'clean (reimaged)' : 'clean';
     const used = sim.usedCU(n);
     const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
-    const s = Math.round(Math.min(100, n.suspicion));
     const knows = n.knows || sim.malware.exploits;
     const vulnFor = (sw) => Object.entries(sim.vulns).filter(([id, v]) => v.software === sw && (G.isAI ? knows.has(id) : sim.malware.exploits.has(id)));
     const tone = st.startsWith('captured') ? 'cap' : 'grey';
@@ -968,8 +975,7 @@
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         <div class="bar compute"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
       ${computeCtl}
-      <div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${s} %</span></div>
-        <div class="bar"><i style="width:${s}%;background:${heatColor(s)}"></i></div></div>
+      ${suspMeter(sim, n)}
       <div class="small muted">Software</div>
       <div class="stack">${n.stack.map((sw) => {
         const vs = vulnFor(sw);
@@ -980,6 +986,18 @@
         <dt>Monitoring</dt><dd>${['none', 'low', 'medium', 'high'][n.mon]}</dd><dt>Patches</dt><dd>${esc(n.cadence)}</dd></dl>
       ${G.isAI && active ? `<dl class="kv"><dt>Knows</dt><dd>${[...n.knows].map((v) => esc(sim.vulns[v].name)).join(', ') || '–'}</dd><dt>Variant</dt><dd>${esc(n.variant || '–')}</dd>
         <dt>Board</dt><dd>${boardLine(sim, n)}</dd>${n.autonomous ? '<dt>Mode</dt><dd>autonomous spreading</dd>' : ''}</dl>` : ''}`;
+  }
+
+  /* suspicion = chance to be noticed at the daily check: base (compute now) + activity (network interaction) */
+  function suspMeter(sim, n) {
+    const s = Math.min(100, n.suspicion), b = Math.min(s, n.base), a = Math.max(0, s - b);
+    const h = (n.checkHour - (sim.tick % 24) + 24) % 24 || 24;
+    const watched = n.infection === 'infected' && n.watchedUntil > sim.tick;
+    return `<div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.round(s)} %</span></div>
+        <div class="bar susp"><i class="b" style="width:${b.toFixed(1)}%"></i><i class="a" style="width:${a.toFixed(1)}%;background:${heatColor(s)}"></i></div>
+        <div class="mrow small muted"><span>compute ${Math.round(b)} % · activity ${Math.round(a)} %${sim.def.found ? ' (no longer fades)' : ''}</span><span>check in ${h} h</span></div>
+        ${watched ? '<p class="small danger">Noticed once: they are watching it. Noticed again in the next days, it is detected.</p>' : ''}
+        <p class="small muted">Suspicion is the chance the defenders notice something at their daily check. Compute adds a base that follows the setting; network activity (exploits, recon, board traffic, mail) adds more, which fades over time${sim.def.found ? ', but not any more: since they found the worm, they watch all network traffic' : ' until they find the worm; then they watch all network traffic and it stays'}.</p></div>`;
   }
 
   function boardLine(sim, n) {
@@ -998,7 +1016,7 @@
       <p><span class="state-chip s${sim.stateIdx()}">${esc(WG.STATE_NAMES[d.state])}</span></p>
       <div class="meter"><div class="mrow"><span>Investigation</span><span class="mono">${Math.floor(d.investigation)} %</span></div><div class="bar inv"><i style="width:${d.investigation}%"></i></div></div>
       <div class="meter"><div class="mrow"><span>Contained</span><span class="mono">${d.found ? Math.floor(d.contained) + ' %' : '–'}</span></div><div class="bar cont"><i style="width:${d.found ? d.contained : 0}%"></i></div></div>
-      <p class="small muted">${d.found ? 'They found the worm. When Contained reaches 100 %, the round ends.' : 'The team investigates all the time. Detected machines speed it up. At 100 % they have found you.'}</p>
+      <p class="small muted">${d.found ? 'They found the worm. When Contained reaches 100 %, the round ends.' : 'Once a day the team looks at every machine. A machine\'s suspicion is the chance they notice something; every notice moves this meter. A quiet worm is never noticed. At 100 % they have found you.'}</p>
       ${cms.length ? `<div class="small muted">Countermeasures</div><div class="stack">${cms.map((c) => `<span class="chip ice-chip">${esc(c)}</span>`).join('')}</div>` : ''}
       <div class="small muted">Vulnerabilities in use</div>
       ${timers.length ? timers.map((t) => {

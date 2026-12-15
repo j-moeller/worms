@@ -36,7 +36,6 @@
     recode: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
     learn: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
     hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
-    think: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-5-3a3 3 0 015-2 3 3 0 015 2 3 3 0 01-1 5.5V5h-8V2.5A3 3 0 01-5-3z"/>' },
   };
 
   /* ---------- progress (localStorage) ---------- */
@@ -638,11 +637,10 @@
         <circle class="bub" cx="${bx}" cy="${by}" r="25"/>
         <circle class="ring-track" cx="${bx}" cy="${by}" r="20"/>
         <circle class="ring" cx="${bx}" cy="${by}" r="20" transform="rotate(-90 ${bx} ${by})" stroke-dasharray="125.7 125.7"/>
-        <g transform="translate(${bx - 9} ${by - 9}) scale(.75)" fill="none" stroke="#4CE36B" stroke-width="2.4" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
+        <g transform="translate(${bx - 9} ${by - 9}) scale(.75)" fill="none" stroke="#D58CFF" stroke-width="2.4" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
         <circle class="hit" cx="${bx}" cy="${by}" r="32"/>
       </g>`;
       layer.querySelector('[data-bubble]').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'decision' }); } });
-      pop(dec.node, 'think');
     }
     const frac = Math.max(0, dec.remaining / T.decisionSeconds);
     const ring = layer.querySelector('.ring');
@@ -745,7 +743,7 @@
 
   function decisionPanel(sim, dec) {
     const n = sim.nodes[dec.node];
-    return `<div class="phead"><h3><span class="poison">${I.brain}</span> <span class="mono">${esc(n.id)}</span> has an idea</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
+    return `<div class="phead"><h3><span class="idea">${I.brain}</span> <span class="mono">${esc(n.id)}</span> has an idea</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
       <div class="timer"><i></i></div>
       <p class="small muted"><b class="secs"></b>. No choice in time: the LLM picks at random. The game keeps running.</p>
       <div class="options">${dec.options.map((o, i) => { const t = sim.describe(o); return `<button class="opt-btn" data-opt="${i}"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></button>`; }).join('')}</div>`;

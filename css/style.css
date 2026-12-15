@@ -5,6 +5,7 @@
   --blood: #D7263D; --blood-light: #FF4D5E; --blood-dark: #7A0E1C;
   --poison: #4CE36B; --poison-dark: #1F6B30;
   --danger: #FFC233; --ice: #4FC3F7;
+  --idea: #D58CFF; --idea-dark: #2A1533; --idea-line: #6E3F86; /* a copy waiting for a decision */
   --cap: var(--blood); --cap-light: var(--blood-light); --cap-dark: #3A0F16;
   --r: 12px;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -196,10 +197,10 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 /* decision bubble */
 .bubble { cursor: pointer; outline: none; }
 .bubble .hit { fill: transparent; }
-.bubble .tail { fill: #0F2A16; stroke: var(--poison); stroke-width: 1.5; stroke-linejoin: round; }
-.bubble .bub { fill: #0F2A16; stroke: var(--poison); stroke-width: 2; }
-.bubble .ring-track { fill: none; stroke: rgba(76,227,107,.18); stroke-width: 3; }
-.bubble .ring { fill: none; stroke: var(--poison); stroke-width: 3; stroke-linecap: round; }
+.bubble .tail { fill: var(--idea-dark); stroke: var(--idea); stroke-width: 1.5; stroke-linejoin: round; }
+.bubble .bub { fill: var(--idea-dark); stroke: var(--idea); stroke-width: 2; }
+.bubble .ring-track { fill: none; stroke: rgba(213,140,255,.2); stroke-width: 3; }
+.bubble .ring { fill: none; stroke: var(--idea); stroke-width: 3; stroke-linecap: round; }
 .bubble .ring.urgent { stroke: var(--danger); }
 .bubble.open .bub, .bubble:focus-visible .bub { stroke: #fff; }
 @media (prefers-reduced-motion: no-preference) {
@@ -238,14 +239,15 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .chip.vuln { border-color: var(--blood-dark); color: var(--blood-light); }
 .chip.patched { text-decoration: line-through; color: var(--muted); }
 .chip.ice-chip { border-color: rgba(79,195,247,.4); color: var(--ice); }
-.btn.decide { border-color: var(--poison-dark); color: var(--poison); background: #0F2A16; }
+.btn.decide { border-color: var(--idea-line); color: var(--idea); background: var(--idea-dark); }
 .timer { height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
-.timer i { display: block; height: 100%; background: var(--poison); transition: width .25s linear; }
+.timer i { display: block; height: 100%; background: var(--idea); transition: width .25s linear; }
 .timer.urgent i { background: var(--danger); }
 .options { display: grid; gap: 8px; }
-.opt-btn { text-align: left; min-height: 56px; border-radius: 12px; border: 1px solid var(--poison-dark); background: #0F1A12; padding: 8px 12px; display: grid; gap: 2px; }
+.opt-btn { text-align: left; min-height: 56px; border-radius: 12px; border: 1px solid var(--idea-line); background: #1B1222; padding: 8px 12px; display: grid; gap: 2px; }
 .opt-btn b { font-size: 14px; } .opt-btn small { color: var(--muted); font-size: 12px; }
-.opt-btn:hover { border-color: var(--poison); }
+.opt-btn:hover { border-color: var(--idea); }
+.idea { color: var(--idea); }
 .cve { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; align-items: center; font: 11px var(--mono); }
 .cve b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }

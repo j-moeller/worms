@@ -93,14 +93,16 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `blood` | `#D7263D` | **Primary action** (INFECT), infected nodes, spread animations, **Worm** pane and played worm levels |
 | `blood-light` | `#FF4D5E` | Red *text* on dark backgrounds (better contrast than `blood`) |
 | `blood-dark` | `#7A0E1C` | Glows, pressed state of red buttons |
-| `poison` | `#4CE36B` | "Our" thinking and computing: compute (CU) and the currency, AI-worm decisions, skills, the **AI-Worm** pane |
+| `poison` | `#4CE36B` | "Our" computing: compute (CU) and the currency, skills, infected nodes in AI-worm levels, the **AI-Worm** pane |
 | `poison-dark` | `#1F6B30` | Glows, compute bar background |
 | `danger` | `#FFC233` | Warnings, suspicion, detection, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
+| `idea` | `#D58CFF` | **Pending decisions only**: the thinking bubble next to a node, its countdown, the decision menu. Light purple-pink so it never reads as a node. |
+| `idea-dark` | `#2A1533` | Fill of the thinking bubble and decision buttons |
 
 Rules:
 
-- **Red** means "we spread", **green** means "we think or compute", **yellow** means "they are on to us" and **ice blue** means "they fight back".
+- **Red** means "we spread", **green** means "we compute", **purple-pink** means "a copy is waiting for you to decide", **yellow** means "they are on to us" and **ice blue** means "they fight back".
 - Small text is never set in `blood`; use `blood-light` instead. Light text on a `blood` fill is fine (contrast ≥ 4.5 : 1).
 
 ### 3.3 Node state encoding

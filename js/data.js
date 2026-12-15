@@ -93,6 +93,13 @@
     coord: { name: 'Coordination', info: 'Copies working together' },
   };
   WG.START_SKILLS = ['exploit', 'recon', 'lieLow', 'board'];
+  // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
+  WG.SKILL_PARENT = {
+    prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
+    lowProfile: 'lieLow', recode: 'lowProfile', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
+    research: 'recon',
+    efficient: 'board',
+  };
 
   WG.TUN = {
     tickMs: 10000 / 24, // 1 in-game day ≈ 10 s at 1×
@@ -228,17 +235,17 @@
     {
       id: 'w1', mode: 'worm', index: 1, title: 'Nodes & software', scenario: 'office', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 150,
       teaches: 'A vulnerability only affects machines that run the vulnerable software. Look at each node\'s stack.',
-      build: { budget: 4, nDays: [], zeroDays: [], roles: [] },
+      preset: { aggression: 1 },
     },
     {
       id: 'w2', mode: 'worm', index: 2, title: 'Segments & pivots', scenario: 'dmz', zeroDay: 'v-postmortem', entry: ['mail-01'], goal: 250,
       teaches: 'Firewalls only let some channels through, in one direction. A worm stuck in the DMZ needs a second exploit to pivot.',
-      build: { budget: 10, nDays: [], zeroDays: ['v-keymaster', 'v-floodgate'], roles: ['domainControl'] },
+      preset: { aggression: 1, stealth: 1, exploits: ['v-keymaster'], roles: ['domainControl'] },
     },
     {
       id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 1100,
       teaches: 'PCs get patched quickly. Printers and smart TVs never do, and nobody monitors them.',
-      build: { budget: 8, nDays: ['v-inkblot', 'v-static'], zeroDays: [], roles: [] },
+      preset: { aggression: 1, exploits: ['v-inkblot', 'v-static'] },
     },
     {
       id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 900,

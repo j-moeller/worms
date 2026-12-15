@@ -7,6 +7,7 @@
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
+> - **Screens (prototype):** a small two-pane start screen (Tutorial / AI-Worm); the Skills screen is an icon skill tree with one tab per class and no carry choice (every owned skill is taken along); the briefing is replaced by a mission card over the level's network; the machine menu shows only icon, name, type, the prompt (if any) and compute power. Tutorial levels use a fixed build (§4.1, §4.5, §4.6).
 > - **Map:** network segments are dashed boxes; every known vulnerability has a colour, and clean machines show a dot for each hole the worm could use there (hollow once patched). No countdown clocks on the map (§3.3, §3.5).
 > - **Detection is a daily draw.** A machine's suspicion is the **chance** that the defenders notice something when they look at it once a day. Suspicion has two parts:
 >   - a **base** that follows the compute in use right now;
@@ -164,14 +165,17 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 ## 4. Screens & navigation
 
 ```
-Start screen ──▶ Worm levels ────▶ Level briefing ──▶ (Build) ──▶ Play ──▶ Debrief ──▶ back to Worm levels
-     │                                                                                   (level now highlighted)
-     └─────▶ AI-Worm levels ──▶ Level briefing ──▶ Play ──▶ Debrief ──▶ back to AI-Worm levels
-                  │                                                     (compute added; next level unlocked)
-                  └──▶ Skills & tools (shop)
+Start screen ──▶ Tutorial levels ──▶ Mission ──▶ Play ──▶ Debrief ──▶ back to Tutorial levels
+     │                                                                  (level now highlighted)
+     ├─────▶ AI-Worm levels ──▶ Mission ──▶ Play ──▶ Debrief ──▶ back to AI-Worm levels
+     │            │                                             (compute added; next level unlocked)
+     │            └──▶ Skills (tree)
+     └──▶ Skills (tree)
 ```
 
 ### 4.1 Start screen
+
+> **Prototype (landscape):** two small square panes side by side in the middle of the screen, **Tutorial** (red) and **AI-Worm** (green). Each shows only its picture, centred, and its title, centred: no tagline, no description, no progress line. At the top: the logo, **Skills** (brain icon) and the menu. The sketch below is the earlier portrait draft.
 
 The start screen has **two large panes**, Worm and AI-Worm, stacked vertically so each fills about half of a portrait screen. A menu button sits at the top right. Tapping a pane opens that mode's level selection.
 
@@ -248,9 +252,22 @@ AI-worm levels are **sequential**. A level unlocks once the player has **earned 
 └──────────────────────────────────┘
 ```
 
-The **Skills** screen (also on the start screen and in the briefing) shows every skill in four columns, one per class (§7.10). Each card shows its compute cost to run, a one-line explanation, and either **Carry** (owned) or **Buy** (price in wallet compute). A bar at the top shows how many skills the worm carries and what that weight does: every skill beyond four adds suspicion and lowers the replication chance. Bought skills are carried right away; the player can drop any of them for a level.
+The **Skills** screen (brain icon; on the start screen and the AI-Worm level selection) is a **skill tree**:
+- One **tab** per class (§7.10): attack, stealth, reconnaissance, coordination.
+- Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be bought once that one is owned. Owned skills are solid green, buyable ones dashed, locked ones dim with a lock.
+- Tapping an icon shows its **title, description, price and Buy** (or *Owned*). Buy is disabled while the wallet is short or the skill is locked.
+- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond four adds suspicion and lowers the replication chance, so buying is the trade-off.
+
+| Class | Tree |
+|---|---|
+| Attack | Exploit → Self-replicating prompt, Steal credentials, Autonomous spreading, Exploit kit: printers → Exploit kit: smart TVs, Exploit kit: routers → Exploit firewall |
+| Stealth | Lie low → Low profile → Re-code; Lie low → Ticket flood → Decoy; Lie low → Mail to spam |
+| Reconnaissance | Recon → Research vulnerability |
+| Coordination | Message board → Efficient scheduling |
 
 ### 4.5 Level briefing
+
+> **Prototype: the mission screen.** Tapping a level shows the level's **network in the background** (the same layout as in the game; patient zero already in the worm's colour) and, on top of it, a **semi-transparent mission card** with only: mode and level number, the level title, the **machine types in the network** (icon and count each), the **goal**, the **zero-day** (name and affected software) and **INFECT**. A back button sits top left. There is no build step and no skill editing here: Tutorial levels start with a **fixed build** (`LevelDef.preset`, the build that wins the level), AI-Worm levels with every owned skill. The sketch below is the earlier draft.
 
 Tapping a level opens its briefing. The INFECT button lives here: it starts the level.
 
@@ -300,12 +317,19 @@ After INFECT:
 └──────────────────────────────────┘
 ```
 
-**LLM prompt (AI-worm, §7.9.2).** Tapping a copy's bubble opens the prompt in the right panel while the game keeps running:
+**Machine menu (prototype).** Tapping a machine, or a copy's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
+1. icon, name and type;
+2. the **LLM prompt**, if this copy waits for one (below);
+3. **compute power**: a bar for the share of the machine's capacity in use (full at High) and the None / Low / Medium / High selector (locked at High for a classic worm).
+
+No suspicion breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
+
+**LLM prompt (AI-worm, §7.9.2).** The prompt part of the machine menu:
 
 ```
 ┌──────────────────────────────────┐
-│ ◌ ws-01  LLM prompt            ✕ │  purple: a copy waits for you
-│ Acts now, recharges at 5 CU/day  │
+│ ▭ ws-01                        ✕ │
+│ Developer workstation            │
 │ ◎ ATTACK                         │
 │ │ Exploit gpu-01        ⚡6 ≈1.2 d│  one option per target
 │ │ Exploit lap-02        ⚡6 ≈1.2 d│

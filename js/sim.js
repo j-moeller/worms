@@ -41,7 +41,7 @@
       this.variantSeq = 1;
 
       // malware build
-      const b = opts.build || {};
+      const b = opts.build || level.preset || {}; // worm levels start with a fixed build
       this.malware = {
         exploits: new Set([level.zeroDay, ...(b.exploits || [])]),
         roles: new Set(b.roles || []),

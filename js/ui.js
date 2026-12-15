@@ -343,7 +343,7 @@
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
-      prev: {}, lastDay: 0, raf: 0, last: 0, acc: 0, bubbleKey: null, goalShown: false, autoMsg: null };
+      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbleKey: null, goalShown: false, autoMsg: null };
     for (const n of Object.values(sim.nodes)) G.prev[n.id] = snap(sim, n);
     show(`
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
@@ -592,15 +592,32 @@
       }
       G.prev[n.id] = c;
     }
-    // once per in-game day: compute earned by each producing machine
-    const day = Math.floor(sim.day);
-    if (day > G.lastDay) {
-      G.lastDay = day;
-      for (const n of sim.activeNodes()) {
-        const u = sim.usedCU(n);
-        if (u > 0) pop(n.id, 'earn', fmt1(u));
+    earnPops(sim);
+  }
+
+  /* Compute notifications: every machine banks its share of the compute earned and shows it
+   * now and then, each on its own random clock (every 3–6 in-game days), so they never fire
+   * all at once. The amounts add up to the total top left. */
+  const EARN_GAP = [3, 6];
+  const nextGap = () => EARN_GAP[0] + Math.random() * (EARN_GAP[1] - EARN_GAP[0]);
+  function earnPops(sim) {
+    const act = sim.activeNodes();
+    const earned = sim.compute.earned;
+    const dE = earned - G.lastEarned;
+    G.lastEarned = earned;
+    const total = act.reduce((a, n) => a + sim.usedCU(n), 0);
+    for (const n of act) {
+      const u = sim.usedCU(n);
+      if (dE > 0 && total > 0) G.bank[n.id] = (G.bank[n.id] || 0) + (dE * u) / total;
+      if (G.nextEarn[n.id] === undefined) G.nextEarn[n.id] = sim.day + Math.random() * EARN_GAP[1]; // new copy: first pop at a random moment
+      if (sim.day >= G.nextEarn[n.id]) {
+        const b = G.bank[n.id] || 0;
+        if (b >= 0.5) { pop(n.id, 'earn', fmt1(b >= 10 ? Math.round(b) : b)); G.bank[n.id] = 0; }
+        G.nextEarn[n.id] = sim.day + nextGap();
       }
     }
+    // machines that were cleaned or isolated start over if they are taken again
+    for (const id of Object.keys(G.nextEarn)) if (!sim.active(sim.nodes[id])) { delete G.nextEarn[id]; delete G.bank[id]; }
   }
 
   /* ---------- decision bubble next to the thinking machine ---------- */

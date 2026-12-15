@@ -46,7 +46,8 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
 - The **ring** around a machine is its suspicion, growing from green through yellow to red.
 - Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).
-- No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low, daily +CU).
+- No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low).
+- Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
 - Tap a machine: its menu opens on the right, starting with its **compute power** selector (None / Low / Medium / High). In AI-Worm mode it sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Below: suspicion, software with known holes, network details.
 - A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a decision or when a machine is taken over.
 - AI-Worm decisions: a bubble with a countdown ring pops up next to the machine; tap it to choose on the right. Choosing closes the menu.

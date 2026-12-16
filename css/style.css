@@ -424,7 +424,8 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 @keyframes tspin { to { transform: rotate(360deg); } }
 .tut-ui { position: absolute; inset: 0; pointer-events: none; }
 .tut-ui > * { pointer-events: auto; }
-.tut-exit { position: absolute; top: 12px; right: var(--sr); }
+.tut-exit { position: absolute; top: max(12px, env(safe-area-inset-top)); right: var(--sr); }
+.tsafe { position: absolute; visibility: hidden; pointer-events: none; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 /* effects */
 .tring { fill: none; pointer-events: none; }
 .tring.soft { stroke: rgba(255,255,255,.4); }
@@ -472,6 +473,7 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tbub { position: absolute; max-width: min(330px, 78vw); display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #F2EEE6; color: #121418;
   font-size: 15.5px; line-height: 1.45; font-weight: 500; box-shadow: 0 18px 40px -12px rgba(0,0,0,.75); transform-origin: var(--tail) 100%; }
 .tbub.down { transform-origin: var(--tail) 0; }
+.tbub.loose::after { display: none; }
 .tbub::after { content: ''; position: absolute; left: var(--tail); width: 16px; height: 16px; background: inherit; border-radius: 3px; transform: translateX(-50%) rotate(45deg); }
 .tbub.up::after { bottom: -6px; } .tbub.down::after { top: -6px; }
 .tbub p { position: relative; z-index: 1; }
@@ -482,8 +484,16 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tbub .tnext { justify-self: end; min-height: 38px; padding: 0 15px; background: #121418; color: #F2EEE6; opacity: 0; transform: translateY(6px); pointer-events: none; position: relative; z-index: 1; }
 .tbub .tnext.show { opacity: 1; transform: none; pointer-events: auto; }
 .tbub .tnext.show:active { transform: scale(.94); }
+/* short landscape phones: wider, flatter bubbles and a smaller action button */
+@media (max-height: 430px) {
+  .tbub { max-width: min(440px, 64vw); padding: 10px 14px; gap: 6px; font-size: 14px; line-height: 1.4; }
+  .tbub .tico svg { width: 18px; height: 18px; }
+  .tbub .tnext { min-height: 32px; padding: 0 12px; }
+  .tact { min-height: 50px; padding: 0 24px; font-size: 15px; bottom: max(14px, env(safe-area-inset-bottom)); }
+  .tut-vulns { padding: 6px 14px; }
+}
 /* the vulnerability bar */
-.tut-vulns { position: absolute; top: 14px; left: 50%; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px;
+.tut-vulns { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translate(-50%, 0); display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px;
   background: rgba(18,20,24,.88); border: 1px solid var(--line); backdrop-filter: blur(6px); white-space: nowrap; }
 .tut-vulns .lbl { font: 700 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .tut-vulns .tv { display: inline-flex; align-items: center; gap: 8px; font: 700 14px var(--mono); }

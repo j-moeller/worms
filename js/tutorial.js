@@ -22,7 +22,7 @@
   const CLOSE_UP = { x: 300 - 360, y: 300 - 201.6, w: 720, h: 403.2 }; // the first laptop, zoomed in
 
   const WELCOME = [
-    'Security means knowing what an attacker can do. You can only defend against what you understand.',
+    'Security means knowing what an attacker is capable of. You can only defend against what you understand.',
     'Here you learn about network security: what a company network is made of, and how an attack moves through it.',
     'To do that, you will play computer worms. And something new: how AI can become a new kind of threat.',
     'But first, let’s start off easy.',
@@ -88,6 +88,7 @@
         </svg>
         <div class="tut-ui" id="tut-ui">
           <button class="icon-btn tut-exit" id="tut-exit" aria-label="Leave tutorial">${ICO.exit}</button>
+          <i class="tsafe" aria-hidden="true"></i>
         </div>
       </div>`, () => {
       const S = stage();
@@ -169,7 +170,7 @@
     S.shake = () => { root.classList.remove('shake'); void root.offsetWidth; root.classList.add('shake'); };
 
     /* speech bubble: anchored to a map point or an element; the text types itself */
-    S.say = async (anchor, dir, parts, { next = true } = {}) => {
+    S.say = async (anchor, dir, parts, { next = true, room = false, clear = null } = {}) => {
       const b = document.createElement('div');
       b.className = `tbub ${dir}`;
       b.setAttribute('role', 'status');
@@ -179,17 +180,39 @@
         return `<span class="ch tico">${shapeIcon(p.icon)}</span>`;
       }).join('');
       b.innerHTML = `<p>${html}</p>${next ? `<button class="tbtn tnext">Next ${ICO.next}</button>` : ''}`;
+      b.style.visibility = 'hidden';
       ui.appendChild(b);
-      const place = () => {
-        const a = anchor(), W = root.clientWidth, w = b.offsetWidth, h = b.offsetHeight;
-        const left = Math.max(12, Math.min(W - w - 12, a.x - w / 2));
-        b.style.left = left + 'px';
-        b.style.top = (dir === 'up' ? a.y - h - 16 : a.y + 16) + 'px';
-        b.style.setProperty('--tail', Math.max(22, Math.min(w - 22, a.x - left)) + 'px');
+      const where = () => {
+        const a = anchor(), W = root.clientWidth, w = b.offsetWidth, h = b.offsetHeight, sf = S.safe();
+        const left = Math.max(sf.l, Math.min(W - w - sf.r, a.x - w / 2));
+        const lim = S.limits(left, w);
+        const want = dir === 'up' ? a.y - h - 16 : a.y + 16;
+        let d = dir, top = want;
+        // no room above: go below the machine if that fits
+        if (d === 'up' && top < lim.top && a.below != null && a.below + 16 + h <= lim.bottom) { d = 'down'; top = a.below + 16; }
+        top = Math.max(lim.top, Math.min(lim.bottom - h, top));
+        return { a, w, h, left, top, d, lim, want, loose: d === dir && Math.abs(top - want) > 6 };
       };
+      const place = () => {
+        const p = where();
+        b.style.left = p.left + 'px';
+        b.style.top = p.top + 'px';
+        b.classList.toggle('up', p.d === 'up');
+        b.classList.toggle('down', p.d === 'down');
+        b.classList.toggle('loose', p.loose);
+        b.style.setProperty('--tail', Math.max(22, Math.min(p.w - 22, p.a.x - p.left)) + 'px');
+      };
+      // above a machine: nudge the camera down first so the bubble fits above it
+      if (room && dir === 'up') {
+        const p = where(), need = p.lim.top - p.want, H = root.clientHeight;
+        const dy = Math.min(need, H - S.safe().b - p.a.below);
+        if (need > 0 && dy > 0) await S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / S.toScreen(0, 0).k }), 420);
+      }
       place();
       S.placed.add(place);
-      b.animate([{ opacity: 0, transform: `translateY(${dir === 'up' ? 14 : -14}px) scale(.7)` }, { opacity: 1, transform: 'none' }],
+      b.style.visibility = '';
+      if (clear) quiet(S.keepClear(clear, b));
+      b.animate([{ opacity: 0, transform: `translateY(${b.classList.contains('up') ? 14 : -14}px) scale(.7)` }, { opacity: 1, transform: 'none' }],
         { duration: reduce ? 1 : 420, easing: SPRING });
       // type the text; a tap on the bubble shows it all at once
       const chars = [...b.querySelectorAll('.ch')];
@@ -213,13 +236,36 @@
       };
       return handle;
     };
-    // move the camera so a machine (with its name) sits clear above an element, e.g. a bubble
-    S.keepAbove = (n, el) => {
-      const p = S.toScreen(n.x, n.y), o = root.getBoundingClientRect();
-      const bottom = p.y + (n.sh.r + ARC_GAP + 26) * p.k, top = el.getBoundingClientRect().top - o.top - 14;
-      return bottom > top ? S.camTo(Object.assign({}, S.cam, { y: S.cam.y + (bottom - top) / p.k }), 520) : Promise.resolve();
+    // move the camera so a machine (with its name) is not hidden by a bubble: below it if the
+    // bubble sits higher than the machine, above it otherwise (layout box, not the entrance animation)
+    S.keepClear = (n, el) => {
+      const p = S.toScreen(n.x, n.y), k = p.k;
+      const top = p.y - (n.sh.r + ARC_GAP + 4) * k, bottom = p.y + (n.sh.r + ARC_GAP + 26) * k, half = (n.sh.r + ARC_GAP + 34) * k;
+      const bt = el.offsetTop - 14, bb = el.offsetTop + el.offsetHeight + 14;
+      if (p.x + half < el.offsetLeft || p.x - half > el.offsetLeft + el.offsetWidth || bottom < bt || top > bb) return Promise.resolve();
+      // move it below or above the bubble, whichever fits on screen (top bar, action button), the shorter move first
+      const lim = S.limits(p.x - half, 2 * half), down = bb - top, up = bt - bottom; // + moves the machine down
+      const fits = (dy) => top + dy >= lim.top && bottom + dy <= lim.bottom;
+      const opts = [down, up].sort((a, b) => Math.abs(a) - Math.abs(b));
+      const dy = opts.find(fits) ?? (lim.bottom - bb > bt - lim.top ? down : up);
+      return S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / k }), 520);
     };
-    S.atNode = (n, pad = 6) => () => { const p = S.toScreen(n.x, n.y); return { x: p.x, y: p.y - (n.sh.r + ARC_GAP + pad) * p.k }; };
+    S.atNode = (n, pad = 6) => () => { const p = S.toScreen(n.x, n.y); return { x: p.x, y: p.y - (n.sh.r + ARC_GAP + pad) * p.k, below: p.y + (n.sh.r + ARC_GAP + 26) * p.k }; };
+    // the phone's notch and rounded corners (viewport-fit=cover)
+    const probe = ui.querySelector('.tsafe');
+    S.safe = () => { const c = getComputedStyle(probe); return { t: parseFloat(c.paddingTop) || 12, r: parseFloat(c.paddingRight) || 12, b: parseFloat(c.paddingBottom) || 12, l: parseFloat(c.paddingLeft) || 12 }; };
+    // the free band for a bubble at [left, left + w]: below the top bar and button, above the action button
+    S.limits = (left, w) => {
+      const o = root.getBoundingClientRect(), H = root.clientHeight, sf = S.safe();
+      let top = sf.t, bottom = H - sf.b;
+      for (const el of ui.querySelectorAll('.tut-exit, .tut-vulns, .tact')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || r.left - o.left > left + w + 8 || r.right - o.left < left - 8) continue;
+        const t = r.top - o.top;
+        if (t + r.height / 2 < H / 2) top = Math.max(top, t + r.height + 10); else bottom = Math.min(bottom, t - 10);
+      }
+      return { top, bottom };
+    };
     S.atEl = (el, side) => () => { const r = el.getBoundingClientRect(), o = root.getBoundingClientRect(); return { x: r.left + r.width / 2 - o.left, y: (side === 'top' ? r.top : r.bottom) - o.top }; };
 
     /* a big action button at the bottom */
@@ -227,8 +273,10 @@
       const btn = document.createElement('button');
       btn.className = 'tact';
       btn.innerHTML = `${ico}<span>${esc(label)}</span>`;
+      btn.hit = S.clicked(btn); // a tap while it is still rising counts
       ui.appendChild(btn);
-      btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING });
+      const rise = btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING });
+      rise.finished.then(() => S.relayout(), () => {});
       await S.wait(380);
       btn.classList.add('ready');
       btn.focus({ preventScroll: true });
@@ -253,20 +301,18 @@
     // one grey laptop
     await dropIn(S, lap);
     await S.wait(300);
-    let b = await S.say(S.atNode(lap), 'up', ['As a computer worm, these are your targets: laptops ', icon('laptop'), ', servers ', icon('server1'), ' and other devices ', icon('printer'), '.']);
+    let b = await S.say(S.atNode(lap), 'up', ['As a computer worm, these are your targets: laptops ', icon('laptop'), ', servers ', icon('server1'), ' and other devices ', icon('router'), ' ', icon('printer'), ' ', icon('phone'), ' ', icon('tv'), ' ', icon('camera'), '.'], { room: true });
     await b.next(); await b.close();
 
     // the vulnerability bar
     const bar = await vulnBar(S, lap);
-    b = await S.say(S.atEl(bar, 'bottom'), 'down', ['A worm spreads from computer to computer by exploiting ', em('vulnerabilities'), ' that have not been fixed yet.']);
+    b = await S.say(S.atEl(bar, 'bottom'), 'down', ['A worm spreads from computer to computer by exploiting ', em('vulnerabilities'), ' that have not been fixed yet.'], { clear: lap });
     await b.next(); await b.close();
 
     // infect
     const go = await S.action('INFECT', ICO.infect);
-    b = await S.say(S.atEl(go, 'top'), 'up', ['You found a vulnerability and are able to infect your first computer.'], { next: false });
-    const hit = S.clicked(go); // a click during the camera move still counts
-    await S.keepAbove(lap, b.el);
-    await hit;
+    b = await S.say(S.atEl(go, 'top'), 'up', ['You found a vulnerability and are able to infect your first computer.'], { next: false, clear: lap });
+    await go.hit;
     buzz(12);
     const r = go.getBoundingClientRect(), o = S.root.getBoundingClientRect();
     const from = { x: r.left + r.width / 2 - o.left, y: r.top + r.height / 2 - o.top };
@@ -278,7 +324,7 @@
     await S.wait(800);
     b = await S.say(S.atNode(lap), 'up', ['You infected your first computer! Do ', em('reconnaissance'), ' to find out more about the network.'], { next: false });
     const disc = await S.action('DISCOVER NEW HOSTS', ICO.radar);
-    await S.clicked(disc);
+    await disc.hit;
     buzz(10);
     b.close(); S.collapse(disc);
     await discover(S, lap);

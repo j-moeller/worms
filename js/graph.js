@@ -37,6 +37,29 @@
       detail: 'M-10.5 -10.5H10.5V1.5H-10.5Z M-4 10H4',
     },
   };
+  // other devices (shown in the tutorial; no node kind uses them yet)
+  // phone: a slab with a speaker slot and a home bar
+  ICONS.phone = {
+    scale: 0.9, ext: 17.3, top: -15, bottom: 15,
+    sil: 'M-5.5 -15H5.5Q8.5 -15 8.5 -12V12Q8.5 15 5.5 15H-5.5Q-8.5 15 -8.5 12V-12Q-8.5 -15 -5.5 -15Z',
+    line: 'M-5.5 -15H5.5Q8.5 -15 8.5 -12V12Q8.5 15 5.5 15H-5.5Q-8.5 15 -8.5 12V-12Q-8.5 -15 -5.5 -15Z',
+    detail: 'M-2.5 -11.5H2.5 M-2 11.5H2',
+  };
+  // smart TV: a wide screen on a short stand
+  ICONS.tv = {
+    scale: 0.92, ext: 22.2, top: -13, bottom: 15,
+    sil: 'M-15 -13H15Q18 -13 18 -10V6Q18 9 15 9H-15Q-18 9 -18 6V-10Q-18 -13 -15 -13Z M-1.5 9H1.5V13.5H-1.5Z M-8 13H8V15.5H-8Z',
+    line: 'M-15 -13H15Q18 -13 18 -10V6Q18 9 15 9H-15Q-18 9 -18 6V-10Q-18 -13 -15 -13Z M0 9V14.5 M-8 14.5H8',
+    detail: 'M-14.5 -9.5H14.5V5.5H-14.5Z',
+  };
+  // camera: a round webcam with its lens, on a foot
+  ICONS.camera = {
+    scale: 0.9, ext: 18.7, top: -16, bottom: 15,
+    sil: 'M-11 -5A11 11 0 1 0 11 -5A11 11 0 1 0 -11 -5Z M-1.5 5H1.5V10.5H-1.5Z M-8.5 10H8.5Q10.5 10 10.5 12.5Q10.5 15 8.5 15H-8.5Q-10.5 15 -10.5 12.5Q-10.5 10 -8.5 10Z',
+    line: 'M-11 -5A11 11 0 1 0 11 -5A11 11 0 1 0 -11 -5Z M0 6V10 M-8.5 10H8.5Q10.5 10 10.5 12.5Q10.5 15 8.5 15H-8.5Q-10.5 15 -10.5 12.5Q-10.5 10 -8.5 10Z',
+    detail: 'M-4.5 -5A4.5 4.5 0 1 0 4.5 -5A4.5 4.5 0 1 0 -4.5 -5Z M6 -11.5h.01',
+  };
+
   /* Server: a database cylinder of stacked discs. Every ring doubles the compute:
    * 1 ring = 8 CU (mail, web, VPN …), 2 rings = 16 CU (backend), 3 rings = 32 CU (GPU backend).
    * More rings make the cylinder taller, so capacity reads even at small sizes. */

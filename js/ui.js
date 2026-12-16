@@ -40,6 +40,8 @@
     kitRouter: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13L5.5 6M17 13l1.5-7M7 16.5h.01M10 16.5h.01"/>',
     fwHole: '<path d="M3 5h7v14H3zM14 5h7v14h-7zM3 9.7h7M14 9.7h7M3 14.3h7M14 14.3h7M6.5 5v4.7M17.5 5v4.7M6.5 14.3V19M17.5 14.3V19"/>',
     lieLow: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>',
+    admin: '<path d="M4.5 17L3 7.5l5 3.8L12 5l4 6.3 5-3.8-1.5 9.5zM4.5 20.5h15"/>',
+    fakeLogs: '<path d="M13 3H6.5A1.5 1.5 0 005 4.5v15A1.5 1.5 0 006.5 21H11M8.5 8h6M8.5 12h4"/><path d="M19 11l2 2-7 7h-2v-2z"/>',
     lowProfile: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 10a3 3 0 010 4"/>',
     recode: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/>',
     ticketFlood: '<rect x="8" y="3" width="13" height="9" rx="1.5"/><rect x="5.5" y="7" width="13" height="9" rx="1.5" fill="var(--sk-bg)"/><rect x="3" y="11" width="13" height="9" rx="1.5" fill="var(--sk-bg)"/>',
@@ -49,6 +51,7 @@
     scan: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.2"/>',
     research: '<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 006 21h12a1.7 1.7 0 001.5-2.5L14 9V3M7 15h10"/>',
     board: '<circle cx="12" cy="10" r="2"/><path d="M12 12v9M7.8 5.8a6 6 0 000 8.4M16.2 5.8a6 6 0 010 8.4M4.9 2.9a10 10 0 000 14.2M19.1 2.9a10 10 0 010 14.2"/>',
+    encrypt: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 018 0V11M9 16h.01M12 16h.01M15 16h.01"/>',
     efficient: '<path d="M3.5 17a9 9 0 1117 0"/><path d="M12 15l4.5-5"/><circle cx="12" cy="15" r="1.6"/>',
   };
   const skIco = (id) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SK[id] || ''}</svg>`;
@@ -408,6 +411,7 @@
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
         <g class="badge wat" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z"/></g>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
+        <g class="badge adm" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 3l-.8-5.2 2.6 1.9L0-4l2.2 3.7 2.6-1.9L4 3z"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
         ${gn.isRouter ? `<g class="badge fwb" transform="translate(${(-sh.r * 0.95).toFixed(1)} ${(sh.r * 0.8).toFixed(1)})"><circle r="9"/><path d="M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z"/></g>` : ''}
       </g>`;
@@ -669,7 +673,7 @@
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = n.infection === 'infected' && n.watchedUntil > sim.tick ? ' watched' : '';
       const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : n.id === G.aim.id ? ' aim-src' : '') : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${aim}`;
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${aim}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;

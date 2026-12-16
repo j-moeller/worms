@@ -39,9 +39,9 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   Board traffic is drawn on the map (green packets, more with more compute). Two days after *Found*, strict firewall rules block board traffic between segments
   (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   reconnaissance in two steps: *Discover hosts* (fog of war), then *Discover vulnerabilities* (holes on known machines nearby; exploits need it).
-  *Exploit* and *Self-replicating prompt* are one button each: then tap the target on the map (viable machines ringed, the rest grey; a tap elsewhere cancels).
-  Message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, self-replicating prompt via mail,
-  decoy, ticket flood, mail to spam, stolen credentials, re-code (variants vs. signatures), research of new zero-days.
+  *Exploit* and *Trick AI assistant* are one button each: then tap the target on the map (viable machines ringed, the rest grey; a tap elsewhere cancels).
+  Message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, tricking AI assistants via mail,
+  decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, mutation (variants vs. signatures), research of new zero-days.
 - Per-node suspicion = a **base** from the compute in use plus **activity** from network interaction (exploits, recon, mail, board traffic).
   Activity fades by a quarter a day, until *Found*: then the defenders watch all network traffic and it stays.
   Once a day the defenders check every machine; its suspicion is the chance they notice something. A notice moves the investigation;
@@ -59,7 +59,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
 - The **ring** around a machine is its suspicion, growing from green through yellow to red. A yellow eye pops up when the defenders notice a machine; it then wears a small eye badge while they watch it (3 days). The machine's menu splits suspicion into compute base and activity and says when the next check is.
 - Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).
-- No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, re-coded, learned an exploit, lay low).
+- No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, mutated, learned an exploit, lay low).
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
 - Tap a machine: its menu opens on the right. Top: icon, name and type. If the copy waits for a prompt, the prompt's skills come next. Then its **compute power** (bar: share of the machine's capacity in use) and the selector (None / Low / Medium / High). In AI-Worm mode the selector sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Nothing else.
 - A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a prompt or when a machine is taken over.

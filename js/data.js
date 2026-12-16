@@ -68,23 +68,26 @@
     // cls: attack | stealth | recon | coord. cost: compute (CU) a copy gathers to carry the skill out;
     // higher impact = higher cost. Passives and exploit kits cost nothing to run but still add weight.
     exploit: { name: 'Exploit', cls: 'attack', kind: 'action', cost: 6, price: 0, info: 'Use a known vulnerability to copy the worm to a neighbour.' },
-    prompt: { name: 'Self-replicating prompt', cls: 'attack', kind: 'action', cost: 8, price: 400, info: 'Mail a prompt injection to an AI assistant. Infected assistants keep spreading it.' },
-    credentials: { name: 'Steal credentials', cls: 'attack', kind: 'action', cost: 14, price: 600, info: 'On the directory server: log in to clients instead of breaking in.' },
-    autonomous: { name: 'Autonomous spreading', cls: 'attack', kind: 'upgrade', cost: 16, price: 300, info: 'This copy scans and exploits on its own, like a classic worm. Noisy.' },
+    prompt: { name: 'Trick AI assistant', cls: 'attack', kind: 'action', cost: 8, price: 400, info: 'Mail a trick message to an AI assistant. Fooled assistants pass it on.' },
+    credentials: { name: 'Steal passwords', cls: 'attack', kind: 'action', cost: 14, price: 600, info: 'On the directory server: log in to other machines instead of breaking in.' },
+    autonomous: { name: 'Spread on its own', cls: 'attack', kind: 'upgrade', cost: 16, price: 300, info: 'This copy spreads by itself, like a classic worm. Noisy.' },
     fwHole: { name: 'Exploit firewall', cls: 'attack', kind: 'action', cost: 16, price: 500, info: 'Once the defenders tighten the firewall: punch a hole for this copy\'s segment so its copies reach message boards elsewhere again. The admins close it after 6 days.' },
-    kitPrinter: { name: 'Exploit kit: printers', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot (n-day, printers).' },
-    kitTV: { name: 'Exploit kit: smart TVs', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static (n-day, smart TVs).' },
-    kitRouter: { name: 'Exploit kit: routers', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass (n-day, routers).' },
-    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 3, price: 0, info: 'Wipe traces: −30 activity suspicion on this copy. Turn compute down to lower its base.' },
+    kitPrinter: { name: 'Printer exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot, an old hole in printers.' },
+    kitTV: { name: 'Smart TV exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static, an old hole in smart TVs.' },
+    kitRouter: { name: 'Router exploits', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass, an old hole in routers.' },
+    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 3, price: 0, info: 'Wipe recent traces: this copy\'s suspicion drops.' },
+    admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Full control of this machine: its computing draws half the suspicion.' },
+    fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, price: 400, info: 'On admin machines: cover your tracks, the detection bar drops.' },
     decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, price: 400, info: 'Make this copy loud on purpose to tie up an analyst for 3 days.' },
     ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Fake alerts: the defenders lose 5 % progress.' },
     mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
-    recode: { name: 'Re-code', cls: 'stealth', kind: 'action', cost: 24, price: 600, info: 'Once found: rewrite the worm into a new variant, pushes the Contained bar back. Boards pool compute for it.' },
-    lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: '−25 % noise everywhere.' },
+    recode: { name: 'Mutate', cls: 'stealth', kind: 'action', cost: 24, price: 600, info: 'Once found: change the worm so virus scanners miss it again; the containment bar drops. Boards pool compute for it.' },
+    lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: 'Every copy draws 25 % less suspicion.' },
     recon: { name: 'Discover hosts', cls: 'recon', kind: 'action', cost: 3, price: 0, info: 'Reveals machines in this and linked segments.' },
     scan: { name: 'Discover vulnerabilities', cls: 'recon', kind: 'action', cost: 4, price: 0, info: 'Finds the holes on known machines in this and linked segments.' },
-    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a new zero-day in software scanned nearby. Boards pool compute for it.' },
+    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a brand-new hole in software scanned nearby. Boards pool compute for it.' },
     board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, price: 0, info: 'Connected copies share findings, pool compute and earn more. Boards draw suspicion.' },
+    encrypt: { name: 'Encrypt traffic', cls: 'coord', kind: 'passive', cost: 0, price: 400, info: 'Message board traffic draws 40 % less suspicion.' },
     efficient: { name: 'Efficient scheduling', cls: 'coord', kind: 'passive', cost: 0, price: 500, info: '+25 % earned compute.' },
   };
   WG.SKILL_CLASSES = {
@@ -97,9 +100,9 @@
   // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
   WG.SKILL_PARENT = {
     prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
-    lowProfile: 'lieLow', recode: 'lowProfile', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
+    lowProfile: 'lieLow', recode: 'lowProfile', admin: 'lieLow', fakeLogs: 'admin', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
     scan: 'recon', research: 'scan',
-    efficient: 'board',
+    efficient: 'board', encrypt: 'board',
   };
 
   WG.TUN = {
@@ -118,7 +121,7 @@
     cleanupPerDay: 2,
     settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 },
     // load: every skill a worm carries beyond the five it starts with makes it noisier and copies less reliably
-    loadBase: 5, loadNoisePer: 0.1, loadRelPer: 0.06,
+    loadBase: 5, fakeLogsDrop: 8, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
     firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules after Found (AI-worm): board traffic stays inside a segment
     recodeCooldownDays: 5, researchCooldownDays: 3, // one copy at a time, then a pause: pooled skills cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,

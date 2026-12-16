@@ -71,7 +71,7 @@
           id: d.id, type: d.type, t, segs: [...new Set(segs)], x: d.x, y: d.y,
           cu: t.cu, mon: t.mon, cadence: t.patch, value: t.value, stack: t.stack.slice(), role: t.role,
           infection: 'clean', suspicion: 0, base: 0, activity: 0, patched: new Set(), online: true, timesCleaned: 0,
-          variant: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false,
+          variant: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false, admin: false,
           parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {}, cool: null,
           checkHour: Math.floor(this.rng() * 24), notices: 0, watchedUntil: -1, // the defenders' daily look at this machine
         };
@@ -189,6 +189,7 @@
       if (!this.active(n)) return 0;
       let b = T.computeBase * this.usedCU(n) * T.monFactor[Math.max(0, Math.min(3, n.mon))] * this.noiseMul();
       if (this.stateIdx() >= STATE_IDX.patched && n.variant && this.def.signatures.has(n.variant)) b *= 1.5;
+      if (n.admin) b *= T.adminBase; // an admin hides its own work
       return b;
     }
 
@@ -200,7 +201,7 @@
       T2.variant = parent ? parent.variant : 'v1';
       T2.knows = parent && parent.knows ? new Set(parent.knows) : new Set(this.malware.exploits);
       T2.setting = 'medium';
-      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.cool = null;
+      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.admin = false; T2.cool = null;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
       if (this.ai) { this.reveal(T2.segs, false); this.ai.scanned.add(T2.id); }
@@ -342,19 +343,19 @@
     /** Board traffic makes noise, more the more compute it carries: copies send their share to the
      *  board, boards carry their whole network's traffic (more so the more they hold). */
     trafficNoise() {
-      const ai = this.ai, netCU = {};
+      const ai = this.ai, netCU = {}, enc = this.skills.has('encrypt') ? T.encryptNoise : 1;
       for (const n of this.activeNodes()) {
         const b = ai.boardOf[n.id];
         if (!b) continue;
         const u = this.usedCU(n);
         netCU[b] = (netCU[b] || 0) + u;
-        if (b !== n.id) this.heat(n, (T.commNoise * u * this.loadNoise) / 24);
+        if (b !== n.id) this.heat(n, (T.commNoise * u * this.loadNoise * enc) / 24);
       }
       const found = this.def.found ? 2 : 1;
       for (const [id, cu] of Object.entries(netCU)) {
         const b = this.nodes[id];
         if (!this.active(b)) continue; // cleaned since the last sync
-        this.heat(b, (T.boardNoise * cu * (1 + 0.1 * b.knows.size) * found * this.loadNoise) / 24);
+        this.heat(b, (T.boardNoise * cu * (1 + 0.1 * b.knows.size) * found * this.loadNoise * enc) / 24);
       }
     }
 
@@ -466,7 +467,7 @@
     }
 
     reimage(n) {
-      n.infection = 'clean'; n.suspicion = 0; n.base = 0; n.activity = 0; n.variant = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.watchedUntil = -1;
+      n.infection = 'clean'; n.suspicion = 0; n.base = 0; n.activity = 0; n.variant = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.admin = false; n.watchedUntil = -1;
       n.timesCleaned++;
       for (const [vid, t] of Object.entries(this.timers)) if (t.stage >= 5) n.patched.add(vid);
       this.event(`${n.id} reimaged (clean).`, 'defense');
@@ -580,6 +581,8 @@
       if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
       if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
       if (has('lieLow')) add('lieLow', n.activity < 5 ? { why: 'no traces to hide' } : {});
+      if (has('admin')) add('admin', n.admin ? { why: 'already admin' } : {});
+      if (has('fakeLogs')) add('fakeLogs', !n.admin ? { why: 'only on admin machines' } : (this.def.found ? this.def.contained < 1 : this.def.investigation < 1 && !(n.watchedUntil > this.tick)) ? { why: 'nothing to cover up' } : {});
       if (has('decoy')) add('decoy', si < STATE_IDX.suspicionRaised ? { why: 'only once the defenders are suspicious' } : {});
       if (has('ticketFlood')) add('ticketFlood', si < STATE_IDX.weirdBehavior ? { why: 'only once the defenders notice something' } : {});
       if (has('mailSpam')) add('mailSpam', n.role !== 'mailHub' ? { why: 'only on the mail server' } : this.def.spamUntil > this.tick ? { why: 'already running' } : {});
@@ -643,18 +646,20 @@
       const v = o.vuln && this.vulns[o.vuln];
       switch (o.skill) {
         case 'exploit': return { title: `Exploit ${o.target}`, sub: `with ${v.name} · ${this.nodes[o.target].t.name}` };
-        case 'prompt': return { title: `Mail a prompt to ${o.target}`, sub: `self-replicating · ${v.name}` };
+        case 'prompt': return { title: `Trick ${o.target}`, sub: `AI assistant · ${v.name}` };
         case 'recon': return { title: 'Discover hosts', sub: 'reveal nearby segments' };
         case 'scan': return { title: 'Discover vulnerabilities', sub: 'holes on known machines nearby' };
         case 'lieLow': return { title: 'Lie low', sub: 'wipe traces: −30 activity here' };
         case 'board': return { title: 'Promote to message board', sub: 'share findings, more compute' };
-        case 'autonomous': return { title: 'Autonomous spreading', sub: 'scan on its own, like a worm' };
+        case 'autonomous': return { title: 'Spread on its own', sub: 'like a classic worm' };
+        case 'admin': return { title: 'Become admin', sub: 'half the suspicion from computing' };
+        case 'fakeLogs': return { title: 'Fake logs', sub: this.def.found ? `containment −${T.fakeLogsDrop / 2} %` : `detection −${T.fakeLogsDrop} %` };
         case 'decoy': return { title: 'Decoy', sub: 'tie up an analyst, sacrifice this node' };
         case 'ticketFlood': return { title: 'Ticket flood', sub: 'defenders −5 %' };
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
         case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${T.fwHoleDays} days` };
-        case 'credentials': return { title: 'Steal credentials', sub: 'log in to clients' };
-        case 'recode': return { title: 'Re-code', sub: `new variant · Contained −${T.recodeDrop} %` };
+        case 'credentials': return { title: 'Steal passwords', sub: 'log in to other machines' };
+        case 'recode': return { title: 'Mutate', sub: `new variant · containment −${T.recodeDrop} %` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
       }
       return { title: o.skill, sub: '' };
@@ -679,6 +684,13 @@
         case 'scan':
           this.scan(n.segs); this.heat(n, 5 * k);
           this.event(`${n.id} scanned for holes.`, 'ai');
+          break;
+        case 'admin': n.admin = true; this.heat(n, 8 * k); this.event(`${n.id}: the worm is admin here now.`, 'ai'); break;
+        case 'fakeLogs':
+          if (!n.admin) break;
+          if (this.def.found) this.def.contained -= T.fakeLogsDrop / 2; else this.def.investigation -= T.fakeLogsDrop;
+          n.watchedUntil = -1; this.heat(n, 4 * k); // the defenders lose this lead
+          this.event(`${n.id} faked its logs.`, 'ai');
           break;
         case 'lieLow': n.activity = Math.max(0, n.activity - 30); n.suspicion = Math.min(100, n.base + n.activity); this.event(`${n.id} hid its traces.`, 'ai'); break;
         case 'board':
@@ -725,8 +737,8 @@
       this.stats.variants++;
       const share = members.length / Math.max(1, this.activeNodes().length);
       this.def.contained -= T.recodeDrop * share;
-      this.event(`Re-code: ${members.length} cop${members.length === 1 ? 'y' : 'ies'} now run variant ${variant}. Contained −${Math.round(T.recodeDrop * share)} %.`, 'ai');
-      this.card('recode', 'Polymorphic code', 'A rewritten worm no longer matches the signatures. It buys time, but it does not undo patches, and copies the re-code cannot reach stay exposed.');
+      this.event(`Mutation: ${members.length} cop${members.length === 1 ? 'y' : 'ies'} now run variant ${variant}. Contained −${Math.round(T.recodeDrop * share)} %.`, 'ai');
+      this.card('recode', 'Polymorphic code', 'A rewritten worm no longer matches the signatures. It buys time, but it does not undo patches, and copies the mutation cannot reach stay exposed.');
     }
 
     research(n, software) {

@@ -502,6 +502,10 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 /* pick a machine: a bouncing arrow above it */
 .tut-ui > .tpoint { position: absolute; width: 30px; height: 30px; margin-left: 0; transform: translate(-50%, 0); color: var(--blood-light); pointer-events: none; filter: drop-shadow(0 4px 10px rgba(215,38,61,.8)); }
 .tpoint svg { width: 100%; height: 100%; animation: tbounce .9s ease-in-out infinite; }
+.tpoint.below svg { transform: rotate(180deg); animation-name: tbounceUp; }
+@keyframes tbounceUp { 50% { transform: rotate(180deg) translateY(-9px); } }
+.tpoint-lbl { position: absolute; left: 50%; bottom: calc(100% + 11px); transform: translateX(-50%); white-space: nowrap; font: 700 12px var(--mono); letter-spacing: .06em; color: var(--blood-light); }
+.tpoint.below .tpoint-lbl { bottom: auto; top: calc(100% + 11px); }
 @keyframes tbounce { 50% { transform: translateY(-9px); } }
 /* compute bar (top left) and the compute flying into it */
 .tut-cu { position: absolute; top: max(12px, env(safe-area-inset-top)); left: var(--sl); display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 7px; row-gap: 6px; padding: 8px 14px 10px; border-radius: 14px;

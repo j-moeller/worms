@@ -624,9 +624,16 @@
     S.fx.appendChild(ring);
     const arrow = document.createElement('div');
     arrow.className = 'tpoint';
-    arrow.innerHTML = ICO.point;
+    arrow.innerHTML = `<span class="tpoint-lbl">click me</span>${ICO.point}`;
     S.ui.appendChild(arrow);
-    const place = () => { const p = S.toScreen(n.x, n.y); arrow.style.left = p.x + 'px'; arrow.style.top = (p.y - (n.sh.r + 16) * p.k - 36) + 'px'; };
+    // above the machine; below it (pointing up) when the label would hit the top bar
+    const place = () => {
+      const p = S.toScreen(n.x, n.y), above = p.y - (n.sh.r + 16) * p.k - 36;
+      const below = above - 26 < S.limits(p.x - 40, 80).top;
+      arrow.classList.toggle('below', below);
+      arrow.style.left = p.x + 'px';
+      arrow.style.top = (below ? p.y + (n.sh.r + ARC_GAP + 26) * p.k + 4 : above) + 'px';
+    };
     place();
     S.placed.add(place);
     arrow.animate([{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: reduce ? 1 : 420, easing: SPRING });

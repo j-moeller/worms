@@ -431,7 +431,7 @@
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -439,8 +439,9 @@
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
-      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false, cveIdx: {}, cveKey: '' };
-    for (const n of Object.values(sim.nodes)) G.prev[n.id] = snap(sim, n);
+      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false, cveIdx: {}, cveKey: '',
+      hold: { cap: {}, known: {}, scan: {} }, fxActive: {}, knownSeen: sim.ai ? new Set(sim.ai.known) : null, capLanding: 0, playerCap: null, lastShake: 0 };
+    for (const n of Object.values(sim.nodes)) { G.prev[n.id] = snap(sim, n); G.fxActive[n.id] = sim.active(n); }
     for (const v of sim.malware.exploits) cveColor(v);
     show(`
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
@@ -613,6 +614,7 @@
 
     if (G.aim) { G.aimSet = aimTargets(G.aim.id, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
     const known = wormKnows(sim);
+    watchFx(sim);
     renderCves(sim, known);
     renderGraph(known);
     renderPops();
@@ -671,8 +673,9 @@
   }
 
   function nodeState(sim, n) {
-    if (!sim.isKnown(n)) return 'unknown';
-    if (sim.active(n)) return n.infection === 'detected' ? 'captured detected' : 'captured';
+    if (!vKnown(sim, n)) return 'unknown';
+    if (vActive(sim, n)) return n.infection === 'detected' ? 'captured detected' : 'captured';
+    if (sim.active(n)) return 'clean'; // the worm is still on its way
     if (n.infection === 'isolated') return 'isolated';
     return 'clean';
   }
@@ -701,7 +704,7 @@
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
       // attack vectors: holes the worm knows on machines it has not taken yet
-      const holes = st === 'clean' && known && sim.isScanned(n) ? holesOn(sim, n, known) : [];
+      const holes = st === 'clean' && known && vScanned(sim, n) ? holesOn(sim, n, known) : [];
       const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();
       if (g.dataset.holes !== hk) { g.dataset.holes = hk; g.querySelector('.cves').innerHTML = pipsSvg(G.graph.byId[n.id], holes); }
     }
@@ -710,9 +713,191 @@
       const e = G.graph.edges[+line.dataset.edge];
       const a = sim.nodes[e.a], b = sim.nodes[e.b];
       const comm = G.commEdges && G.commEdges.has(e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a);
-      const cls = `edge ${e.type}${sim.active(a) && sim.active(b) ? ' hot' : ''}${comm ? ' comm' : ''}${!sim.isKnown(a) || !sim.isKnown(b) ? ' fog' : ''}`;
+      const cls = `edge ${e.type}${vActive(sim, a) && vActive(sim, b) ? ' hot' : ''}${comm ? ' comm' : ''}${!vKnown(sim, a) || !vKnown(sim, b) ? ' fog' : ''}`;
       if (line.getAttribute('class') !== cls) line.setAttribute('class', cls);
     }
+  }
+
+  /* ---------- effects: captures, discovery, scans (visual only; the engine has already decided) ----------
+   * A capture: a red dot travels from the infecting machine along the links, then the machine
+   * is hit (rings, sparks, a squash, a subtle shake). Until the dot lands the machine still looks
+   * clean ("holds"). Discovery: radar rings; machines show what they are as the wave reaches
+   * them. Scanning: probe dots travel to every machine; its holes appear when the probe lands. */
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  function tween(ms, fn, ease = easeOut) {
+    return new Promise((res) => {
+      if (reduceMotion || ms <= 0) { fn(1); res(); return; }
+      const t0 = performance.now();
+      const tick = (now) => { const t = Math.max(0, Math.min(1, (now - t0) / ms)); fn(ease(t)); if (t < 1) requestAnimationFrame(tick); else res(); };
+      requestAnimationFrame(tick);
+    });
+  }
+  const svgEl = (tag, attrs) => { const el = document.createElementNS(SVGNS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+  const fxLayer = () => app.querySelector('#fx');
+  const nodeEl = (id) => app.querySelector(`#graph [data-node="${id}"]`);
+  const now = () => performance.now();
+  // what the map shows: the engine's state, minus what is still on its way
+  const vActive = (sim, n) => sim.active(n) && !(G.hold.cap[n.id] > now());
+  const vKnown = (sim, n) => sim.isKnown(n) && !(G.hold.known[n.id] > now());
+  const vScanned = (sim, n) => sim.isScanned(n) && !(G.hold.scan[n.id] > now());
+
+  function fxRing(x, y, r0, r1, cls, ms, w = 3) {
+    const L = fxLayer();
+    if (!L || reduceMotion) return;
+    const c = svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: r0, class: 'tring ' + cls, 'stroke-width': w });
+    L.appendChild(c);
+    tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }).then(() => c.remove());
+  }
+  function fxSparks(x, y, count) {
+    const L = fxLayer();
+    if (!L || reduceMotion) return;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.4, d = 28 + Math.random() * 34;
+      const p = svgEl('circle', { cx: x, cy: y, r: (1.6 + Math.random() * 2).toFixed(1), class: 'tspark blood' });
+      L.appendChild(p);
+      tween(480 + Math.random() * 240, (t) => { p.setAttribute('cx', (x + Math.cos(a) * d * t).toFixed(1)); p.setAttribute('cy', (y + Math.sin(a) * d * t + 10 * t * t).toFixed(1)); p.setAttribute('opacity', (1 - t).toFixed(3)); }).then(() => p.remove());
+    }
+  }
+  // a dot along a path of machines; resolves when it arrives (graph units per second)
+  function fxTravel(ids, cls, trail, speed, r) {
+    const pts = ids.map((id) => G.graph.byId[id]).filter(Boolean);
+    let total = 0;
+    const segs = [];
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); segs.push({ a: pts[i - 1], b: pts[i], l, s: total }); total += l; }
+    const ms = Math.max(320, Math.min(1300, (total / speed) * 1000));
+    const L = fxLayer();
+    if (!L || reduceMotion || !segs.length) return { ms: 0, done: Promise.resolve() };
+    const dot = svgEl('circle', { class: cls, r, cx: pts[0].x, cy: pts[0].y });
+    L.appendChild(dot);
+    let last = 0;
+    const done = tween(ms, (t) => {
+      const d = t * total, sg = segs.find((s) => d <= s.s + s.l) || segs[segs.length - 1];
+      const u = sg.l ? Math.min(1, (d - sg.s) / sg.l) : 1;
+      const x = sg.a.x + (sg.b.x - sg.a.x) * u, y = sg.a.y + (sg.b.y - sg.a.y) * u;
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
+      if (t - last > 0.05) { last = t; const tr = svgEl('circle', { class: trail, cx: x.toFixed(1), cy: y.toFixed(1), r: (r * 0.7).toFixed(1) }); L.appendChild(tr); setTimeout(() => tr.remove(), 500); }
+    }, easeInOut).then(() => dot.remove());
+    return { ms, done };
+  }
+  // squash or pop a machine's icon (scale relative to its own)
+  function fxIcon(id, ms, k) {
+    const el = nodeEl(id), gn = G.graph.byId[id];
+    if (!el || !gn || reduceMotion) return Promise.resolve();
+    const icon = el.querySelector('.icon'), s = WG.shapeOf(gn.icon).scale;
+    return tween(ms, (t) => icon.setAttribute('transform', `scale(${(s * k(t)).toFixed(3)})`), (t) => t).then(() => icon.setAttribute('transform', `scale(${s})`));
+  }
+  function fxShake(strong) {
+    const el = app.querySelector('#game');
+    if (!el || reduceMotion || now() - G.lastShake < 900) return;
+    G.lastShake = now();
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    if (strong) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 700); }
+  }
+
+  /* every frame, before drawing: new captures and newly known machines */
+  function watchFx(sim) {
+    const t = now();
+    G.capLanding = 0;
+    for (const n of Object.values(sim.nodes)) {
+      const a = sim.active(n);
+      if (a && !G.fxActive[n.id]) landCapture(n, t);
+      G.fxActive[n.id] = a;
+    }
+    if (G.knownSeen) for (const id of sim.ai.known) {
+      if (G.knownSeen.has(id)) continue;
+      G.knownSeen.add(id);
+      if (G.hold.known[id] === undefined) revealAt(id, Math.max(t, G.capLanding) + 120); // shown by a capture next door
+    }
+  }
+  function landCapture(n, t) {
+    const g0 = G, id = n.id, player = G.playerCap === id;
+    if (player) G.playerCap = null;
+    const path = n.parent && n.parent !== id ? graphPath(n.parent, id) : null;
+    const hit = () => { if (G === g0) captureFx(id, player); };
+    if (path && path.length > 1 && !reduceMotion) {
+      const fl = fxTravel(path, 'tpkt', 'ttrail', 520, 5);
+      G.hold.cap[id] = t + fl.ms;
+      G.capLanding = Math.max(G.capLanding, t + fl.ms);
+      fl.done.then(hit);
+    } else hit();
+  }
+  function captureFx(id, player) {
+    const gn = G.graph.byId[id];
+    if (!gn) return;
+    const r = WG.shapeOf(gn.icon).r;
+    fxRing(gn.x, gn.y, r, r * 4, 'blood', 760, 5);
+    fxRing(gn.x, gn.y, r, r * 2.6, 'flash', 420, 2.5);
+    fxSparks(gn.x, gn.y, player ? 14 : 9);
+    fxIcon(id, 240, (t) => 1 + 0.25 * Math.sin(t * Math.PI));
+    fxShake(player);
+    pop(id, 'infect');
+  }
+  function revealAt(id, at) {
+    const g0 = G;
+    G.hold.known[id] = at;
+    setTimeout(() => { if (G === g0) revealFx(id); }, Math.max(0, at - now()));
+  }
+  function revealFx(id) {
+    const gn = G.graph.byId[id];
+    if (!gn) return;
+    fxRing(gn.x, gn.y, WG.shapeOf(gn.icon).r, WG.shapeOf(gn.icon).r * 2.4, 'flash', 480, 2.5);
+    fxIcon(id, 460, (t) => easeBack(t) * 0.7 + 0.3);
+    const lbl = nodeEl(id) && nodeEl(id).querySelector('.nlabel');
+    if (lbl && !reduceMotion) lbl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: 120, fill: 'backwards' });
+  }
+  // discovery: radar rings from the copy; each new machine flips when the wave reaches it
+  function radarFx(src, ids) {
+    const s = G.graph.byId[src];
+    if (!s) return;
+    const r0 = WG.shapeOf(s.icon).r, t = now(), SWEEP = 1500;
+    const dist = (id) => { const g = G.graph.byId[id]; return g ? Math.hypot(g.x - s.x, g.y - s.y) : 0; };
+    const far = Math.max(160, ...ids.map(dist)) + 60;
+    fxRing(s.x, s.y, r0, r0 * 2.2, 'blood', 500, 4);
+    for (let i = 0; i < 3; i++) setTimeout(() => { if (G) fxRing(s.x, s.y, r0, far, 'radar', SWEEP, 3); }, i * 240);
+    for (const id of ids) {
+      const x = Math.max(0, Math.min(0.999, (dist(id) - r0) / (far - r0)));
+      revealAt(id, t + (reduceMotion ? 0 : SWEEP * (1 - Math.cbrt(1 - x))));
+      G.knownSeen && G.knownSeen.add(id);
+    }
+  }
+  // scanning: a probe to every machine in reach; its holes show when the probe lands
+  function probeFx(src, ids) {
+    const s = G.graph.byId[src], g0 = G;
+    if (!s) return;
+    fxRing(s.x, s.y, WG.shapeOf(s.icon).r, WG.shapeOf(s.icon).r * 2.2, 'blood', 500, 4);
+    const t = now(), gap = Math.min(90, 900 / Math.max(1, ids.length));
+    ids.forEach((id, i) => {
+      const path = graphPath(src, id);
+      if (!path || path.length < 2) return;
+      const len = path.slice(1).reduce((a, x, k) => { const p = G.graph.byId[path[k]], q = G.graph.byId[x]; return a + Math.hypot(q.x - p.x, q.y - p.y); }, 0);
+      const ms = reduceMotion ? 0 : Math.max(320, Math.min(1300, (len / 420) * 1000));
+      G.hold.scan[id] = t + i * gap + ms;
+      setTimeout(() => {
+        if (G !== g0) return;
+        fxTravel(path, 'tprobe', 'tptrail', 420, 3.5).done.then(() => { if (G === g0) scanHitFx(id); });
+      }, i * gap);
+    });
+  }
+  function scanHitFx(id) {
+    const gn = G.graph.byId[id], el = nodeEl(id);
+    if (!gn || !el) return;
+    const r = WG.shapeOf(gn.icon).r, pip = el.querySelector('.cves circle');
+    if (pip) fxRing(gn.x + +pip.getAttribute('cx'), gn.y + +pip.getAttribute('cy'), 3, 20, 'hole', 650, 2);
+    else fxRing(gn.x, gn.y, r * 0.8, r * 1.8, 'soft', 450, 1.5);
+  }
+  // a failed exploit: the dot bounces off
+  function missFx(src, tid) {
+    const path = graphPath(src, tid), g0 = G;
+    if (!path || path.length < 2) return;
+    fxTravel(path, 'tpkt', 'ttrail', 520, 5).done.then(() => {
+      if (G !== g0) return;
+      const gn = G.graph.byId[tid], r = WG.shapeOf(gn.icon).r;
+      fxRing(gn.x, gn.y, r, r * 1.9, 'soft', 500, 2);
+      const el = nodeEl(tid);
+      if (el && !reduceMotion) el.querySelector('.icon').animate([{ translate: '0 0' }, { translate: '-4px 0' }, { translate: '4px 0' }, { translate: '-2px 0' }, { translate: '0 0' }], { duration: 380 });
+    });
   }
 
   /* ---------- rising icons instead of a log ---------- */
@@ -751,7 +936,6 @@
     for (const n of Object.values(sim.nodes)) {
       const p = G.prev[n.id], c = snap(sim, n);
       if (c.known) {
-        if (!p.active && c.active) pop(n.id, 'infect');
         if (p.inf === 'infected' && c.inf === 'detected') pop(n.id, 'detect');
         if (p.inf !== 'isolated' && c.inf === 'isolated') pop(n.id, 'isolate');
         if (p.inf !== 'clean' && c.inf === 'clean') pop(n.id, 'clean');
@@ -943,10 +1127,13 @@
     const id = G.panel.id, o = G.promptOpts[i];
     const n = G.sim.nodes[id];
     if (!n || !G.sim.active(n) || n.cool) return;
-    const outcome = o && G.sim.assign(id, o);
+    const sim = G.sim, before = sim.ai && o ? { known: new Set(sim.ai.known), scanned: new Set(sim.ai.scanned) } : null;
+    const outcome = o && sim.assign(id, o);
     if (!outcome) return;
     closePanel();
     if (outcome === 'failed' || outcome === 'gone') pop(id, 'fail');
+    if (before && o.skill === 'recon') radarFx(id, [...sim.ai.known].filter((x) => !before.known.has(x)));
+    if (before && o.skill === 'scan') probeFx(id, [...sim.ai.scanned].filter((x) => !before.scanned.has(x) && x !== id));
     render(); // show the effect in this frame
   }
 
@@ -978,6 +1165,8 @@
     cancelAim();
     const outcome = G.sim.assign(a.id, o);
     if (outcome === 'failed' || outcome === 'gone') pop(a.id, 'fail');
+    if (outcome === 'infected') G.playerCap = tid; // your own pick: a stronger hit
+    if (outcome === 'failed') missFx(a.id, tid);
     render();
   }
 

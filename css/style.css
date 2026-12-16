@@ -373,15 +373,16 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .sk-lines path { fill: none; stroke: var(--line); stroke-width: 2; }
 .sk-lines path.own { stroke: var(--poison-dark); }
 .sk-node { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; display: grid; place-items: center; padding: 0;
-  background: var(--surface); border: 2px dashed #4A515D; color: var(--text); --sk-bg: var(--surface); transition: transform .12s; }
+  background: var(--surface); border: 2px solid #3A404B; color: var(--grey); --sk-bg: var(--surface); transition: transform .12s, color .12s; }
 .sk-node svg { width: 28px; height: 28px; }
 .sk-node.own { border: 2px solid var(--poison); background: var(--poison-dark); --sk-bg: var(--poison-dark); color: #fff; }
-.sk-node.locked { color: var(--grey); border-color: var(--line); }
-.sk-node.locked svg { opacity: .45; }
-.sk-node .sk-lock { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
-.sk-node .sk-lock svg { width: 12px; height: 12px; opacity: 1; }
+.sk-node.locked { border-color: var(--line); }
+.sk-node.locked svg { opacity: .4; }
+.sk-node .sk-lock { position: absolute; right: -5px; bottom: -5px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); border: 1px solid #3A404B; display: grid; place-items: center; color: var(--text); }
+.sk-node .sk-lock svg { width: 13px; height: 13px; opacity: 1; }
 .sk-node.sel { box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--idea); }
 .sk-node:hover { transform: scale(1.06); }
+.sk-node:not(.own):not(.locked):hover, .sk-node.sel:not(.own):not(.locked) { color: var(--muted); }
 /* detail */
 .sk-detail { width: clamp(220px, 32vw, 320px); flex: none; align-self: flex-start; display: grid; gap: 12px; padding: 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
 .sk-detail p { color: var(--muted); font-size: 14px; }

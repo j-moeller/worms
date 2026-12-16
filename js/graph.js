@@ -60,9 +60,8 @@
     detail: 'M-4.5 -5A4.5 4.5 0 1 0 4.5 -5A4.5 4.5 0 1 0 -4.5 -5Z M6 -11.5h.01',
   };
 
-  /* Server: a database cylinder of stacked discs. Every ring doubles the compute:
-   * 1 ring = 8 CU (mail, web, VPN …), 2 rings = 16 CU (backend), 3 rings = 32 CU (GPU backend).
-   * More rings make the cylinder taller, so capacity reads even at small sizes. */
+  /* Database: a cylinder of stacked discs, one status light per disc. It was the server icon;
+   * kept for later (no node kind uses it now). */
   function cylinder(rings) {
     const n = rings + 1, h = 8.4, H = (n * h) / 2, rx = 15, ry = 4.5;
     const f = (v) => +v.toFixed(2);
@@ -78,12 +77,35 @@
       detail: Array.from({ length: n }, (_, k) => `M10 ${f(-H + (k + 0.5) * h + sag)}h.01`).join(' '),
     };
   }
-  ICONS.server1 = cylinder(1);
-  ICONS.server2 = cylinder(2);
-  ICONS.server3 = cylinder(3);
+  ICONS.database = cylinder(1);
+
+  /* Server: rounded boxes stacked on top of each other, a status light (circle) in each.
+   * Every extra box doubles the compute: 2 boxes = 8 CU (mail, web, VPN …), 3 boxes = 16 CU
+   * (backend), 4 boxes = 32 CU (GPU backend). More boxes make it taller, so capacity reads
+   * even at small sizes. */
+  function rack(units) {
+    const w = 16, h = 9, gap = 2.2, rr = 2.6, led = 1.9, H = units * h + (units - 1) * gap, y0 = -H / 2;
+    const f = (v) => +v.toFixed(2);
+    const top = (k) => y0 + k * (h + gap);
+    const box = (k) => {
+      const t = f(top(k)), b = f(top(k) + h);
+      return `M${-w + rr} ${t}H${w - rr}Q${w} ${t} ${w} ${f(t + rr)}V${f(b - rr)}Q${w} ${b} ${w - rr} ${b}H${-w + rr}Q${-w} ${b} ${-w} ${f(b - rr)}V${f(t + rr)}Q${-w} ${t} ${-w + rr} ${t}Z`;
+    };
+    const boxes = Array.from({ length: units }, (_, k) => box(k)).join(' ');
+    return {
+      scale: 0.95, ext: f(Math.hypot(w, H / 2)), top: f(-H / 2), bottom: f(H / 2),
+      sil: boxes,
+      line: boxes,
+      // the status light: a small circle near the right end of each box
+      detail: Array.from({ length: units }, (_, k) => { const cy = f(top(k) + h / 2), x = f(w - 5 - led); return `M${x} ${cy}a${led} ${led} 0 1 0 ${f(2 * led)} 0a${led} ${led} 0 1 0 ${f(-2 * led)} 0`; }).join(' '),
+    };
+  }
+  ICONS.server1 = rack(2);
+  ICONS.server2 = rack(3);
+  ICONS.server3 = rack(4);
   ICONS.server = ICONS.server1;
 
-  /* Icon of a node type: its kind, servers by capacity (rings). */
+  /* Icon of a node type: its kind, servers by capacity (stacked boxes). */
   function iconKey(typeId) {
     const t = WG.NODE_TYPES[typeId];
     if (t.kind !== 'server') return t.kind;

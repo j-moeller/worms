@@ -167,7 +167,7 @@
     ['router', 'Router', 'Router'],
     ['laptop', 'Laptop', 'Laptop / PC'],
     ['server1', 'Server', 'Server (mail, web, VPN …)'],
-    ['server3', 'Backend', 'Backend server: every ring doubles the compute'],
+    ['server3', 'Backend', 'Backend server: every extra box doubles the compute'],
   ];
   function legendHtml(short) {
     return LEGEND.map(([k, s, l]) => `<span class="lg">${shapeIcon(k, 'grey')}${esc(short ? s : l)}</span>`).join('');

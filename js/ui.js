@@ -94,6 +94,19 @@
   }
   document.addEventListener('pointerdown', tryLockLandscape, { once: true });
 
+  /* every button answers a tap: a ripple spreads from the finger */
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.btn, .pane, .level, .icon-btn, .opt-btn, .tbtn, .tact, .seg-ctl button, .sk-tabs button');
+    if (!b || b.disabled || reduceMotion) return;
+    if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
+    const r = b.getBoundingClientRect(), d = 2.2 * Math.max(r.width, r.height);
+    const wrap = document.createElement('span');
+    wrap.className = 'rip-wrap';
+    wrap.innerHTML = `<span class="rip" style="width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px"></span>`;
+    b.appendChild(wrap);
+    setTimeout(() => wrap.remove(), 600);
+  });
+
   /* ---------- screen plumbing ---------- */
   let cleanup = null;
   function show(html, bind) {
@@ -140,7 +153,8 @@
           <button class="pane ai" id="go-ai">${aiDeco}<h3>AI-Worm</h3></button>
         </div>
       </div>`, () => {
-      $('#go-worm').onclick = wormLevelScreen;
+      // the first time, the tutorial starts right away; after that, the level list
+      $('#go-worm').onclick = () => { if (!P.tutorialSeen && WG.tutorial) { P.tutorialSeen = true; WG.tutorial.start(); } else wormLevelScreen(); };
       $('#go-ai').onclick = aiLevelScreen;
       $('#skills').onclick = () => skillsScreen(startScreen);
       $('#menu').onclick = menuDrawer;
@@ -1153,6 +1167,6 @@
     });
   }
 
-  WG.ui = { startScreen, get game() { return G; }, get progress() { return P; }, openPanel };
+  WG.ui = { startScreen, show, get game() { return G; }, get progress() { return P; }, openPanel };
   startScreen();
 })();

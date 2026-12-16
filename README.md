@@ -16,6 +16,7 @@ For now, progress is kept in memory only: reloading the page starts from scratch
 | `js/sim.js` | Simulation engine (§7, §8), no DOM: also runs in Node, e.g. for balancing |
 | `js/graph.js` | Network graph: machine kinds and shapes, edges (each machine to its segment's router), force layout fitted to the screen's shape, label placement. No DOM |
 | `js/ui.js` | Screens, graph rendering, game loop, right-hand panel, progress |
+| `js/tutorial.js` | The staged first tutorial level: a scripted scene with speech bubbles, no simulation |
 | `css/style.css` | Dark "malicious" palette (§3), landscape layout |
 
 Headless example:
@@ -31,6 +32,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 - Start screen: two small panes, **Tutorial** and **AI-Worm** (picture and title only); Skills (brain icon) and the menu (modes, how to play, about, credits, reset) at the top.
 - **Level start (mission):** the level's network in the background, a semi-transparent mission card on top: machine types in the network with counts, the goal, the zero-day, INFECT.
+- **First tutorial level (staged, in progress):** the first tap on Tutorial starts it right away. A Welcome card (four short pages), then one laptop with speech bubbles: targets, the vulnerability bar, INFECT, three unknown "?" machines, *Discover new hosts* reveals a server, a router and a second laptop. It stops there for now. Later taps open the level list.
 - **Tutorial (worm):** 3 levels, all open, highlighted once played (compute goal reached). Each level starts with a fixed build (the one that wins it); the worm then spreads blindly on its own.
 - **AI-worm (campaign):** 3 sequential levels, unlocked by compute goals; wallet and a **Skills** screen: one tab per class (attack, stealth, reconnaissance, coordination), each a tree of icons. Tap an icon for its title, description, price and Buy. A skill can be bought once the skill above it is owned; the five start skills are the roots. The worm takes every owned skill into a level.
   Skills in four classes (attack, stealth, reconnaissance, coordination), each with a compute cost to run.

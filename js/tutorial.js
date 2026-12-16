@@ -1,0 +1,432 @@
+/* Tutorial: a staged first level that introduces the game one step at a time.
+ * No simulation runs here: every step is scripted and waits for the player.
+ * Depends on graph.js (machine shapes) and ui.js (screens, WG.ui.show). */
+(function () {
+  'use strict';
+  const WG = window.WG;
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const HOLE = '#FF9F45'; // the first hole colour on the map
+  const ARC_GAP = 7;
+  // the network: the first laptop, then what reconnaissance finds
+  const NET = [
+    { id: 'lap-01', icon: 'laptop', x: 300, y: 300 },
+    { id: 'rt-01', icon: 'router', x: 525, y: 272 },
+    { id: 'srv-01', icon: 'server1', x: 735, y: 168 },
+    { id: 'lap-02', icon: 'laptop', x: 728, y: 392 },
+  ];
+  const LINKS = [['lap-01', 'rt-01'], ['rt-01', 'srv-01'], ['rt-01', 'lap-02']];
+  const FULL = { x: 0, y: 0, w: 1000, h: 560 };
+  const CLOSE_UP = { x: 300 - 360, y: 300 - 201.6, w: 720, h: 403.2 }; // the first laptop, zoomed in
+
+  const WELCOME = [
+    'Security means knowing what an attacker can do. You can only defend against what you understand.',
+    'Here you learn about network security: what a company network is made of, and how an attack moves through it.',
+    'To do that, you will play computer worms. And something new: how AI can become a new kind of threat.',
+    'But first, let’s start off easy.',
+  ];
+
+  const ICO = {
+    exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    infect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/></svg>',
+    radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg>',
+  };
+
+  const ease = {
+    out: (t) => 1 - Math.pow(1 - t, 3),
+    in: (t) => t * t * t,
+    inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+    back: (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+  };
+  const SPRING = 'cubic-bezier(.2,1.4,.4,1)';
+  const CANCEL = Symbol('cancel');
+  const quiet = (p) => p.catch((e) => { if (e !== CANCEL) throw e; }); // effects may outlive the screen
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+  function shapeIcon(icon) {
+    const sh = WG.shapeOf(icon), r = sh.r + 1;
+    return `<svg class="shape-ico" viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true"><g transform="scale(${sh.scale})"><path class="b" d="${sh.sil}"/><path class="o" d="${sh.line}"/><path class="dt" d="${sh.detail}"/></g></svg>`;
+  }
+  // bubble text: plain strings, {em: '…'} for a highlighted word, {icon: key} for a machine icon
+  const em = (t) => ({ em: t });
+  const icon = (k) => ({ icon: k });
+
+  function nodeSvg(n) {
+    const sh = WG.shapeOf(n.icon), R = sh.r + ARC_GAP;
+    return `<g class="nd clean" data-tn="${n.id}" transform="translate(${n.x} ${n.y})" opacity="0">
+      <g class="tin">
+        <circle class="fog-ring" r="15"/><text class="unknown-mark" y="5">?</text>
+        <g class="icon" transform="scale(${sh.scale})">
+          <path class="body" d="${sh.sil}"/>
+          <rect class="fill" clip-path="url(#tclip-${n.icon})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0"/>
+          <path class="outline" d="${sh.line}"/>
+          <path class="detail" d="${sh.detail}"/>
+        </g>
+        <g class="cves"></g>
+      </g>
+      <text class="nlabel" y="${(R + 18).toFixed(1)}" text-anchor="middle">${esc(n.id)}</text>
+    </g>`;
+  }
+
+  function start() {
+    const icons = [...new Set(NET.map((n) => n.icon))];
+    WG.ui.show(`
+      <div class="tut" id="tut">
+        <svg class="tut-map" id="tut-map" viewBox="${FULL.x} ${FULL.y} ${FULL.w} ${FULL.h}" preserveAspectRatio="xMidYMid meet" aria-label="Network">
+          <defs>${icons.map((k) => `<clipPath id="tclip-${k}"><path d="${WG.shapeOf(k).sil}"/></clipPath>`).join('')}</defs>
+          <g class="edges">${LINKS.map(([a, b]) => { const p = NET.find((n) => n.id === a), q = NET.find((n) => n.id === b); return `<line class="edge fog" data-tl="${a}|${b}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" opacity="0"/>`; }).join('')}</g>
+          <g class="nodes">${NET.map(nodeSvg).join('')}</g>
+          <g class="tfx"></g>
+        </svg>
+        <div class="tut-ui" id="tut-ui">
+          <button class="icon-btn tut-exit" id="tut-exit" aria-label="Leave tutorial">${ICO.exit}</button>
+        </div>
+      </div>`, () => {
+      const S = stage();
+      const onResize = () => S.relayout();
+      window.addEventListener('resize', onResize);
+      document.getElementById('tut-exit').onclick = () => WG.ui.startScreen();
+      script(S).catch((e) => { if (e !== CANCEL) throw e; });
+      return () => { S.alive = false; window.removeEventListener('resize', onResize); };
+    });
+  }
+
+  /* everything a step needs: timing, camera, coordinates, effects, bubbles and buttons */
+  function stage() {
+    const root = document.getElementById('tut');
+    const svg = document.getElementById('tut-map');
+    const ui = document.getElementById('tut-ui');
+    const fx = svg.querySelector('.tfx');
+    const S = { alive: true, root, svg, ui, fx, cam: Object.assign({}, CLOSE_UP), placed: new Set(), node: {} };
+    for (const n of NET) S.node[n.id] = Object.assign({ el: svg.querySelector(`[data-tn="${n.id}"]`), sh: WG.shapeOf(n.icon) }, n);
+
+    const check = () => { if (!S.alive) throw CANCEL; };
+    S.wait = (ms) => new Promise((r) => setTimeout(r, reduce ? Math.min(ms, 40) : ms)).then(check);
+    S.tween = (ms, fn, e = ease.out) => new Promise((res) => {
+      if (reduce || ms <= 0) { fn(1); res(); return; }
+      const t0 = performance.now();
+      const tick = (now) => {
+        if (!S.alive) { res(); return; }
+        const t = Math.max(0, Math.min(1, (now - t0) / ms)); // a frame can start just before t0
+        fn(e(t));
+        if (t < 1) requestAnimationFrame(tick); else res();
+      };
+      requestAnimationFrame(tick);
+    }).then(check);
+    S.clicked = (el) => new Promise((res) => { el.addEventListener('click', () => res(), { once: true }); }).then(check);
+
+    // camera: the svg viewBox
+    S.setCam = (c) => { S.cam = c; svg.setAttribute('viewBox', `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.w.toFixed(2)} ${c.h.toFixed(2)}`); S.relayout(); };
+    S.camTo = (to, ms) => { const from = Object.assign({}, S.cam); return S.tween(ms, (t) => S.setCam({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, w: from.w + (to.w - from.w) * t, h: from.h + (to.h - from.h) * t }), ease.inOut); };
+
+    // map ↔ screen (relative to the tutorial's own box)
+    S.toScreen = (x, y) => {
+      const m = svg.getScreenCTM(), r = root.getBoundingClientRect();
+      return { x: m.a * x + m.c * y + m.e - r.left, y: m.b * x + m.d * y + m.f - r.top, k: m.a };
+    };
+    S.toMap = (sx, sy) => {
+      const m = svg.getScreenCTM().inverse(), r = root.getBoundingClientRect();
+      const cx = sx + r.left, cy = sy + r.top;
+      return { x: m.a * cx + m.c * cy + m.e, y: m.b * cx + m.d * cy + m.f };
+    };
+    S.relayout = () => { for (const p of S.placed) p(); };
+    S.setCam(S.cam);
+
+    // a node's inner group: offset and scale for drops, pops and flips
+    S.pose = (n, { dy = 0, sx = 1, sy = 1 } = {}) => n.el.querySelector('.tin').setAttribute('transform', `translate(0 ${dy.toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`);
+    S.fill = (n, f) => {
+      const rect = n.el.querySelector('.fill'), sh = n.sh;
+      const h = (sh.bottom - sh.top + 2) * f;
+      rect.setAttribute('y', (sh.bottom + 1 - h).toFixed(1));
+      rect.setAttribute('height', h.toFixed(1));
+    };
+
+    // effects on the map
+    S.ring = (x, y, r0, r1, cls, ms, w = 3) => {
+      const c = svgEl('circle', { cx: x, cy: y, r: r0, class: 'tring ' + cls, 'stroke-width': w });
+      fx.appendChild(c);
+      return quiet(S.tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }, ease.out)
+        .finally(() => c.remove()));
+    };
+    S.burst = (x, y, cls, count = 14) => {
+      const all = [];
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + Math.random() * 0.4, d = 40 + Math.random() * 46, r = 2 + Math.random() * 2.6;
+        const p = svgEl('circle', { cx: x, cy: y, r, class: 'tspark ' + cls });
+        fx.appendChild(p);
+        all.push(quiet(S.tween(520 + Math.random() * 260, (t) => { p.setAttribute('cx', (x + Math.cos(a) * d * t).toFixed(1)); p.setAttribute('cy', (y + Math.sin(a) * d * t + 14 * t * t).toFixed(1)); p.setAttribute('opacity', (1 - t).toFixed(3)); }, ease.out).finally(() => p.remove())));
+      }
+      return Promise.all(all);
+    };
+    S.shake = () => { root.classList.remove('shake'); void root.offsetWidth; root.classList.add('shake'); };
+
+    /* speech bubble: anchored to a map point or an element; the text types itself */
+    S.say = async (anchor, dir, parts, { next = true } = {}) => {
+      const b = document.createElement('div');
+      b.className = `tbub ${dir}`;
+      b.setAttribute('role', 'status');
+      const html = parts.map((p) => {
+        if (typeof p === 'string') return [...p].map((ch) => `<span class="ch">${esc(ch)}</span>`).join('');
+        if (p.em) return `<b class="tem">${[...p.em].map((ch) => `<span class="ch">${esc(ch)}</span>`).join('')}</b>`;
+        return `<span class="ch tico">${shapeIcon(p.icon)}</span>`;
+      }).join('');
+      b.innerHTML = `<p>${html}</p>${next ? `<button class="tbtn tnext">Next ${ICO.next}</button>` : ''}`;
+      ui.appendChild(b);
+      const place = () => {
+        const a = anchor(), W = root.clientWidth, w = b.offsetWidth, h = b.offsetHeight;
+        const left = Math.max(12, Math.min(W - w - 12, a.x - w / 2));
+        b.style.left = left + 'px';
+        b.style.top = (dir === 'up' ? a.y - h - 16 : a.y + 16) + 'px';
+        b.style.setProperty('--tail', Math.max(22, Math.min(w - 22, a.x - left)) + 'px');
+      };
+      place();
+      S.placed.add(place);
+      b.animate([{ opacity: 0, transform: `translateY(${dir === 'up' ? 14 : -14}px) scale(.7)` }, { opacity: 1, transform: 'none' }],
+        { duration: reduce ? 1 : 420, easing: SPRING });
+      // type the text; a tap on the bubble shows it all at once
+      const chars = [...b.querySelectorAll('.ch')];
+      let i = 0, skip = false;
+      b.addEventListener('pointerdown', () => { skip = true; });
+      await S.wait(160);
+      while (i < chars.length) {
+        const k = skip || reduce ? chars.length : i + 2;
+        for (; i < Math.min(k, chars.length); i++) chars[i].classList.add('on');
+        if (i < chars.length) await S.wait(22);
+      }
+      const btn = b.querySelector('.tnext');
+      const handle = {
+        el: b,
+        next: async () => { btn.classList.add('show'); btn.focus({ preventScroll: true }); await S.clicked(btn); buzz(8); },
+        close: () => {
+          S.placed.delete(place);
+          const out = b.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }], { duration: reduce ? 1 : 180, easing: 'ease-in', fill: 'forwards' });
+          return out.finished.then(() => b.remove(), () => b.remove());
+        },
+      };
+      return handle;
+    };
+    // move the camera so a machine (with its name) sits clear above an element, e.g. a bubble
+    S.keepAbove = (n, el) => {
+      const p = S.toScreen(n.x, n.y), o = root.getBoundingClientRect();
+      const bottom = p.y + (n.sh.r + ARC_GAP + 26) * p.k, top = el.getBoundingClientRect().top - o.top - 14;
+      return bottom > top ? S.camTo(Object.assign({}, S.cam, { y: S.cam.y + (bottom - top) / p.k }), 520) : Promise.resolve();
+    };
+    S.atNode = (n, pad = 6) => () => { const p = S.toScreen(n.x, n.y); return { x: p.x, y: p.y - (n.sh.r + ARC_GAP + pad) * p.k }; };
+    S.atEl = (el, side) => () => { const r = el.getBoundingClientRect(), o = root.getBoundingClientRect(); return { x: r.left + r.width / 2 - o.left, y: (side === 'top' ? r.top : r.bottom) - o.top }; };
+
+    /* a big action button at the bottom */
+    S.action = async (label, ico) => {
+      const btn = document.createElement('button');
+      btn.className = 'tact';
+      btn.innerHTML = `${ico}<span>${esc(label)}</span>`;
+      ui.appendChild(btn);
+      btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING });
+      await S.wait(380);
+      btn.classList.add('ready');
+      btn.focus({ preventScroll: true });
+      return btn;
+    };
+    S.collapse = (btn) => {
+      btn.classList.remove('ready');
+      btn.disabled = true;
+      const a = btn.animate([{ transform: 'translate(-50%, 0) scale(1)', opacity: 1 }, { transform: 'translate(-50%, 0) scale(1.15)', opacity: 0.9, offset: 0.35 }, { transform: 'translate(-50%, 30%) scale(.5)', opacity: 0 }],
+        { duration: reduce ? 1 : 340, easing: 'ease-in', fill: 'forwards' });
+      return a.finished.then(() => btn.remove(), () => btn.remove());
+    };
+    return S;
+  }
+
+  /* ---------- the script ---------- */
+  async function script(S) {
+    const lap = S.node['lap-01'];
+    await S.wait(350);
+    await welcome(S);
+
+    // one grey laptop
+    await dropIn(S, lap);
+    await S.wait(300);
+    let b = await S.say(S.atNode(lap), 'up', ['As a computer worm, these are your targets: laptops ', icon('laptop'), ', servers ', icon('server1'), ' and other devices ', icon('printer'), '.']);
+    await b.next(); await b.close();
+
+    // the vulnerability bar
+    const bar = await vulnBar(S, lap);
+    b = await S.say(S.atEl(bar, 'bottom'), 'down', ['A worm spreads from computer to computer by exploiting ', em('vulnerabilities'), ' that have not been fixed yet.']);
+    await b.next(); await b.close();
+
+    // infect
+    const go = await S.action('INFECT', ICO.infect);
+    b = await S.say(S.atEl(go, 'top'), 'up', ['You found a vulnerability and are able to infect your first computer.'], { next: false });
+    const hit = S.clicked(go); // a click during the camera move still counts
+    await S.keepAbove(lap, b.el);
+    await hit;
+    buzz(12);
+    const r = go.getBoundingClientRect(), o = S.root.getBoundingClientRect();
+    const from = { x: r.left + r.width / 2 - o.left, y: r.top + r.height / 2 - o.top };
+    b.close(); S.collapse(go);
+    await infect(S, lap, from);
+
+    // the network around it, still unknown
+    await unknownNeighbours(S);
+    await S.wait(800);
+    b = await S.say(S.atNode(lap), 'up', ['You infected your first computer! Do ', em('reconnaissance'), ' to find out more about the network.'], { next: false });
+    const disc = await S.action('DISCOVER NEW HOSTS', ICO.radar);
+    await S.clicked(disc);
+    buzz(10);
+    b.close(); S.collapse(disc);
+    await discover(S, lap);
+  }
+
+  /* the welcome card: one short page at a time */
+  async function welcome(S) {
+    const m = document.createElement('div');
+    m.className = 'tut-modal';
+    m.innerHTML = `<div class="tcard" role="dialog" aria-modal="true" aria-labelledby="tw-h">
+      <h1 id="tw-h">Welcome</h1>
+      <div class="tpage"><p></p></div>
+      <div class="tfoot"><span class="tdots">${WELCOME.map(() => '<i></i>').join('')}</span><button class="tbtn primary" id="tw-next">Next ${ICO.next}</button></div>
+    </div>`;
+    S.ui.appendChild(m);
+    const card = m.querySelector('.tcard'), page = m.querySelector('.tpage'), btn = m.querySelector('#tw-next'), dots = [...m.querySelectorAll('.tdots i')];
+    m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 320 });
+    card.animate([{ opacity: 0, transform: 'translateY(30px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: reduce ? 1 : 620, easing: SPRING });
+    for (let i = 0; i < WELCOME.length; i++) {
+      const p = document.createElement('p');
+      p.innerHTML = WELCOME[i].split(' ').map((w, j) => `<span class="tw" style="--i:${j}">${esc(w)}</span>`).join(' ');
+      page.replaceChildren(p);
+      dots.forEach((d, j) => { d.classList.toggle('on', j <= i); d.classList.toggle('cur', j === i); });
+      btn.innerHTML = i === WELCOME.length - 1 ? `Start ${ICO.next}` : `Next ${ICO.next}`;
+      btn.focus({ preventScroll: true });
+      await S.clicked(btn);
+      buzz(8);
+      if (i < WELCOME.length - 1) await p.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-28px)' }], { duration: reduce ? 1 : 180, easing: 'ease-in', fill: 'forwards' }).finished;
+    }
+    card.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.06)' }], { duration: reduce ? 1 : 260, easing: 'ease-in', fill: 'forwards' });
+    await m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 320, fill: 'forwards' }).finished;
+    m.remove();
+  }
+
+  /* a machine falls into place */
+  async function dropIn(S, n) {
+    n.el.setAttribute('opacity', '1');
+    S.pose(n, { dy: -46, sx: 0.6, sy: 0.6 });
+    await S.tween(620, (t) => S.pose(n, { dy: -46 * (1 - t), sx: 0.6 + 0.4 * t, sy: 0.6 + 0.4 * t }), ease.back);
+    S.ring(n.x, n.y, n.sh.r, n.sh.r * 3.2, 'soft', 700, 2);
+  }
+
+  /* the vulnerability bar slides in; the laptop shows the hole */
+  async function vulnBar(S, n) {
+    const bar = document.createElement('div');
+    bar.className = 'tut-vulns';
+    bar.innerHTML = `<span class="lbl">Vulnerabilities</span><span class="tv"><i class="tv-pip" style="--c:${HOLE}"></i>Floodgate</span>`;
+    S.ui.appendChild(bar);
+    await bar.animate([{ transform: 'translate(-50%, -140%)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING }).finished;
+    // the hole on the machine, with a ping
+    const R = n.sh.r + ARC_GAP, a = (14 * Math.PI) / 180;
+    const px = R * Math.cos(a), py = R * Math.sin(a);
+    const g = n.el.querySelector('.cves');
+    const pip = svgEl('circle', { class: 'cpip', cx: px.toFixed(1), cy: py.toFixed(1), r: 0, style: `--c:${HOLE}` });
+    const ping = svgEl('circle', { class: 'tping', cx: px.toFixed(1), cy: py.toFixed(1), r: 4, style: `--c:${HOLE}` });
+    g.append(ping, pip);
+    bar.querySelector('.tv-pip').classList.add('ping');
+    await S.tween(420, (t) => pip.setAttribute('r', (3.6 * t).toFixed(2)), ease.back);
+    S.ring(n.x + px, n.y + py, 3, 22, 'hole', 650, 2);
+    await S.wait(250);
+    return bar;
+  }
+
+  /* the worm travels from the button to the laptop and takes it over */
+  async function infect(S, n, from) {
+    const p0 = S.toMap(from.x, from.y), p1 = { x: n.x, y: n.y };
+    const c = { x: (p0.x + p1.x) / 2 + 70, y: Math.min(p0.y, p1.y) - 110 };
+    const dot = svgEl('circle', { class: 'tpkt', r: 7, cx: p0.x, cy: p0.y });
+    S.fx.appendChild(dot);
+    let last = 0;
+    await S.tween(640, (t) => {
+      const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x;
+      const y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y;
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
+      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'ttrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }); S.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
+    }, ease.in);
+    dot.remove();
+    // impact
+    buzz(25);
+    S.shake();
+    S.root.classList.add('hit');
+    setTimeout(() => S.root.classList.remove('hit'), 900);
+    // the hole is used: holes only show on clean machines
+    const holes = [...n.el.querySelectorAll('.cves > *')];
+    quiet(S.tween(300, (t) => holes.forEach((h) => h.setAttribute('opacity', (1 - t).toFixed(2))), ease.out).then(() => holes.forEach((h) => h.remove())));
+    const bp = S.root.querySelector('.tv-pip.ping');
+    if (bp) bp.classList.remove('ping');
+    n.el.setAttribute('class', 'nd captured');
+    S.ring(n.x, n.y, n.sh.r, n.sh.r * 5, 'blood', 800, 6);
+    S.ring(n.x, n.y, n.sh.r, n.sh.r * 3, 'flash', 450, 3);
+    S.burst(n.x, n.y, 'blood', 16);
+    await S.tween(220, (t) => S.pose(n, { sx: 1 + 0.25 * Math.sin(t * Math.PI), sy: 1 + 0.25 * Math.sin(t * Math.PI) }), ease.out);
+    await S.tween(650, (t) => S.fill(n, t), ease.out);
+    plus(S, n);
+    await S.wait(350);
+  }
+  function plus(S, n) {
+    const g = svgEl('g', { class: 'tplus' });
+    g.innerHTML = '<circle r="10"/><path d="M0-5.5v11M-5.5 0h11"/>';
+    S.fx.appendChild(g);
+    const y0 = n.y - n.sh.r - 16;
+    quiet(S.tween(1300, (t) => { g.setAttribute('transform', `translate(${n.x} ${(y0 - 30 * t).toFixed(1)}) scale(${Math.min(1, t * 5).toFixed(2)})`); g.setAttribute('opacity', (t < 0.7 ? 1 : (1 - t) / 0.3).toFixed(2)); }, ease.out)
+      .finally(() => g.remove()));
+  }
+
+  /* zoom out: three unknown machines are linked to the laptop */
+  async function unknownNeighbours(S) {
+    const others = NET.slice(1).map((n) => S.node[n.id]);
+    const cam = S.camTo(FULL, 1100);
+    await S.wait(300);
+    const lines = [...S.svg.querySelectorAll('[data-tl]')];
+    const draws = lines.map((ln, i) => S.wait(i * 160).then(() => {
+      const len = Math.hypot(ln.x2.baseVal.value - ln.x1.baseVal.value, ln.y2.baseVal.value - ln.y1.baseVal.value);
+      ln.setAttribute('opacity', '1');
+      ln.style.strokeDasharray = `${len} ${len}`;
+      return S.tween(520, (t) => { ln.style.strokeDashoffset = (len * (1 - t)).toFixed(1); }, ease.out).then(() => { ln.style.strokeDasharray = ''; ln.style.strokeDashoffset = ''; });
+    }));
+    const pops = others.map((n, i) => S.wait(260 + i * 180).then(() => {
+      n.el.setAttribute('class', 'nd unknown');
+      n.el.setAttribute('opacity', '1');
+      S.ring(n.x, n.y, 8, 34, 'soft', 600, 2);
+      return S.tween(520, (t) => S.pose(n, { sx: t, sy: t }), ease.back);
+    }));
+    await Promise.all([cam, ...draws, ...pops]);
+  }
+
+  /* reconnaissance: a radar pulse; each machine shows what it is as the pulse reaches it */
+  async function discover(S, lap) {
+    const others = NET.slice(1).map((n) => S.node[n.id]);
+    const far = Math.max(...others.map((n) => Math.hypot(n.x - lap.x, n.y - lap.y))) + 60;
+    const SWEEP = 1500;
+    for (let i = 0; i < 3; i++) quiet(S.wait(i * 240).then(() => S.ring(lap.x, lap.y, lap.sh.r, far, 'radar', SWEEP, 3)));
+    S.ring(lap.x, lap.y, lap.sh.r, lap.sh.r * 2.2, 'blood', 500, 4);
+    await Promise.all(others.map(async (n) => {
+      const d = Math.hypot(n.x - lap.x, n.y - lap.y);
+      await S.wait(SWEEP * ease.out(d / far) * 0.55);
+      await reveal(S, n);
+    }));
+    for (const ln of S.svg.querySelectorAll('[data-tl]')) ln.classList.remove('fog');
+  }
+  async function reveal(S, n) {
+    await S.tween(150, (t) => S.pose(n, { sx: 1 - t, sy: 1 + 0.1 * t }), ease.in);
+    n.el.setAttribute('class', 'nd clean');
+    S.ring(n.x, n.y, n.sh.r, n.sh.r * 2.6, 'flash', 500, 3);
+    const label = n.el.querySelector('.nlabel');
+    label.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: reduce ? 1 : 420, delay: 120, fill: 'backwards', easing: 'ease-out' });
+    await S.tween(460, (t) => S.pose(n, { sx: t, sy: 1.1 - 0.1 * t }), ease.back);
+  }
+
+  WG.tutorial = { start };
+})();

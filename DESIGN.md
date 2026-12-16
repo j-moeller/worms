@@ -8,6 +8,7 @@
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
 > - **Screens (prototype):** a small two-pane start screen (Tutorial / AI-Worm); the Skills screen is an icon skill tree with one tab per class and no carry choice (every owned skill is taken along); the briefing is replaced by a mission card over the level's network; the machine menu shows only icon, name, type, the prompt (if any) and compute power. Tutorial levels use a fixed build (§4.1, §4.5, §4.6).
+> - **Two-step reconnaissance and map targeting (AI-worm):** *Discover hosts* reveals machines (fog of war); *Discover vulnerabilities* then shows the holes on known machines in this and linked segments. Exploit and Self-replicating prompt only reach machines whose vulnerabilities were discovered. Each is one button in the prompt; the player then picks the target on the map: viable machines get a ring, all others turn grey, a click anywhere else (or Escape) cancels. Without a viable machine the button is greyed out (§4.6, §7.9.2, §7.10).
 > - **Map:** network segments are dashed boxes; every known vulnerability has a colour, and clean machines show a dot for each hole the worm could use there (hollow once patched). No countdown clocks on the map (§3.3, §3.5).
 > - **Detection is a daily draw.** A machine's suspicion is the **chance** that the defenders notice something when they look at it once a day. Suspicion has two parts:
 >   - a **base** that follows the compute in use right now;
@@ -138,7 +139,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Offline | Any state at 30 % opacity | Moon badge |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
 | Compute setting (AI-worm) | `poison` | 0–3 small bars under the node (Off / Low / Medium / High) |
-| **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the suspicion ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see. |
+| **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the suspicion ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see; in AI-worm mode only once a copy has run *Discover vulnerabilities* there. |
 
 **Network segments** are dashed rounded boxes behind the machines, with the segment's name on the top border. Routers between segments sit outside the boxes. The layout keeps each segment a compact cluster and the boxes apart.
 
@@ -256,13 +257,13 @@ The **Skills** screen (brain icon; on the start screen and the AI-Worm level sel
 - One **tab** per class (§7.10): attack, stealth, reconnaissance, coordination.
 - Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be bought once that one is owned. Owned skills are solid green, buyable ones dashed, locked ones dim with a lock.
 - Tapping an icon shows its **title, description, price and Buy** (or *Owned*). Buy is disabled while the wallet is short or the skill is locked.
-- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond four adds suspicion and lowers the replication chance, so buying is the trade-off.
+- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the five start skills adds suspicion and lowers the replication chance, so buying is the trade-off.
 
 | Class | Tree |
 |---|---|
 | Attack | Exploit → Self-replicating prompt, Steal credentials, Autonomous spreading, Exploit kit: printers → Exploit kit: smart TVs, Exploit kit: routers → Exploit firewall |
 | Stealth | Lie low → Low profile → Re-code; Lie low → Ticket flood → Decoy; Lie low → Mail to spam |
-| Reconnaissance | Recon → Research vulnerability |
+| Reconnaissance | Discover hosts → Discover vulnerabilities → Research vulnerability |
 | Coordination | Message board → Efficient scheduling |
 
 ### 4.5 Level briefing
@@ -331,8 +332,8 @@ No suspicion breakdown, software list, network details or explanatory text; hole
 │ ▭ ws-01                        ✕ │
 │ Developer workstation            │
 │ ◎ ATTACK                         │
-│ │ Exploit gpu-01        ⚡6 ≈1.2 d│  one option per target
-│ │ Exploit lap-02        ⚡6 ≈1.2 d│
+│ │ ● Exploit             ⚡6 ≈1.2 d│  one button; then pick the target
+│ │   2 machines                   │  on the map (viable ones ringed)
 │ ◌ STEALTH                        │
 │ │ Lie low               ⚡3 ≈0.6 d│
 │ │ Re-code   (only once found)    │  greyed out, with the reason
@@ -818,12 +819,12 @@ This is the stealth-vs-compute trade-off. Turning the GPU server to High makes t
 #### 7.9.2 LLM prompts & skill costs
 
 - **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it. There is no timer: an unanswered copy keeps earning compute and simply waits.
-- **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Self-replicating prompt list one option per reachable target, best target first.
-- **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Recon reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
-- **Cost = impact.** Cheap, small effects (Recon, Lie low: 3) recharge quickly; big ones (Re-code: 24, Research: 40) keep the copy busy for a long time. That is the price of a strong move, and the reason to put strong skills on strong machines.
+- **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Self-replicating prompt are one button each (greyed out without a viable machine). Choosing one closes the menu and switches the map to target picking: machines with a discovered hole this copy can use get a ring, all others turn grey. Tapping a ringed machine runs the skill there with the most reliable hole; a tap anywhere else, or Escape, cancels.
+- **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Discover hosts reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
+- **Cost = impact.** Cheap, small effects (Discover hosts, Lie low: 3) recharge quickly; big ones (Re-code: 24, Research: 40) keep the copy busy for a long time. That is the price of a strong move, and the reason to put strong skills on strong machines.
 - **Pooled skills.** After Re-code and Research the copy recharges with the compute of its whole board network. On top of that, each has a worm-wide cooldown (§11.1), so a large worm cannot fire them back to back.
 - Recharging does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
-- **Payload weight.** Every carried skill beyond four (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
+- **Payload weight.** Every carried skill beyond the five start skills (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
 
 #### 7.9.3 Decentralised knowledge & message boards
 
@@ -877,9 +878,9 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 **Skills are what the LLM prompts offer.**
 
-- The AI-worm starts the campaign with four skills (Exploit, Recon, Lie low, Message board).
+- The AI-worm starts the campaign with five skills (Exploit, Discover hosts, Discover vulnerabilities, Lie low, Message board).
 - More skills are bought on the **Skills** screen with compute from the wallet. Every purchase is permanent for the campaign.
-- Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond four weighs on the worm (§7.9.2).
+- Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond the five start skills weighs on the worm (§7.9.2).
 
 Every skill belongs to one **class**:
 
@@ -887,7 +888,7 @@ Every skill belongs to one **class**:
 |---|---|---|
 | **Attack** | Spread to new machines | Exploit, Self-replicating prompt, Steal credentials, Autonomous spreading, Exploit firewall, exploit kits |
 | **Stealth** | Stay hidden, slow the defenders | Lie low, Decoy, Ticket flood, Mail to spam, Re-code, Low profile |
-| **Reconnaissance** | Find machines and weaknesses | Recon, Research vulnerability |
+| **Reconnaissance** | Find machines and weaknesses | Discover hosts, Discover vulnerabilities, Research vulnerability |
 | **Coordination** | Copies working together | Message board, Efficient scheduling |
 
 Coordination is the fourth class: command and control does not fit attack, stealth or reconnaissance. (It could be folded into reconnaissance if three classes read better.)
@@ -915,12 +916,13 @@ interface Skill {
 }
 ```
 
-**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Self-replicating prompt 8, Steal credentials 14, Autonomous spreading 16, Lie low 3, Decoy 8, Ticket flood 10, Mail to spam 12, Re-code 24, Recon 3, Research 40, Message board 8):
+**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Self-replicating prompt 8, Steal credentials 14, Autonomous spreading 16, Lie low 3, Decoy 8, Ticket flood 10, Mail to spam 12, Re-code 24, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
 
 | Skill | Kind | Price (CU) | Offered when | Effect | Teaches |
 |---|---|---|---|---|---|
-| Exploit | action | start | A known, reachable node runs software with a vulnerability this offspring knows | Infection attempt (+20 % reliability); the new offspring inherits knowledge and variant | Exploitation, lateral movement |
-| Recon | action | start | Always | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
+| Exploit | action | start | A known, reachable node whose vulnerabilities were discovered runs software with a vulnerability this offspring knows; the player picks the node on the map | Infection attempt (+20 % reliability); the new offspring inherits knowledge and variant | Exploitation, lateral movement |
+| Discover hosts | action | start | Unknown nodes in its own or linked segments | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
+| Discover vulnerabilities | action | start | Known clean nodes in its own or linked segments that are not scanned yet | Shows the holes on known nodes in its own and linked segments (dots on the map); Exploit and Self-replicating prompt only target scanned nodes. +5 activity | Vulnerability scanning |
 | Lie low | action | start | The copy has activity suspicion to wipe | −30 activity suspicion on this node (the compute base only drops by turning compute down) | Stealth |
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Autonomous spreading | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
@@ -931,7 +933,7 @@ interface Skill {
 | Steal credentials | action | 60 | Node is the AD server | `domainControl` (§7.4.2) | Why AD is the "keys to the kingdom" |
 | Hijack deployment | action | 60 | Node is the management server | `softwareDeploy` | Abusing legitimate admin tools |
 | Poison repository | action | 80 | Node is the git server | `codeHub` | Supply-chain attacks |
-| Research vulnerability | action | 150 | Used CU ≥ 10; software seen on a known node | New zero-day (a new movement option), known only to this offspring (§7.9.3); Contained bar −10 % once the incident is *Found* | AI-assisted vulnerability discovery; why GPUs matter |
+| Research vulnerability | action | 150 | Used CU ≥ 10; software seen on a scanned node | New zero-day (a new movement option), known only to this offspring (§7.9.3); Contained bar −10 % once the incident is *Found* | AI-assisted vulnerability discovery; why GPUs matter |
 | Decoy | action | 40 | Incident is at least *Suspicion raised* | This node becomes deliberately loud and ties up one analyst for 3 days. The investigation meter or Contained bar fills more slowly, but the node will most likely be cleaned. | Distraction; limited security staff |
 | Ticket flood | action | 30 | Incident is at least *Weird behaviour* | Fake alerts from many nodes: the meter or bar −5 %, and +10 heat on every node that syncs with a board | Alert fatigue |
 | Mail to spam | action | 50 | Node is the mail server | For 5 days, security alerts and vendor advisories land in spam: the meter or bar fills at half speed, and patch rollouts (§7.7) are delayed by 3 days. Very noisy on the mail server. | Abusing mail infrastructure; why alert channels matter |
@@ -1272,7 +1274,7 @@ p     = v.reliability × AI bonus (§7.9)
   - `random`: any node in a reachable segment, whether or not the attempt is valid;
   - `local`: same segment first;
   - `hubs`: servers first.
-- **AI-worm:** an *Exploit* decision targets one known node, using a vulnerability that the thinking offspring knows. Nodes with *Autonomous spreading* scan like a worm (`random`, aggression 1) with what they know.
+- **AI-worm:** an *Exploit* decision targets one known, scanned node (picked on the map), using a vulnerability that the thinking offspring knows. Nodes with *Autonomous spreading* scan like a worm (`random`, aggression 1) with what they know.
 - **Invalid attempts** (wrong software, blocked channel) still create **noise on the source node**. This is blind scanning.
 - **Roles** (§7.4.2) create extra attempts that don't need a vulnerability: `credentials`, `deployment` and `supplyChain`.
 

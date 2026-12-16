@@ -81,8 +81,9 @@
     mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
     recode: { name: 'Re-code', cls: 'stealth', kind: 'action', cost: 24, price: 600, info: 'Once found: rewrite the worm into a new variant, pushes the Contained bar back. Boards pool compute for it.' },
     lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: '−25 % noise everywhere.' },
-    recon: { name: 'Recon', cls: 'recon', kind: 'action', cost: 3, price: 0, info: 'Look around: reveals machines in this and linked segments.' },
-    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a new zero-day in software seen nearby. Boards pool compute for it.' },
+    recon: { name: 'Discover hosts', cls: 'recon', kind: 'action', cost: 3, price: 0, info: 'Reveals machines in this and linked segments.' },
+    scan: { name: 'Discover vulnerabilities', cls: 'recon', kind: 'action', cost: 4, price: 0, info: 'Finds the holes on known machines in this and linked segments.' },
+    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a new zero-day in software scanned nearby. Boards pool compute for it.' },
     board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, price: 0, info: 'Connected copies share findings, pool compute and earn more. Boards draw suspicion.' },
     efficient: { name: 'Efficient scheduling', cls: 'coord', kind: 'passive', cost: 0, price: 500, info: '+25 % earned compute.' },
   };
@@ -92,12 +93,12 @@
     recon: { name: 'Reconnaissance', info: 'Find machines and weaknesses' },
     coord: { name: 'Coordination', info: 'Copies working together' },
   };
-  WG.START_SKILLS = ['exploit', 'recon', 'lieLow', 'board'];
+  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'lieLow', 'board'];
   // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
   WG.SKILL_PARENT = {
     prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
     lowProfile: 'lieLow', recode: 'lowProfile', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
-    research: 'recon',
+    scan: 'recon', research: 'scan',
     efficient: 'board',
   };
 
@@ -116,8 +117,8 @@
     patchDelay: { fast: 0, normal: 3, slow: 14, never: Infinity },
     cleanupPerDay: 2,
     settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 },
-    // load: every skill a worm carries beyond the four it starts with makes it noisier and copies less reliably
-    loadBase: 4, loadNoisePer: 0.1, loadRelPer: 0.06,
+    // load: every skill a worm carries beyond the five it starts with makes it noisier and copies less reliably
+    loadBase: 5, loadNoisePer: 0.1, loadRelPer: 0.06,
     firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules after Found (AI-worm): board traffic stays inside a segment
     recodeCooldownDays: 5, researchCooldownDays: 3, // one copy at a time, then a pause: pooled skills cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,
@@ -252,7 +253,7 @@
       teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more noise.',
     },
     {
-      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 900,
+      id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 850,
       teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" on the Skills screen to use the Parrot zero-day.',
     },
     {

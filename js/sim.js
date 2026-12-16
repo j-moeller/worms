@@ -100,12 +100,12 @@
 
       // AI-worm state
       // each active copy is either waiting for a prompt (task null) or working on one skill (§7.9)
-      this.ai = this.mode === 'aiWorm' ? { known: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastRecode: -99, lastResearch: -99 } : null;
+      this.ai = this.mode === 'aiWorm' ? { known: new Set(), scanned: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastRecode: -99, lastResearch: -99 } : null;
 
       // patient zero
       const pz = this.nodes[level.entry[0]];
       this.infect(pz, null, level.zeroDay, true);
-      if (this.ai) this.reveal(pz.segs, false);
+      if (this.ai) { this.reveal(pz.segs, false); this.ai.scanned.add(pz.id); }
       this.event(`Patient zero: ${pz.id} (${pz.t.name}) infected with ${this.vulns[level.zeroDay].name}.`, 'infect');
     }
 
@@ -203,7 +203,7 @@
       T2.board = false; T2.autonomous = false; T2.credentials = false; T2.cool = null;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
-      if (this.ai) this.reveal(T2.segs, false);
+      if (this.ai) { this.reveal(T2.segs, false); this.ai.scanned.add(T2.id); }
       if (!silent) this.event(`${T2.id} infected${via && this.vulns[via] ? ' via ' + this.vulns[via].name : via ? ' (' + via + ')' : ''}.`, 'infect');
       if (T2.t.mon === 0 && !silent) this.card('iot', 'Nobody watches the printer', 'Printers, smart TVs and other embedded devices are rarely monitored and almost never patched. Malware can hide there for a long time.');
     }
@@ -540,6 +540,11 @@
       return Object.values(this.nodes).filter((n) => n.segs.some((s) => set.has(s)));
     }
     isKnown(n) { return !this.ai || this.ai.known.has(n.id); }
+    /** discover vulnerabilities: the holes of known machines in this and linked segments become visible */
+    scan(segs) {
+      for (const n of this.revealable(segs, true)) if (this.isKnown(n)) this.ai.scanned.add(n.id);
+    }
+    isScanned(n) { return !this.ai || this.ai.scanned.has(n.id); }
 
     /* ---------- prompts: act now, then recharge ----------
      * A copy that is not recharging waits for a prompt. The player picks any carried skill
@@ -553,7 +558,7 @@
       const has = (s) => this.skills.has(s);
       const add = (skill, extra = {}) => out.push(Object.assign({ skill, cls: WG.SKILLS[skill].cls, cost: WG.SKILLS[skill].cost, pooled: skill === 'recode' || skill === 'research' }, extra));
       const si = this.stateIdx();
-      const known = Object.values(this.nodes).filter((t) => this.isKnown(t));
+      const known = Object.values(this.nodes).filter((t) => this.isKnown(t) && this.isScanned(t));
       const targets = (prompt) => {
         const best = {};
         for (const vid of n.knows) {
@@ -565,12 +570,12 @@
       if (has('exploit')) {
         const ts = targets(false);
         if (ts.length) for (const [id, vid] of ts) add('exploit', { target: id, vuln: vid });
-        else add('exploit', { why: 'no reachable machine with a hole this copy knows' });
+        else add('exploit', { why: 'no discovered hole this copy can reach' });
       }
       if (has('prompt')) {
         const ts = targets(true);
         if (ts.length) for (const [id, vid] of ts) add('prompt', { target: id, vuln: vid });
-        else add('prompt', { why: 'no AI assistant reachable by mail' });
+        else add('prompt', { why: 'no discovered AI assistant reachable by mail' });
       }
       if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
       if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
@@ -581,6 +586,7 @@
       if (has('fwHole')) add('fwHole', !this.def.firewall ? { why: 'only once the defenders tighten the firewall' } : this.hasHole(n) ? { why: 'this segment already has a hole' } : { seg: n.segs[0] });
       if (has('recode')) add('recode', !this.def.found ? { why: 'only once the defenders have found you' } : this.pooledBusy(n, 'recode') || {});
       if (has('recon')) add('recon', this.revealable(n.segs, true).every((t) => this.isKnown(t)) ? { why: 'nothing new to find from here' } : {});
+      if (has('scan')) add('scan', this.revealable(n.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)) ? {} : { why: 'nothing new to scan from here' });
       if (has('research')) { const sw = this.researchTarget(n); add('research', !sw ? { why: 'no unknown software in sight' } : this.pooledBusy(n, 'research') || { software: sw }); }
       if (has('board')) add('board', n.board ? { why: 'already a message board' } : {});
       return out;
@@ -626,7 +632,7 @@
       const covered = new Set([...n.knows].map((v) => this.vulns[v].software));
       const seen = {};
       for (const t of Object.values(this.nodes)) {
-        if (!this.isKnown(t) || t.infection !== 'clean') continue;
+        if (!this.isScanned(t) || t.infection !== 'clean') continue;
         for (const s of t.stack) if (!covered.has(s)) seen[s] = (seen[s] || 0) + t.cu + 1;
       }
       const best = Object.entries(seen).sort((a, b) => b[1] - a[1])[0];
@@ -638,7 +644,8 @@
       switch (o.skill) {
         case 'exploit': return { title: `Exploit ${o.target}`, sub: `with ${v.name} · ${this.nodes[o.target].t.name}` };
         case 'prompt': return { title: `Mail a prompt to ${o.target}`, sub: `self-replicating · ${v.name}` };
-        case 'recon': return { title: 'Recon', sub: 'reveal nearby segments' };
+        case 'recon': return { title: 'Discover hosts', sub: 'reveal nearby segments' };
+        case 'scan': return { title: 'Discover vulnerabilities', sub: 'holes on known machines nearby' };
         case 'lieLow': return { title: 'Lie low', sub: 'wipe traces: −30 activity here' };
         case 'board': return { title: 'Promote to message board', sub: 'share findings, more compute' };
         case 'autonomous': return { title: 'Autonomous spreading', sub: 'scan on its own, like a worm' };
@@ -668,6 +675,10 @@
         case 'recon':
           this.reveal(n.segs, true); this.heat(n, 3 * k);
           this.event(`${n.id} looked around.`, 'ai');
+          break;
+        case 'scan':
+          this.scan(n.segs); this.heat(n, 5 * k);
+          this.event(`${n.id} scanned for holes.`, 'ai');
           break;
         case 'lieLow': n.activity = Math.max(0, n.activity - 30); n.suspicion = Math.min(100, n.base + n.activity); this.event(`${n.id} hid its traces.`, 'ai'); break;
         case 'board':

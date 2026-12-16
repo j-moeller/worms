@@ -394,3 +394,12 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .btn.buy:disabled { background: var(--surface-2); border-color: var(--line); color: var(--muted); }
 @media (max-height: 460px) { .sk-node { width: 50px; height: 50px; margin: -25px 0 0 -25px; } .sk-node svg { width: 24px; height: 24px; } .sk-tabs button { min-height: 38px; } }
 .chip.owned { border-color: var(--poison-dark); color: var(--poison); }
+
+/* picking a target for Exploit / prompt: targets ring, everything else greys out */
+.game.aiming .nd:not(.aim):not(.aim-src) { opacity: .28; filter: grayscale(1); cursor: default; }
+.game.aiming .edge, .game.aiming .seg { opacity: .45; }
+.game.aiming #bubbles { opacity: .5; }
+.game.aiming .nd.aim { cursor: crosshair; }
+.nd.aim .sel-ring { display: block; stroke: var(--cap-light); stroke-width: 2; stroke-dasharray: none; animation: aimPulse 1.1s ease-in-out infinite; }
+@keyframes aimPulse { 50% { stroke-opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .nd.aim .sel-ring { animation: none; } }

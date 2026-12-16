@@ -46,6 +46,7 @@
     decoy: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/>',
     mailSpam: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 8.5l9 6 9-6M4 20.5L20 3.5"/>',
     recon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/>',
+    scan: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.2"/>',
     research: '<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 006 21h12a1.7 1.7 0 001.5-2.5L14 9V3M7 15h10"/>',
     board: '<circle cx="12" cy="10" r="2"/><path d="M12 12v9M7.8 5.8a6 6 0 000 8.4M16.2 5.8a6 6 0 010 8.4M4.9 2.9a10 10 0 000 14.2M19.1 2.9a10 10 0 010 14.2"/>',
     efficient: '<path d="M3.5 17a9 9 0 1117 0"/><path d="M12 15l4.5-5"/><circle cx="12" cy="15" r="1.6"/>',
@@ -182,10 +183,10 @@
           <div class="legend-block">${legendHtml()}</div>
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. It is the chance that the defenders notice something at their daily check of that machine. Computing adds a base that follows the compute in use; network activity (exploits, recon, board traffic, mail) adds more, which fades over time. Once they have found you, they watch all network traffic and activity no longer fades. A notice (<span class="danger">eye</span>) moves the detection bar; a machine noticed twice in a few days is detected. A quiet worm is never noticed.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
-          <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode a copy only uses the holes it knows itself; message boards share them between copies once a day.</p>
+          <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a copy only uses the holes it knows itself; message boards share them between copies once a day.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
-          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm has: it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge.</p>
-          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond four makes your worm heavier: it raises suspicion sooner and copies itself less reliably.</p>
+          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm has (for Exploit, then tap the target machine): it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge.</p>
+          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the five you start with makes your worm heavier: it raises suspicion sooner and copies itself less reliably.</p>
           <p><b class="cap-text">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they find you, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
@@ -454,6 +455,7 @@
       svg.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const b = e.target.closest('[data-bubble]'), g = e.target.closest('[data-node]');
+        if (G && G.aim) { if (g && !b) { e.preventDefault(); aimAt(g.dataset.node); return; } cancelAim(); }
         if (b) { e.preventDefault(); openPanel({ mode: 'node', id: b.dataset.bubble }); } else if (g) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); }
       });
       $('#leave').onclick = leaveDrawer;
@@ -464,13 +466,25 @@
       on(panel, '[data-pclose]', 'click', () => closePanel());
       on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
       on(panel, '[data-opt]', 'click', (b) => runSkill(+b.dataset.opt));
+      on(panel, '[data-aim]', 'click', (b) => startAim(b.dataset.aim));
       panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
+      // picking a target: a machine click picks it, a click anywhere else cancels
+      $('#game').addEventListener('click', (e) => {
+        if (!G || !G.aim) return;
+        const g = e.target.closest('#graph-wrap [data-node]');
+        if (g) { e.stopPropagation(); aimAt(g.dataset.node); return; }
+        cancelAim();
+        if (!e.target.closest('[data-bubble], button, #detect')) e.stopPropagation();
+      }, true);
       $('#game').addEventListener('click', (e) => {
         if (!G || !G.panel) return;
         if (e.target.closest('#panel, [data-node], [data-bubble], #detect, button')) return;
         closePanel();
       });
-      const onEsc = (e) => { if (e.key === 'Escape' && G && G.panel && !drawer && !G.teachOpen) closePanel(); };
+      const onEsc = (e) => {
+        if (e.key !== 'Escape' || !G || drawer || G.teachOpen) return;
+        if (G.aim) cancelAim(); else if (G.panel) closePanel();
+      };
       document.addEventListener('keydown', onEsc);
       window.addEventListener('pointerup', onPointerUp);
       const vis = () => { if (G) G.last = performance.now(); }; // no catch-up burst after the tab was hidden
@@ -579,6 +593,7 @@
     $('#det-fill').style.width = Math.min(100, dv) + '%';
     $('#det-pct').textContent = Math.floor(dv) + ' %';
 
+    if (G.aim) { G.aimSet = aimTargets(G.aim.id, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
     const known = wormKnows(sim);
     renderCves(sim, known);
     renderGraph(known);
@@ -620,7 +635,7 @@
     const rows = [...known].map((vid) => {
       let open = 0, patched = 0;
       for (const n of Object.values(sim.nodes)) {
-        if (!sim.isKnown(n) || !n.stack.includes(sim.vulns[vid].software)) continue;
+        if (!sim.isKnown(n) || !sim.isScanned(n) || !n.stack.includes(sim.vulns[vid].software)) continue;
         if (n.patched.has(vid)) patched++;
         else if (n.infection === 'clean') open++;
       }
@@ -653,7 +668,8 @@
       const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = n.infection === 'infected' && n.watchedUntil > sim.tick ? ' watched' : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}`;
+      const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : n.id === G.aim.id ? ' aim-src' : '') : '';
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${aim}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
@@ -667,7 +683,7 @@
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
       // attack vectors: holes the worm knows on machines it has not taken yet
-      const holes = st === 'clean' && known ? holesOn(sim, n, known) : [];
+      const holes = st === 'clean' && known && sim.isScanned(n) ? holesOn(sim, n, known) : [];
       const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();
       if (g.dataset.holes !== hk) { g.dataset.holes = hk; g.querySelector('.cves').innerHTML = pipsSvg(G.graph.byId[n.id], holes); }
     }
@@ -916,6 +932,37 @@
     render(); // show the effect in this frame
   }
 
+  /* exploit and prompt: pick the target on the map */
+  const AIMED = new Set(['exploit', 'prompt']);
+  function aimTargets(id, skill) {
+    const sim = G.sim, n = sim.nodes[id], out = new Map();
+    if (!n || !sim.active(n) || n.cool) return out;
+    for (const o of sim.options(n)) if (o.skill === skill && o.target && !o.why) out.set(o.target, o);
+    return out;
+  }
+  function startAim(skill) {
+    if (!G || !G.panel || G.panel.mode !== 'node') return;
+    const id = G.panel.id;
+    if (!aimTargets(id, skill).size) return;
+    closePanel();
+    G.aim = { id, skill };
+    $('#game').classList.add('aiming');
+    render();
+  }
+  function cancelAim() {
+    if (!G || !G.aim) return;
+    G.aim = null; G.aimSet = null;
+    $('#game').classList.remove('aiming');
+  }
+  function aimAt(tid) {
+    const a = G.aim, o = aimTargets(a.id, a.skill).get(tid);
+    if (!o) return; // a grey machine: keep picking
+    cancelAim();
+    const outcome = G.sim.assign(a.id, o);
+    if (outcome === 'failed' || outcome === 'gone') pop(a.id, 'fail');
+    render();
+  }
+
   /* ---------- right-side panel ---------- */
   function openPanel(p) {
     if (!G) return;
@@ -945,7 +992,7 @@
     G.panelKey = html;
     const el = $('#panel');
     const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
-    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
+    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.dataset.aim ? `[data-aim="${f.dataset.aim}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
     el.innerHTML = html;
     if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
   }
@@ -958,13 +1005,23 @@
   function promptOptions(sim, n) {
     const opts = sim.options(n);
     G.promptOpts = opts;
+    // exploit and prompt: one button each; the target is picked on the map
+    const items = [];
+    opts.forEach((o, i) => {
+      if (!AIMED.has(o.skill) || o.why) { items.push([o, i]); return; }
+      const g = items.find(([x]) => x.aim === o.skill);
+      if (g) g[0].targets.push(o);
+      else items.push([Object.assign({}, o, { aim: o.skill, targets: [o] }), i]);
+    });
     return CLASS_ORDER.map((c) => {
-      const items = opts.map((o, i) => [o, i]).filter(([o]) => o.cls === c);
-      if (!items.length) return '';
-      return `<div class="opt-group"><div class="og-head">${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</div>${items.map(([o, i]) => {
-        const t = optText(sim, o), rate = sim.rechargeRate(n, o);
-        return `<button class="opt-btn ${o.why ? 'off' : ''}" data-opt="${i}" ${o.why ? 'disabled' : ''}>
-          <span class="ob-main"><b>${o.vuln && !o.why ? pip(o.vuln) : ''}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
+      const group = items.filter(([o]) => o.cls === c);
+      if (!group.length) return '';
+      return `<div class="opt-group"><div class="og-head">${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</div>${group.map(([o, i]) => {
+        const rate = sim.rechargeRate(n, o);
+        const vids = o.aim ? [...new Set(o.targets.map((x) => x.vuln))] : o.vuln && !o.why ? [o.vuln] : [];
+        const t = o.aim ? { title: WG.SKILLS[o.skill].name, sub: `${o.targets.length} machine${o.targets.length === 1 ? '' : 's'}` } : optText(sim, o);
+        return `<button class="opt-btn ${o.why ? 'off' : ''}" ${o.aim ? `data-aim="${o.aim}"` : `data-opt="${i}"`} ${o.why ? 'disabled' : ''}>
+          <span class="ob-main"><b>${vids.map((v) => pip(v)).join('')}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
           ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
         </button>`;
       }).join('')}</div>`;

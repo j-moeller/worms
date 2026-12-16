@@ -504,7 +504,9 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tpoint svg { width: 100%; height: 100%; animation: tbounce .9s ease-in-out infinite; }
 .tpoint.below svg { transform: rotate(180deg); animation-name: tbounceUp; }
 @keyframes tbounceUp { 50% { transform: rotate(180deg) translateY(-9px); } }
-.tpoint-lbl { position: absolute; left: 50%; bottom: calc(100% + 11px); transform: translateX(-50%); white-space: nowrap; font: 700 12px var(--mono); letter-spacing: .06em; color: var(--blood-light); }
+.tpoint-lbl { position: absolute; left: 50%; bottom: calc(100% + 11px); transform: translateX(-50%); white-space: nowrap; font: 700 12px var(--mono); letter-spacing: .06em; color: var(--blood-light); opacity: 0; transition: opacity .6s ease; }
+.tpoint.hint .tpoint-lbl { opacity: 1; animation: tlblPulse 1.1s ease-in-out infinite; }
+@keyframes tlblPulse { 50% { scale: 1.16; text-shadow: 0 0 10px rgba(255,77,94,.85); } }
 .tpoint.below .tpoint-lbl { bottom: auto; top: calc(100% + 11px); }
 @keyframes tbounce { 50% { transform: translateY(-9px); } }
 /* compute bar (top left) and the compute flying into it */
@@ -541,4 +543,4 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .btn, .icon-btn, .level, .opt-btn, .seg-ctl button { transition: transform .1s; }
 .btn:active, .icon-btn:active, .level:active, .opt-btn:not(:disabled):active { transform: scale(.96); }
 .pane { transition: transform .15s, filter .15s; } .pane:active { transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) { .tut, .tut::before, .tw, .tact.ready, .tact.ready svg, .tping, .tv-pip.ping::after, .tut .nd.unknown .fog-ring, .rip, .taim, .tpoint svg { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .tut, .tut::before, .tw, .tact.ready, .tact.ready svg, .tping, .tv-pip.ping::after, .tut .nd.unknown .fog-ring, .rip, .taim, .tpoint svg, .tpoint-lbl { animation: none !important; } }

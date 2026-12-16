@@ -344,6 +344,9 @@
     const r = go.getBoundingClientRect(), o = S.root.getBoundingClientRect();
     const from = { x: r.left + r.width / 2 - o.left, y: r.top + r.height / 2 - o.top };
     b.close(); S.collapse(go);
+    // then the machine: infecting always means picking the target on the map
+    await pick(S, lap);
+    buzz(12);
     await infect(S, lap, from);
 
     // the network around it, still unknown
@@ -637,7 +640,14 @@
     place();
     S.placed.add(place);
     arrow.animate([{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: reduce ? 1 : 420, easing: SPRING });
+    // "click me" fades in after a few seconds without a tap or click, then pulses
+    let idle = 0;
+    const arm = () => { clearTimeout(idle); if (!arrow.classList.contains('hint')) idle = setTimeout(() => arrow.classList.add('hint'), 3000); };
+    arm();
+    S.root.addEventListener('pointerdown', arm);
     return S.clicked(n.el).finally(() => {
+      clearTimeout(idle);
+      S.root.removeEventListener('pointerdown', arm);
       n.el.classList.remove('aim');
       ring.remove();
       S.placed.delete(place);

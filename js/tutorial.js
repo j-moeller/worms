@@ -33,7 +33,11 @@
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
     infect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/></svg>',
     radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg>',
+    scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.2" fill="currentColor"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+    point: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22.5L4.5 13.5H9V2h6v11.5h4.5z"/></svg>',
   };
+  const CU_GOAL = 100; // where the compute bar is full
 
   const ease = {
     out: (t) => 1 - Math.pow(1 - t, 3),
@@ -73,6 +77,7 @@
         <g class="cves"></g>
       </g>
       <text class="nlabel" y="${(R + 18).toFixed(1)}" text-anchor="middle">${esc(n.id)}</text>
+      <circle class="hit" r="${(R + 6).toFixed(1)}"/>
     </g>`;
   }
 
@@ -142,7 +147,12 @@
     S.setCam(S.cam);
 
     // a node's inner group: offset and scale for drops, pops and flips
-    S.pose = (n, { dy = 0, sx = 1, sy = 1 } = {}) => n.el.querySelector('.tin').setAttribute('transform', `translate(0 ${dy.toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`);
+    S.pose = (n, { dx = 0, dy = 0, sx = 1, sy = 1 } = {}) => n.el.querySelector('.tin').setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`);
+    // spotlight: the given machines stay bright, the rest of the map dims (null: all bright)
+    S.spot = (nodes) => {
+      svg.classList.toggle('spot', !!nodes);
+      for (const id in S.node) S.node[id].el.classList.toggle('focus', !!nodes && nodes.includes(S.node[id]));
+    };
     S.fill = (n, f) => {
       const rect = n.el.querySelector('.fill'), sh = n.sh;
       const h = (sh.bottom - sh.top + 2) * f;
@@ -203,10 +213,11 @@
         b.style.setProperty('--tail', Math.max(22, Math.min(p.w - 22, p.a.x - p.left)) + 'px');
       };
       // above a machine: nudge the camera down first so the bubble fits above it
+      // (room 'up': always above; room true: only when it fits neither above nor below)
       if (room && dir === 'up') {
         const p = where(), need = p.lim.top - p.want, H = root.clientHeight;
         const dy = Math.min(need, H - S.safe().b - p.a.below);
-        if (need > 0 && dy > 0) await S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / S.toScreen(0, 0).k }), 420);
+        if (need > 0 && dy > 0 && (room === 'up' || p.d === 'up')) await S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / S.toScreen(0, 0).k }), 420);
       }
       place();
       S.placed.add(place);
@@ -239,16 +250,18 @@
     // move the camera so a machine (with its name) is not hidden by a bubble: below it if the
     // bubble sits higher than the machine, above it otherwise (layout box, not the entrance animation)
     S.keepClear = (n, el) => {
-      const p = S.toScreen(n.x, n.y), k = p.k;
-      const top = p.y - (n.sh.r + ARC_GAP + 4) * k, bottom = p.y + (n.sh.r + ARC_GAP + 26) * k, half = (n.sh.r + ARC_GAP + 34) * k;
+      const box = (m) => { const p = S.toScreen(m.x, m.y), k = p.k; return { x: p.x, k, top: p.y - (m.sh.r + ARC_GAP + 4) * k, bottom: p.y + (m.sh.r + ARC_GAP + 26) * k, half: (m.sh.r + ARC_GAP + 34) * k }; };
+      const q = box(n);
       const bt = el.offsetTop - 14, bb = el.offsetTop + el.offsetHeight + 14;
-      if (p.x + half < el.offsetLeft || p.x - half > el.offsetLeft + el.offsetWidth || bottom < bt || top > bb) return Promise.resolve();
-      // move it below or above the bubble, whichever fits on screen (top bar, action button), the shorter move first
-      const lim = S.limits(p.x - half, 2 * half), down = bb - top, up = bt - bottom; // + moves the machine down
-      const fits = (dy) => top + dy >= lim.top && bottom + dy <= lim.bottom;
-      const opts = [down, up].sort((a, b) => Math.abs(a) - Math.abs(b));
-      const dy = opts.find(fits) ?? (lim.bottom - bb > bt - lim.top ? down : up);
-      return S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / k }), 520);
+      if (q.x + q.half < el.offsetLeft || q.x - q.half > el.offsetLeft + el.offsetWidth || q.bottom < bt || q.top > bb) return Promise.resolve();
+      // move it below or above the bubble, the shorter move first, if every machine on the map
+      // stays on screen (top bar, action button); a lone machine moves to the roomier side anyway
+      const shown = Object.values(S.node).filter((m) => m.el.getAttribute('opacity') === '1');
+      const down = bb - q.top, up = bt - q.bottom; // + moves the machine down
+      const fits = (dy) => shown.every((m) => { const b = box(m), lim = S.limits(b.x - b.half, 2 * b.half); return b.top + dy >= lim.top && b.bottom + dy <= lim.bottom; });
+      let dy = [down, up].sort((a, b) => Math.abs(a) - Math.abs(b)).find(fits);
+      if (dy === undefined && shown.length === 1) { const lim = S.limits(q.x - q.half, 2 * q.half); dy = lim.bottom - bb > bt - lim.top ? down : up; }
+      return dy === undefined ? Promise.resolve() : S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / q.k }), 520);
     };
     S.atNode = (n, pad = 6) => () => { const p = S.toScreen(n.x, n.y); return { x: p.x, y: p.y - (n.sh.r + ARC_GAP + pad) * p.k, below: p.y + (n.sh.r + ARC_GAP + 26) * p.k }; };
     // the phone's notch and rounded corners (viewport-fit=cover)
@@ -258,7 +271,7 @@
     S.limits = (left, w) => {
       const o = root.getBoundingClientRect(), H = root.clientHeight, sf = S.safe();
       let top = sf.t, bottom = H - sf.b;
-      for (const el of ui.querySelectorAll('.tut-exit, .tut-vulns, .tact')) {
+      for (const el of ui.querySelectorAll('.tut-exit, .tut-vulns, .tut-cu, .tact')) {
         const r = el.getBoundingClientRect();
         if (!r.width || r.left - o.left > left + w + 8 || r.right - o.left < left - 8) continue;
         const t = r.top - o.top;
@@ -301,7 +314,7 @@
     // one grey laptop
     await dropIn(S, lap);
     await S.wait(300);
-    let b = await S.say(S.atNode(lap), 'up', ['As a computer worm, these are your targets: laptops ', icon('laptop'), ', servers ', icon('server1'), ' and other devices ', icon('router'), ' ', icon('printer'), ' ', icon('phone'), ' ', icon('tv'), ' ', icon('camera'), '.'], { room: true });
+    let b = await S.say(S.atNode(lap), 'up', ['As a computer worm, these are your targets: laptops ', icon('laptop'), ', servers ', icon('server1'), ' and other devices ', icon('router'), ' ', icon('printer'), ' ', icon('phone'), ' ', icon('tv'), ' ', icon('camera'), '.'], { room: 'up' });
     await b.next(); await b.close();
 
     // the vulnerability bar
@@ -328,6 +341,47 @@
     buzz(10);
     b.close(); S.collapse(disc);
     await discover(S, lap);
+    const rt = S.node['rt-01'], srv = S.node['srv-01'];
+
+    // which of them have the same hole?
+    await S.wait(500);
+    const scanB = await S.action('SCAN HOSTS', ICO.scan);
+    b = await S.say(S.atEl(scanB, 'top'), 'up', ['Test whether the other devices have the same ', em('vulnerability'), '.'], { next: false });
+    await scanB.hit;
+    buzz(10);
+    b.close(); S.collapse(scanB);
+    await scanHosts(S, lap, bar);
+    await S.wait(450);
+
+    // what each of them is good for
+    S.spot([rt]);
+    b = await S.say(S.atNode(rt), 'up', [em('Routers'), ' have little computing power, but they are the foundation of the network. Infecting one gives you control over the traffic that passes through it.'], { room: true });
+    await b.next(); await b.close();
+    S.spot([srv]);
+    b = await S.say(S.atNode(srv), 'up', [em('Servers'), ' have a lot of computing power, but they are heavily monitored.'], { room: true });
+    await b.next(); await b.close();
+    quiet(S.camTo(FULL, 600));
+
+    // infect the server: the button, then the machine
+    S.spot([lap, srv]);
+    const go2 = await S.action('INFECT', ICO.infect);
+    await go2.hit;
+    buzz(12);
+    S.collapse(go2);
+    await pick(S, srv);
+    buzz(12);
+    S.spot(null);
+    await sendWorm(S, [lap, rt, srv]);
+    await hitNode(S, srv);
+
+    // compute: what it is all for
+    await S.wait(300);
+    const cu = await computeBar(S);
+    produce(S, cu, lap, 2400);
+    produce(S, cu, srv, 650);
+    await S.wait(1200);
+    b = await S.say(S.atEl(cu.el, 'bottom'), 'down', ['The goal of this game: get as much ', em('compute'), ' as possible.'], { clear: lap });
+    await b.next(); await b.close();
   }
 
   /* the welcome card: one short page at a time */
@@ -374,18 +428,21 @@
     bar.innerHTML = `<span class="lbl">Vulnerabilities</span><span class="tv"><i class="tv-pip" style="--c:${HOLE}"></i>Floodgate</span>`;
     S.ui.appendChild(bar);
     await bar.animate([{ transform: 'translate(-50%, -140%)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING }).finished;
-    // the hole on the machine, with a ping
+    bar.querySelector('.tv-pip').classList.add('ping');
+    await addHole(S, n);
+    await S.wait(250);
+    return bar;
+  }
+  // the hole on a machine, with a ping
+  async function addHole(S, n) {
     const R = n.sh.r + ARC_GAP, a = (14 * Math.PI) / 180;
     const px = R * Math.cos(a), py = R * Math.sin(a);
     const g = n.el.querySelector('.cves');
     const pip = svgEl('circle', { class: 'cpip', cx: px.toFixed(1), cy: py.toFixed(1), r: 0, style: `--c:${HOLE}` });
     const ping = svgEl('circle', { class: 'tping', cx: px.toFixed(1), cy: py.toFixed(1), r: 4, style: `--c:${HOLE}` });
     g.append(ping, pip);
-    bar.querySelector('.tv-pip').classList.add('ping');
     await S.tween(420, (t) => pip.setAttribute('r', (3.6 * t).toFixed(2)), ease.back);
     S.ring(n.x + px, n.y + py, 3, 22, 'hole', 650, 2);
-    await S.wait(250);
-    return bar;
   }
 
   /* the worm travels from the button to the laptop and takes it over */
@@ -402,7 +459,10 @@
       if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'ttrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }); S.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
     }, ease.in);
     dot.remove();
-    // impact
+    await hitNode(S, n);
+  }
+  // impact: the machine is taken over
+  async function hitNode(S, n) {
     buzz(25);
     S.shake();
     S.root.classList.add('hit');
@@ -472,6 +532,124 @@
     const label = n.el.querySelector('.nlabel');
     label.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: reduce ? 1 : 420, delay: 120, fill: 'backwards', easing: 'ease-out' });
     await S.tween(460, (t) => S.pose(n, { sx: t, sy: 1.1 - 0.1 * t }), ease.back);
+  }
+
+  /* a dot travels along links (map points); onPass fires at every machine it passes through */
+  function travel(S, pts, ms, cls, trail, onPass) {
+    const segs = [];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      segs.push({ a: pts[i - 1], b: pts[i], l, s: total });
+      total += l;
+    }
+    const dot = svgEl('circle', { class: cls, r: cls === 'tpkt' ? 7 : 4.5, cx: pts[0].x, cy: pts[0].y });
+    S.fx.appendChild(dot);
+    let last = 0, passed = 1;
+    return S.tween(ms, (t) => {
+      const d = t * total, sg = segs.find((s) => d <= s.s + s.l) || segs[segs.length - 1];
+      const u = sg.l ? Math.min(1, (d - sg.s) / sg.l) : 1;
+      const x = sg.a.x + (sg.b.x - sg.a.x) * u, y = sg.a.y + (sg.b.y - sg.a.y) * u;
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
+      while (passed < pts.length - 1 && d >= segs[passed].s) { if (onPass) onPass(pts[passed]); passed++; }
+      if (t - last > 0.035) { last = t; const tr = svgEl('circle', { class: trail, cx: x.toFixed(1), cy: y.toFixed(1), r: cls === 'tpkt' ? 5 : 3 }); S.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
+    }, ease.inOut).finally(() => dot.remove());
+  }
+  // a machine the traffic only passes through blinks
+  function passBy(S, n) {
+    S.ring(n.x, n.y, n.sh.r * 0.8, n.sh.r * 2.2, 'flash', 420, 2);
+    quiet(S.tween(260, (t) => { const k = 1 + 0.12 * Math.sin(t * Math.PI); S.pose(n, { sx: k, sy: k }); }, ease.out));
+  }
+
+  /* vulnerability scan: a probe to every machine; the router and the server have the hole */
+  async function scanHosts(S, lap, bar) {
+    const VULNERABLE = ['rt-01', 'srv-01'];
+    const routes = [['rt-01'], ['rt-01', 'srv-01'], ['rt-01', 'lap-02']];
+    S.ring(lap.x, lap.y, lap.sh.r, lap.sh.r * 2.2, 'blood', 500, 4);
+    let found = 0;
+    await Promise.all(routes.map((r, i) => S.wait(i * 320).then(async () => {
+      const pts = [lap, ...r.map((id) => S.node[id])], n = pts[pts.length - 1];
+      await travel(S, pts, 420 + 300 * (pts.length - 1), 'tprobe', 'tptrail');
+      if (VULNERABLE.includes(n.id)) {
+        if (!found++) bar.querySelector('.tv-pip').classList.add('ping');
+        buzz(10);
+        await addHole(S, n);
+      } else {
+        // not vulnerable: the probe bounces off
+        S.ring(n.x, n.y, n.sh.r, n.sh.r * 1.9, 'soft', 500, 2);
+        await S.tween(420, (t) => S.pose(n, { dx: 5 * Math.sin(t * Math.PI * 4) * (1 - t) }), (t) => t);
+      }
+    })));
+  }
+
+  /* pick a machine on the map: a pulsing ring and a bouncing arrow; resolves on a tap on it */
+  function pick(S, n) {
+    n.el.classList.add('aim');
+    const ring = svgEl('circle', { class: 'taim', cx: n.x, cy: n.y, r: (n.sh.r + 12).toFixed(1) });
+    S.fx.appendChild(ring);
+    const arrow = document.createElement('div');
+    arrow.className = 'tpoint';
+    arrow.innerHTML = ICO.point;
+    S.ui.appendChild(arrow);
+    const place = () => { const p = S.toScreen(n.x, n.y); arrow.style.left = p.x + 'px'; arrow.style.top = (p.y - (n.sh.r + 16) * p.k - 36) + 'px'; };
+    place();
+    S.placed.add(place);
+    arrow.animate([{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: reduce ? 1 : 420, easing: SPRING });
+    return S.clicked(n.el).finally(() => {
+      n.el.classList.remove('aim');
+      ring.remove();
+      S.placed.delete(place);
+      arrow.remove();
+    });
+  }
+
+  /* the worm travels from machine to machine along the links */
+  async function sendWorm(S, pts) {
+    S.ring(pts[0].x, pts[0].y, pts[0].sh.r, pts[0].sh.r * 2.4, 'blood', 450, 4);
+    await travel(S, pts, 380 + 340 * (pts.length - 1), 'tpkt', 'ttrail', (n) => passBy(S, n));
+  }
+
+  /* the compute bar: top left, like in the game */
+  async function computeBar(S) {
+    const el = document.createElement('div');
+    el.className = 'tut-cu';
+    el.innerHTML = `<span class="ico">${ICO.bolt}</span><b>0</b><span class="track"><i></i></span>`;
+    S.ui.appendChild(el);
+    const num = el.querySelector('b'), fill = el.querySelector('.track i');
+    const cu = {
+      el, value: 0,
+      add(k) {
+        cu.value += k;
+        num.textContent = cu.value;
+        fill.style.width = Math.min(100, (cu.value / CU_GOAL) * 100) + '%';
+        if (!reduce) num.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)', textShadow: '0 0 14px rgba(76,227,107,.9)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+      },
+    };
+    await el.animate([{ transform: 'translateX(-130%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING }).finished;
+    S.relayout();
+    return cu;
+  }
+  // an infected machine sends compute to the bar, now and then
+  function produce(S, cu, n, every) {
+    (async () => {
+      for (;;) {
+        await S.wait(every * (0.6 + Math.random() * 0.8));
+        coin(S, cu, n);
+      }
+    })().catch((e) => { if (e !== CANCEL) throw e; });
+  }
+  function coin(S, cu, n) {
+    const o = S.root.getBoundingClientRect(), p = S.toScreen(n.x, n.y - n.sh.r), t = cu.el.querySelector('.ico').getBoundingClientRect();
+    const x0 = p.x, y0 = p.y, x1 = t.left + t.width / 2 - o.left, y1 = t.top + t.height / 2 - o.top;
+    const c = document.createElement('i');
+    c.className = 'tcoin';
+    c.innerHTML = ICO.bolt;
+    S.ui.appendChild(c);
+    quiet(S.tween(reduce ? 1 : 950, (u) => {
+      const lift = u < 0.25 ? u / 0.25 : 1, m = u < 0.25 ? 0 : ease.inOut((u - 0.25) / 0.75);
+      const x = x0 + (x1 - x0) * m, y = y0 - 26 * lift + (y1 - (y0 - 26)) * m;
+      c.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${(Math.min(1, u * 6) * (1 - 0.4 * m)).toFixed(2)})`;
+    }, (u) => u).then(() => { if (S.alive) cu.add(1); }).finally(() => c.remove()));
   }
 
   WG.tutorial = { start };

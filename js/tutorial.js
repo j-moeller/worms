@@ -35,7 +35,6 @@
     radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg>',
     scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.2" fill="currentColor"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
-    point: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22.5L4.5 13.5H9V2h6v11.5h4.5z"/></svg>',
   };
   const CU_GOAL = 100; // where the compute bar is full
 
@@ -397,7 +396,7 @@
     produce(S, cu, lap, 2400);
     produce(S, cu, srv, 650);
     await S.wait(1200);
-    b = await S.say(S.atEl(cu.el, 'bottom'), 'down', ['The goal of this game: get as much ', em('compute'), ' as possible.'], { clear: lap });
+    b = await S.say(S.atEl(cu.el, 'bottom'), 'down', ['The goal of this game: Steal ', em('compute'), ' resources from the network.'], { clear: lap });
     await b.next(); await b.close();
   }
 
@@ -620,38 +619,42 @@
     })));
   }
 
-  /* pick a machine on the map: a pulsing ring and a bouncing arrow; resolves on a tap on it */
+  /* pick a machine on the map: a still ring with a pulse behind the machine; resolves on a tap on it */
   function pick(S, n) {
     n.el.classList.add('aim');
-    const ring = svgEl('circle', { class: 'taim', cx: n.x, cy: n.y, r: (n.sh.r + 12).toFixed(1) });
+    const r = n.sh.r + 12;
+    const pulse = svgEl('circle', { class: 'tpulse', r: n.sh.r.toFixed(1) });
+    n.el.insertBefore(pulse, n.el.firstChild);
+    const ring = svgEl('circle', { class: 'taim', cx: n.x, cy: n.y, r: r.toFixed(1) });
     S.fx.appendChild(ring);
-    const arrow = document.createElement('div');
-    arrow.className = 'tpoint';
-    arrow.innerHTML = `<span class="tpoint-lbl">click me</span>${ICO.point}`;
-    S.ui.appendChild(arrow);
-    // above the machine; below it (pointing up) when the label would hit the top bar
+    ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 300, easing: 'ease-out' });
+    const lbl = document.createElement('div');
+    lbl.className = 'tclick';
+    lbl.textContent = 'click me';
+    S.ui.appendChild(lbl);
+    // above the ring; under the name when it would hit the top bar
     const place = () => {
-      const p = S.toScreen(n.x, n.y), above = p.y - (n.sh.r + 16) * p.k - 36;
-      const below = above - 26 < S.limits(p.x - 40, 80).top;
-      arrow.classList.toggle('below', below);
-      arrow.style.left = p.x + 'px';
-      arrow.style.top = (below ? p.y + (n.sh.r + ARC_GAP + 26) * p.k + 4 : above) + 'px';
+      const p = S.toScreen(n.x, n.y), above = p.y - (r + 4) * p.k;
+      const below = above - 22 < S.limits(p.x - 40, 80).top;
+      lbl.classList.toggle('below', below);
+      lbl.style.left = p.x + 'px';
+      lbl.style.top = (below ? p.y + (n.sh.r + ARC_GAP + 24) * p.k : above) + 'px';
     };
     place();
     S.placed.add(place);
-    arrow.animate([{ opacity: 0, transform: 'translate(-50%, -24px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: reduce ? 1 : 420, easing: SPRING });
-    // "click me" fades in after a few seconds without a tap or click, then pulses
+    // "click me" fades in after a few seconds without a tap or click
     let idle = 0;
-    const arm = () => { clearTimeout(idle); if (!arrow.classList.contains('hint')) idle = setTimeout(() => arrow.classList.add('hint'), 3000); };
+    const arm = () => { clearTimeout(idle); if (!lbl.classList.contains('hint')) idle = setTimeout(() => lbl.classList.add('hint'), 3000); };
     arm();
     S.root.addEventListener('pointerdown', arm);
     return S.clicked(n.el).finally(() => {
       clearTimeout(idle);
       S.root.removeEventListener('pointerdown', arm);
       n.el.classList.remove('aim');
+      pulse.remove();
       ring.remove();
       S.placed.delete(place);
-      arrow.remove();
+      lbl.remove();
     });
   }
 

@@ -180,7 +180,7 @@
     S.shake = () => { root.classList.remove('shake'); void root.offsetWidth; root.classList.add('shake'); };
 
     /* speech bubble: anchored to a map point or an element; the text types itself */
-    S.say = async (anchor, dir, parts, { next = true, room = false, clear = null } = {}) => {
+    S.say = async (anchor, dir, parts, { next = true, room = false, clear = null, align = 'center' } = {}) => {
       const b = document.createElement('div');
       b.className = `tbub ${dir}`;
       b.setAttribute('role', 'status');
@@ -194,7 +194,7 @@
       ui.appendChild(b);
       const where = () => {
         const a = anchor(), W = root.clientWidth, w = b.offsetWidth, h = b.offsetHeight, sf = S.safe();
-        const left = Math.max(sf.l, Math.min(W - w - sf.r, a.x - w / 2));
+        const left = Math.max(sf.l, Math.min(W - w - sf.r, align === 'start' ? a.x - 24 : a.x - w / 2));
         const lim = S.limits(left, w);
         const want = dir === 'up' ? a.y - h - 16 : a.y + 16;
         let d = dir, top = want;
@@ -239,9 +239,11 @@
       const handle = {
         el: b,
         next: async () => { btn.classList.add('show'); btn.focus({ preventScroll: true }); await S.clicked(btn); buzz(8); },
+        dim: () => b.classList.add('dim'), // stays readable, but steps back
         close: () => {
           S.placed.delete(place);
-          const out = b.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }], { duration: reduce ? 1 : 180, easing: 'ease-in', fill: 'forwards' });
+          const o0 = getComputedStyle(b).opacity;
+          const out = b.animate([{ opacity: o0, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }], { duration: reduce ? 1 : 180, easing: 'ease-in', fill: 'forwards' });
           return out.finished.then(() => b.remove(), () => b.remove());
         },
       };
@@ -263,6 +265,7 @@
       if (dy === undefined && shown.length === 1) { const lim = S.limits(q.x - q.half, 2 * q.half); dy = lim.bottom - bb > bt - lim.top ? down : up; }
       return dy === undefined ? Promise.resolve() : S.camTo(Object.assign({}, S.cam, { y: S.cam.y - dy / q.k }), 520);
     };
+    S.atHole = (n) => () => { const h = holeAt(n), p = S.toScreen(h.x, h.y); return { x: p.x, y: p.y - 7 * p.k, below: p.y + 9 * p.k }; };
     S.atNode = (n, pad = 6) => () => { const p = S.toScreen(n.x, n.y); return { x: p.x, y: p.y - (n.sh.r + ARC_GAP + pad) * p.k, below: p.y + (n.sh.r + ARC_GAP + 26) * p.k }; };
     // the phone's notch and rounded corners (viewport-fit=cover)
     const probe = ui.querySelector('.tsafe');
@@ -317,14 +320,25 @@
     let b = await S.say(S.atNode(lap), 'up', ['As a computer worm, these are your targets: laptops ', icon('laptop'), ', servers ', icon('server1'), ' and other devices ', icon('router'), ' ', icon('printer'), ' ', icon('phone'), ' ', icon('tv'), ' ', icon('camera'), '.'], { room: 'up' });
     await b.next(); await b.close();
 
-    // the vulnerability bar
-    const bar = await vulnBar(S, lap);
+    // the vulnerability bar; Next (or a tap on the bar) moves on
+    const bar = await vulnBar(S);
     b = await S.say(S.atEl(bar, 'bottom'), 'down', ['A worm spreads from computer to computer by exploiting ', em('vulnerabilities'), ' that have not been fixed yet.'], { clear: lap });
-    await b.next(); await b.close();
+    bar.classList.add('tap');
+    await Promise.race([b.next(), S.clicked(bar)]);
+    bar.classList.remove('tap');
+    buzz(8);
+    b.close();
 
-    // infect
+    // the vulnerability lands on the laptop; the bubble points at it
+    quiet(S.camTo(CLOSE_UP, 520));
+    await S.wait(160);
+    await flyHole(S, bar, lap);
+    b = await S.say(S.atHole(lap), 'up', ['You have found a vulnerability and are able to infect your first computer.'], { next: false, align: 'start' });
+
+    // a moment to read, then the focus moves to the button
+    await S.wait(1300);
+    b.dim();
     const go = await S.action('INFECT', ICO.infect);
-    b = await S.say(S.atEl(go, 'top'), 'up', ['You found a vulnerability and are able to infect your first computer.'], { next: false, clear: lap });
     await go.hit;
     buzz(12);
     const r = go.getBoundingClientRect(), o = S.root.getBoundingClientRect();
@@ -422,21 +436,42 @@
   }
 
   /* the vulnerability bar slides in; the laptop shows the hole */
-  async function vulnBar(S, n) {
+  async function vulnBar(S) {
     const bar = document.createElement('div');
     bar.className = 'tut-vulns';
     bar.innerHTML = `<span class="lbl">Vulnerabilities</span><span class="tv"><i class="tv-pip" style="--c:${HOLE}"></i>Floodgate</span>`;
     S.ui.appendChild(bar);
     await bar.animate([{ transform: 'translate(-50%, -140%)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING }).finished;
     bar.querySelector('.tv-pip').classList.add('ping');
-    await addHole(S, n);
     await S.wait(250);
     return bar;
   }
+  // where a machine's hole sits: on its ring, lower right
+  function holeAt(n) {
+    const R = n.sh.r + ARC_GAP, a = (14 * Math.PI) / 180;
+    return { x: n.x + R * Math.cos(a), y: n.y + R * Math.sin(a), dx: R * Math.cos(a), dy: R * Math.sin(a) };
+  }
+  // the vulnerability flies from the bar to the machine and sticks
+  async function flyHole(S, bar, n) {
+    const r = bar.querySelector('.tv-pip').getBoundingClientRect(), o = S.root.getBoundingClientRect();
+    const p0 = S.toMap(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top), p1 = holeAt(n);
+    const c = { x: Math.max(p0.x, p1.x) + 70, y: (p0.y + p1.y) / 2 - 40 };
+    const dot = svgEl('circle', { class: 'tfly', r: 5, cx: p0.x.toFixed(1), cy: p0.y.toFixed(1) });
+    S.fx.appendChild(dot);
+    let last = 0;
+    await S.tween(640, (t) => {
+      const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x;
+      const y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y;
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
+      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'tptrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 3.5 }); S.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
+    }, ease.inOut);
+    dot.remove();
+    buzz(10);
+    await addHole(S, n);
+  }
   // the hole on a machine, with a ping
   async function addHole(S, n) {
-    const R = n.sh.r + ARC_GAP, a = (14 * Math.PI) / 180;
-    const px = R * Math.cos(a), py = R * Math.sin(a);
+    const { dx: px, dy: py } = holeAt(n);
     const g = n.el.querySelector('.cves');
     const pip = svgEl('circle', { class: 'cpip', cx: px.toFixed(1), cy: py.toFixed(1), r: 0, style: `--c:${HOLE}` });
     const ping = svgEl('circle', { class: 'tping', cx: px.toFixed(1), cy: py.toFixed(1), r: 4, style: `--c:${HOLE}` });

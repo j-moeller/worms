@@ -110,7 +110,6 @@ p { margin: 0; }
 
 /* =================== mission (level start) =================== */
 .mission { position: fixed; inset: 0; background: radial-gradient(90% 80% at 50% 45%, #0F1115, var(--bg)); overflow: hidden; }
-.mission.ai { --cap: #2FB24F; --cap-light: var(--poison); --cap-dark: #0F2A16; }
 .mission-map { position: absolute; top: 52px; bottom: 40px; left: 0; right: 0; pointer-events: none; opacity: .85; }
 .mission-back { position: absolute; top: 10px; left: var(--sl); z-index: 2; }
 .mission-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; width: min(460px, 88vw); max-height: calc(100dvh - 24px); overflow-y: auto;
@@ -128,7 +127,6 @@ p { margin: 0; }
 
 /* =================== game =================== */
 .game { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(90% 80% at 50% 45%, #0F1115, var(--bg)); user-select: none; -webkit-user-select: none; }
-.game.ai { --cap: #2FB24F; --cap-light: var(--poison); --cap-dark: #0F2A16; }
 .hud { display: flex; align-items: center; gap: 16px; padding: 8px var(--sr) 0 var(--sl); min-height: 52px; }
 .compute { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 6px; min-width: 150px; }
 .compute .ico { width: 26px; height: 26px; grid-row: 1; }
@@ -167,8 +165,8 @@ p { margin: 0; }
 svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; touch-action: manipulation; transition: transform .25s ease-out; }
 .edge { stroke: #2A2F38; stroke-width: 2; }
 .edge.backbone { stroke: #353B46; stroke-width: 3; }
-.edge.comm { stroke: #2B5A37; }
 .edge.hot { stroke: var(--cap); stroke-opacity: .75; }
+.edge.comm { stroke: #2B5A37; stroke-opacity: 1; }
 .edge.fog { stroke-opacity: .25; }
 /* network segments: dashed rounded boxes with the name on the top border */
 .segs { pointer-events: none; }
@@ -205,7 +203,7 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd.fw-open .badge.fwb path { fill: var(--ice); }
 /* board traffic: green packets, brighter between boards; blocked ones are blue and stop at the firewall */
 #comm, #fx { pointer-events: none; }
-.pkt { fill: var(--cap-light); stroke: rgba(76,227,107,.28); stroke-width: 4; paint-order: stroke; }
+.pkt { fill: var(--poison); stroke: rgba(76,227,107,.28); stroke-width: 4; paint-order: stroke; }
 .pkt.brd { fill: #C9FFD4; stroke: rgba(76,227,107,.35); }
 .pkt.blk { fill: var(--ice); stroke: rgba(79,195,247,.3); }
 .blockflash { fill: none; stroke: var(--ice); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: blockflash .6s ease-out forwards; }
@@ -266,7 +264,7 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .mrow > span:first-child { display: inline-flex; align-items: center; gap: 4px; }
 .bar { height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 8px; transition: width .3s linear; }
-.bar.cu i { background: var(--cap); }
+.bar.cu i { background: var(--poison); }
 .prompt-box { display: grid; gap: 8px; }
 .bar.inv i { background: var(--danger); }
 .bar.susp { display: flex; } .bar.susp i { border-radius: 0; } .bar.susp i.b { background: #8B919C; } .bar.susp i.a:last-child { border-radius: 0 8px 8px 0; }

@@ -149,7 +149,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Unknown (fog of war, AI-worm) | `line` at 40 % opacity | Dashed outline, no icon detail |
 | Clean | `line` outline, `text-muted` icon | — |
 | Infected | `blood` fill | Pulsing ring |
-| Heat rising | `blood` fill plus an arc from green through yellow to red | Arc around the node shows its heat from 0 to 100 % |
+| Heat rising | `blood` fill rising from the bottom of the icon | Empty at 0 %, full at 100 % (test, 0.9: swapped with the compute setting) |
 | Watched | Infected colours | Eye badge while its segment is watched (§7.15.2) |
 | Taken offline (inspection) | `ice` outline | Greyed out; links greyed out |
 | Patched / immune (for the selected vulnerability) | `ice` | Shield badge |
@@ -157,7 +157,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Lying low (AI-worm) | Infected colours | Moon badge, lower left (§7.9.6) |
 | Cluster of the open machine (AI-worm) | Its members stay bright | The rest of the map dims while the machine's menu is open |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
-| Compute setting (AI-worm) | `blood` | Fill of the node: the share of its compute in use (Low / Medium / High; empty while it lies low) |
+| Compute setting | `poison` | Ring of three segments around the node, from the top, clockwise: Low lights one, Medium two, High all three; all dark while it lies low. A classic worm is always at High. |
 | Waiting for a prompt (AI-worm) | `idea` | Thought bubble that fades away after a few seconds, then a brain badge next to the eye badge (§3.5) |
 | **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the heat ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see; in AI-worm mode only once a copy has run *Discover vulnerabilities* there. |
 
@@ -1323,7 +1323,7 @@ p     = v.reliability × AI bonus (§7.9)
 
 ### 8.4 Heat
 
-Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the ring around it. Heat only goes down while the copy runs the *Lie low* action (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
+Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the red fill of its icon. Heat only goes down while the copy runs the *Lie low* action (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
 
 ```
 compute heat per day = 2.5 × √CU × intensity[setting] × watch × noiseMul × (0.5 on admin machines)

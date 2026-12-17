@@ -199,7 +199,7 @@
           <p><b class="poison">AI-Worm.</b> An AI-worm carries a language model. Every copy can think: look around, choose targets, hide, even find new vulnerabilities. In this mode you play that model, and thinking needs compute.</p>`);
         if (p === 'how') page('How to play', `
           <div class="legend-block">${legendHtml()}</div>
-          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its heat: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. Computing heats a machine up, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the ring is full, the defenders take the machine offline and the copy on it is lost. Only <b>Lie low</b> cools a machine down. An <span class="danger">eye</span> marks a watched segment: it heats up faster.</p>
+          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b class="blood">red fill</b> of a machine is its heat. Computing heats a machine up, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the machine is full, the defenders take it offline and the copy on it is lost. The <b>ring</b> around a machine shows its compute setting: one <span class="poison">segment</span> Low, two Medium, three High. Only <b>Lie low</b> cools a machine down. An <span class="danger">eye</span> marks a watched segment: it heats up faster.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Mutate</b> splits a cluster into two new strands: an analysis then only catches one half. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a cluster only uses the holes it knows itself.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> copies that reach a message board form a <b>cluster</b>: they share what they know and their compute, and you set one compute level for all of them (Low, Medium, High). A copy without a board is a cluster of one. <b>Lie low</b> works per machine; a board that lies low breaks its cluster up until it is done.</p>
@@ -358,9 +358,7 @@
       // patient zero already runs the worm
       const pz = wrap.querySelector(`[data-node="${level.entry[0]}"]`);
       if (pz) {
-        pz.setAttribute('class', 'nd captured');
-        const r = pz.querySelector('.fill'), top = +r.dataset.top, bottom = +r.dataset.bottom;
-        r.setAttribute('y', top - 1); r.setAttribute('height', bottom - top + 2);
+        pz.setAttribute('class', `nd captured run l${isWorm ? 3 : 2}`);
       }
       $('#back').onclick = isWorm ? wormLevelScreen : aiLevelScreen;
       $('#go').onclick = () => {
@@ -384,6 +382,12 @@
     return p <= 50 ? mix(g, y, p / 50) : mix(y, r, (p - 50) / 50);
   }
   const ARC_GAP = 7;
+  /* the compute ring: three segments from the top, clockwise; Low lights one, Medium two, High all three */
+  function ringSegs(R) {
+    const C = 2 * Math.PI * R, gap = 8, L = C / 3 - gap, off = (gap / 2 / C) * 360;
+    return [0, 1, 2].map((i) => `<circle class="cseg s${i}" r="${R.toFixed(1)}" transform="rotate(${(-90 + i * 120 + off).toFixed(1)})" stroke-dasharray="${L.toFixed(1)} ${C.toFixed(1)}"/>`).join('');
+  }
+  const LIT = { low: 1, medium: 2, high: 3 };
 
   /* graph space for a stage of w × h pixels: bigger networks get more room */
   function layoutFor(scn, w, h) {
@@ -413,7 +417,7 @@
         <circle class="hit" r="${(R + 10).toFixed(1)}"/>
         <circle class="sel-ring" r="${(R + 5).toFixed(1)}"/>
         <circle class="arc-track" r="${R.toFixed(1)}"/>
-        <circle class="arc" r="${R.toFixed(1)}" transform="rotate(-90)" stroke-dasharray="0 ${C.toFixed(1)}" data-c="${C.toFixed(1)}"/>
+        ${ringSegs(R)}
         <g class="icon" transform="scale(${sh.scale})">
           <path class="body" d="${sh.sil}"/>
           <rect class="fill" clip-path="url(#clip-${gn.icon})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0" data-top="${sh.top}" data-bottom="${sh.bottom}"/>
@@ -725,19 +729,16 @@
       const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : sim.ai.clusterOf[n.id] === G.aim.cid ? ' aim-src' : '') : '';
       const clm = sim.active(n) && (sv ? n.strand === sv : view && sim.ai.clusterOf[n.id] === view) ? ' clm' : '';
       const low = sim.ai && sim.active(n) && sim.lyingLow(n) ? ' low' : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
+      const run = st.startsWith('captured') ? ` run l${sim.mode !== 'aiWorm' ? 3 : sim.lyingLow(n) ? 0 : LIT[n.setting] || 0}` : '';
+      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
-      // compute fill: share of this machine's own capacity in use
-      const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
+      // heat fill: the icon fills up with red as a detection gets more likely
+      const frac = st.startsWith('captured') ? s / 100 : 0;
       const rect = g.querySelector('.fill');
       const top = +rect.dataset.top, bottom = +rect.dataset.bottom;
       const h = (bottom - top + 2) * frac;
       rect.setAttribute('y', (bottom + 1 - h).toFixed(1));
       rect.setAttribute('height', h.toFixed(1));
-      // heat arc
-      const arc = g.querySelector('.arc'), C = +arc.dataset.c;
-      arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
-      arc.style.stroke = heatColor(s);
       // attack vectors: holes the worm knows on machines it has not taken yet
       const holes = st === 'clean' && known && vScanned(sim, n) ? holesOn(sim, n, known) : [];
       const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();

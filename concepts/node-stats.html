@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Node stats: ten concepts</title>
+<style>
+  :root {
+    --bg: #0A0B0D; --surface: #121418; --surface-2: #1A1D23; --line: #2A2F38;
+    --text: #E8E6E3; --muted: #8B919C; --grey: #5B6270;
+    --blood: #D7263D; --blood-light: #FF4D5E; --poison: #4CE36B; --danger: #FFC233; --ice: #4FC3F7;
+    --orange: #FF6B2C; --idea: #D58CFF;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #050608; color: var(--text); font: 15px/1.45 var(--sans); padding: 20px; display: grid; gap: 20px; justify-content: center; }
+  .panel { width: 1600px; height: 900px; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 30px 34px; display: grid; grid-template-rows: auto 1fr; gap: 14px; overflow: hidden; }
+  header { display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
+  .num { font: 700 44px var(--mono); color: var(--grey); grid-row: span 2; }
+  h2 { font: 700 30px var(--sans); letter-spacing: -.01em; }
+  .idea { color: var(--muted); font-size: 17px; }
+  .body { display: grid; grid-template-columns: 1020px 1fr; gap: 28px; min-height: 0; }
+  .stage { width: 1020px; height: 714px; background: radial-gradient(ellipse at 50% 40%, #11141A, #0A0B0D 70%); border-radius: 14px; border: 1px solid #1C2027; }
+  aside { display: grid; align-content: start; gap: 10px; }
+  h3 { font: 700 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+  ul { list-style: none; padding: 0; display: grid; gap: 7px; }
+  .enc li { display: grid; grid-template-columns: 104px 1fr; gap: 10px; font-size: 14.5px; align-items: baseline; }
+  .enc b { font: 700 12.5px var(--mono); color: var(--text); text-transform: uppercase; letter-spacing: .04em; }
+  .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .sig li { padding-left: 22px; position: relative; font-size: 14.5px; }
+  .sig li::before { position: absolute; left: 0; top: 0; font: 700 15px var(--mono); }
+  .sig .pro::before { content: '+'; color: var(--poison); }
+  .sig .con::before { content: '−'; color: var(--blood-light); }
+  .sig .col::before { content: '●'; color: var(--idea); font-size: 11px; top: 3px; }
+  /* colour sheet */
+  .colours { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; align-content: start; }
+  .crow { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .chip { width: 64px; height: 46px; border-radius: 9px; }
+  .crow b { display: block; font-size: 16px; }
+  .crow span { color: var(--muted); font-size: 13.5px; }
+  .note { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 14.5px; }
+  .note b { color: var(--text); }
+  table { border-collapse: collapse; font: 13px var(--mono); width: 100%; }
+  td, th { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  svg text { font-family: var(--mono); }
+</style>
+</head>
+<body>
+<script src="../js/data.js"></script>
+<script src="../js/graph.js"></script>
+<script>
+(function () {
+  'use strict';
+  const C = { bg: '#0A0B0D', s1: '#121418', s2: '#1A1D23', line: '#2A2F38', text: '#E8E6E3', muted: '#8B919C', grey: '#5B6270',
+    blood: '#D7263D', bloodL: '#FF4D5E', capD: '#3A0F16', poison: '#4CE36B', poisonD: '#1F6B30', danger: '#FFC233',
+    ice: '#4FC3F7', orange: '#FF6B2C', idea: '#D58CFF', ideaD: '#2A1533', ideaL: '#6E3F86' };
+  // cluster tints for the concepts that colour clusters (see the colour sheet: they borrow hole colours)
+  const TINT = { A: '#36D6B5', B: '#8C9BFF', C: '#F2EEE6' };
+  const S = 2.15; // icon scale on the stage
+
+  /* the sample network: three clusters (A with board git-01, B with board gpu-01, C a lone router) and a clean laptop */
+  const N = [
+    { id: 'lap-01', icon: 'laptop', cu: 4, set: 'medium', heat: 22, cl: 'A', x: 165, y: 245 },
+    { id: 'git-01', icon: 'server1', cu: 8, set: 'high', heat: 58, cl: 'A', board: true, prompt: true, x: 375, y: 150 },
+    { id: 'prn-01', icon: 'printer', cu: 1, set: 'medium', heat: 76, cl: 'A', low: true, x: 255, y: 470 },
+    { id: 'rt-02', icon: 'router', cu: 2, set: 'low', heat: 35, cl: 'C', prompt: true, x: 545, y: 355 },
+    { id: 'gpu-01', icon: 'server3', cu: 32, set: 'high', heat: 91, cl: 'B', board: true, x: 765, y: 185 },
+    { id: 'db-01', icon: 'server2', cu: 16, set: 'medium', heat: 44, cl: 'B', x: 860, y: 470 },
+    { id: 'pc-04', icon: 'laptop', cu: 4, clean: true, x: 560, y: 578 },
+  ];
+  const byId = Object.fromEntries(N.map((n) => [n.id, n]));
+  const EDGES = [['lap-01', 'git-01'], ['git-01', 'prn-01'], ['lap-01', 'prn-01'], ['gpu-01', 'db-01'], ['git-01', 'rt-02'], ['rt-02', 'gpu-01'], ['rt-02', 'pc-04'], ['pc-04', 'db-01']];
+  const SHARE = { low: 0.25, medium: 0.5, high: 1 };
+  const LIT = { low: 1, medium: 2, high: 3 };
+  const SET = { low: 'Low', medium: 'Medium', high: 'High' };
+  const tier = (n) => Math.round(Math.log2(n.cu)) + 1; // 1 CU → 1 … 32 CU → 6
+  const used = (n) => (n.low ? 0 : SHARE[n.set]);
+  const sh = (n) => WG.shapeOf(n.icon);
+  const R = (n) => sh(n).r * S;
+
+  /* ---------- drawing helpers (SVG strings) ---------- */
+  let uid = 0;
+  const f1 = (v) => (+v).toFixed(1);
+  function icon(n, o = {}) {
+    const s = sh(n), k = s.scale * S * (o.k || 1), id = 'cp' + ++uid;
+    const h = (s.bottom - s.top + 2) * (o.frac || 0);
+    return `<g transform="translate(${n.x} ${n.y}) scale(${f1(k)})"${o.op != null ? ` opacity="${o.op}"` : ''}${o.filter ? ` filter="url(#${o.filter})"` : ''}>
+      <clipPath id="${id}"><path d="${s.sil}"/></clipPath>
+      <path d="${s.sil}" fill="${o.body}"/>
+      ${o.frac ? `<rect clip-path="url(#${id})" x="${-s.ext}" y="${f1(s.bottom + 1 - h)}" width="${2 * s.ext}" height="${f1(h)}" fill="${o.fill}"/>` : ''}
+      ${o.inner || ''}
+      <path d="${s.line}" fill="none" stroke="${o.outline}" stroke-width="${o.sw || 2.6}" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${s.detail}" fill="none" stroke="${o.detail}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>`;
+  }
+  const infected = (n, o = {}) => icon(n, Object.assign({ body: C.capD, outline: C.bloodL, detail: 'rgba(255,255,255,.45)' }, o));
+  const clean = (n, o = {}) => icon(n, Object.assign({ body: C.s2, outline: '#6A717D', detail: '#4F5663' }, o));
+  // arc on a circle; angles in degrees, 0 = top, clockwise
+  function arc(cx, cy, r, a0, a1, color, w, cap = 'round', extra = '') {
+    if (a1 - a0 >= 359.9) return `<circle cx="${cx}" cy="${cy}" r="${f1(r)}" fill="none" stroke="${color}" stroke-width="${w}" ${extra}/>`;
+    const p = (a) => [cx + r * Math.sin((a * Math.PI) / 180), cy - r * Math.cos((a * Math.PI) / 180)];
+    const [x0, y0] = p(a0), [x1, y1] = p(a1);
+    return `<path d="M${f1(x0)} ${f1(y0)}A${f1(r)} ${f1(r)} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="${cap}" ${extra}/>`;
+  }
+  function pie(cx, cy, r, a1, fill, op) {
+    if (a1 <= 0) return '';
+    if (a1 >= 359.9) return `<circle cx="${cx}" cy="${cy}" r="${f1(r)}" fill="${fill}" opacity="${op}"/>`;
+    const x1 = cx + r * Math.sin((a1 * Math.PI) / 180), y1 = cy - r * Math.cos((a1 * Math.PI) / 180);
+    return `<path d="M${cx} ${cy}V${f1(cy - r)}A${f1(r)} ${f1(r)} 0 ${a1 > 180 ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}Z" fill="${fill}" opacity="${op}"/>`;
+  }
+  // glyphs in a 24 × 24 box
+  const GL = {
+    brain: { d: 'M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1', stroke: true },
+    board: { d: 'M12 11v10M8.2 6.8a5.4 5.4 0 000 7.6M15.8 6.8a5.4 5.4 0 010 7.6M5.3 3.9a9.5 9.5 0 000 13.4M18.7 3.9a9.5 9.5 0 010 13.4M12 9.4a1.2 1.2 0 110 2.4 1.2 1.2 0 010-2.4z', stroke: true },
+    moon: { d: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z' },
+    bolt: { d: 'M13 2L4 14h7l-1 8 9-12h-7z' },
+    flame: { d: 'M12 2.5c.8 3.6 4.2 5.6 5.6 9.2 1.6 4.2-1.2 9.3-5.6 9.3s-7.2-4.4-5.8-8.6c.6-1.8 1.8-3 2.6-3.8.2 1.8.9 3 2.1 3.6-.4-3.8.3-6.6 1.1-9.7z' },
+    warn: { d: 'M12 3L22 20H2Z' },
+    flag: { d: 'M5 22V3h12l-2.5 4L17 11H5' },
+  };
+  function glyph(name, x, y, size, color, sw = 2.2) {
+    const g = GL[name], k = size / 24;
+    return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${k.toFixed(3)}) translate(-12 -12)"><path d="${g.d}" ${g.stroke ? `fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"` : `fill="${color}"`}/></g>`;
+  }
+  const BADGE = {
+    prompt: (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${C.ideaD}" stroke="${C.idea}" stroke-width="2.4"/>${glyph('brain', x, y + 0.5, r * 1.25, C.idea, 2.6)}`,
+    board: (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${C.bloodL}" stroke="${C.bg}" stroke-width="2.5"/>${glyph('board', x, y, r * 1.35, '#0A0B0D', 2.6)}`,
+    low: (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${C.bg}" stroke="${C.ice}" stroke-width="2.2"/>${glyph('moon', x, y, r * 1.2, C.ice)}`,
+  };
+  const badgesOf = (n) => ['prompt', 'low', 'board'].filter((k) => n[k]);
+  // heat colour ramps
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  function ramp(stops, t) {
+    t = Math.max(0, Math.min(1, t));
+    for (let i = 1; i < stops.length; i++) {
+      if (t <= stops[i][0]) {
+        const [t0, c0] = stops[i - 1], [t1, c1] = stops[i], u = (t - t0) / (t1 - t0), a = hex(c0), b = hex(c1);
+        return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * u)).join(',')})`;
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+  const GYR = [[0, '#4CE36B'], [0.5, '#FFC233'], [1, '#FF4D5E']];
+  const AMBER = [[0, '#8A7A55'], [0.45, '#FFC233'], [0.75, '#FF6B2C'], [1, '#FF3355']];
+  const METAL = [[0, '#5A1420'], [0.3, '#B3202F'], [0.55, '#FF5A2C'], [0.8, '#FFC233'], [1, '#FFF4D6']];
+  const label = (n, dy, txt, color) => `<text x="${n.x}" y="${f1(n.y + dy)}" text-anchor="middle" font-size="17" font-weight="600" fill="${color || (n.clean ? C.grey : C.text)}" stroke="${C.bg}" stroke-width="4" paint-order="stroke">${txt || n.id}</text>`;
+  const truth = (n, dy) => n.clean ? `<text x="${n.x}" y="${f1(n.y + dy)}" text-anchor="middle" font-size="12.5" fill="#59606C" stroke="#0B0D10" stroke-width="4" paint-order="stroke">clean</text>`
+    : `<text x="${n.x}" y="${f1(n.y + dy)}" text-anchor="middle" font-size="12.5" fill="#59606C" stroke="#0B0D10" stroke-width="4" paint-order="stroke">${n.cu} CU · ${n.low ? 'lying low' : SET[n.set]} · ${n.heat} %</text>`;
+  function edges(style) {
+    return EDGES.map(([a, b]) => {
+      const p = byId[a], q = byId[b], same = !p.clean && !q.clean && p.cl === q.cl;
+      const st = style ? style(p, q, same) : { stroke: same ? '#7A2A33' : '#2A2F38', w: same ? 3 : 2.2 };
+      return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${st.stroke}" stroke-width="${st.w}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ''} stroke-linecap="round" ${st.op ? `opacity="${st.op}"` : ''}/>`;
+    }).join('');
+  }
+  const DEFS = `<defs>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="frost" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.2"/></filter>
+    <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="${C.ice}" stroke-width="2" opacity=".5"/></pattern>
+  </defs>`;
+
+  /* ---------- the ten concepts ---------- */
+  const CONCEPTS = [];
+
+  // 01 — the current test build, completed with a cluster chip
+  CONCEPTS.push({
+    title: 'Ring of light', idea: 'Today’s test build: the icon fills with red as heat rises; three ring segments show the compute setting.',
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const ring = [0, 1, 2].map((i) => arc(n.x, n.y, r + 14, i * 120 + 7, i * 120 + 113, i < (n.low ? 0 : LIT[n.set]) ? C.poison : 'rgba(255,255,255,.12)', 7)).join('');
+      const b = [];
+      if (n.prompt) b.push(BADGE.prompt(n.x + r * 0.9, n.y - r * 0.9, 15));
+      if (n.board) b.push(BADGE.board(n.x - r * 0.9, n.y - r * 0.9, 15));
+      if (n.low) b.push(BADGE.low(n.x - r * 0.9, n.y + r * 0.9, 15));
+      const chip = `<rect x="${n.x + 40}" y="${n.y + r + 15}" width="22" height="20" rx="5" fill="none" stroke="${C.muted}" stroke-width="1.5"/><text x="${n.x + 51}" y="${n.y + r + 30}" text-anchor="middle" font-size="13" font-weight="700" fill="${C.muted}">${n.cl}</text>`;
+      return ring + infected(n, { frac: n.heat / 100, fill: C.blood }) + b.join('') + label(n, r + 32, n.id) + chip + truth(n, r + 52);
+    },
+    enc: [['Type', 'Icon shape; servers stack a box per doubling of compute'], ['Compute', '<span class="sw" style="background:#4CE36B"></span>Capacity: icon size. Setting: 1 / 2 / 3 lit ring segments'],
+      ['Heat', '<span class="sw" style="background:#D7263D"></span>Red fill rising inside the icon'], ['Status', 'Corner badges: brain (prompt), antenna (board), moon (lie low)'], ['Cluster', 'Letter chip next to the name; members light up when tapped']],
+    sig: [['pro', 'The ring reads at a glance: how hard is this machine working.'], ['pro', 'A vessel filling up is an intuitive “getting full of trouble”.'],
+      ['con', 'Heat uses the same red as “this is yours”: a hot machine looks more infected, not more endangered.'], ['con', 'Four corners hold badges, hole dots and the eye badge: crowded.']],
+  });
+
+  // 02 — two concentric gauges
+  CONCEPTS.push({
+    title: 'Activity rings', idea: 'Two concentric gauges: heat outside (green → yellow → red), compute in use inside. The icon stays plain red.',
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const t = n.heat / 100;
+      let s = arc(n.x, n.y, r + 22, 0, 360, '#1E2229', 9) + arc(n.x, n.y, r + 22, 0, t * 360, ramp(GYR, t), 9);
+      s += arc(n.x, n.y, r + 10, 0, 360, 'rgba(76,227,107,.13)', 6) + (used(n) ? arc(n.x, n.y, r + 10, 0, used(n) * 360, C.poison, 6) : '');
+      s += infected(n);
+      const by = n.y + r + 22, pill = `<rect x="${n.x - 30}" y="${by - 12}" width="60" height="24" rx="12" fill="${C.bg}" stroke="${TINT[n.cl]}" stroke-width="2"/>
+        <text x="${n.x - 12}" y="${by + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="${TINT[n.cl]}">${n.cl}</text>${glyph('bolt', n.x + 4, by, 13, C.poison)}<text x="${n.x + 18}" y="${by + 5}" text-anchor="middle" font-size="13" font-weight="700" fill="${C.poison}">${n.cu}</text>`;
+      const pos = [[0.72, -0.72], [-0.72, -0.72], [-0.72, 0.72]];
+      const b = badgesOf(n).map((k, i) => BADGE[k](n.x + (r + 22) * pos[i][0], n.y + (r + 22) * pos[i][1], 15)).join('');
+      return s + pill + b + label(n, r + 58) + truth(n, r + 76);
+    },
+    enc: [['Type', 'Icon shape'], ['Compute', '<span class="sw" style="background:#4CE36B"></span>Inner ring: share in use. Pill at the bottom: capacity in CU'],
+      ['Heat', '<span class="sw" style="background:linear-gradient(90deg,#4CE36B,#FFC233,#FF4D5E)"></span>Outer ring, 0–100 %, colour ramp'], ['Status', 'Badges sitting on the outer ring'], ['Cluster', 'Letter in the pill, in a cluster tint']],
+    sig: [['pro', 'Precise: both values read as a share of a full circle.'], ['pro', 'The ramp makes “danger” readable without reading the length.'],
+      ['con', 'A green ring next to a red one is the worst pair for red-green colour blindness; position must carry it.'], ['con', 'Heat green at 0 % says “good”, but green already means compute.']],
+  });
+
+  // 03 — strategy-game unit bars: heat inverted into "cover" that drains
+  CONCEPTS.push({
+    title: 'Cover bar', idea: 'Strategy-game unit bars under the icon. Heat is turned around into “cover” that drains like a health bar.',
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const W = 112, x0 = n.x - W / 2, y0 = n.y + r + 12, cover = 1 - n.heat / 100;
+      const cc = cover > 0.55 ? '#E8E6E3' : cover > 0.3 ? C.danger : C.bloodL;
+      let s = infected(n);
+      s += `<rect x="${x0}" y="${y0}" width="${W}" height="11" rx="2" fill="#1E2229"/><rect x="${x0}" y="${y0}" width="${f1(W * cover)}" height="11" rx="2" fill="${cc}"/>`;
+      for (let i = 1; i < 10; i++) s += `<line x1="${f1(x0 + (W * i) / 10)}" y1="${y0}" x2="${f1(x0 + (W * i) / 10)}" y2="${y0 + 11}" stroke="${C.bg}" stroke-width="1.6"/>`;
+      const T = tier(n), on = Math.ceil(T * used(n)), cw = (W - (6 - 1) * 3) / 6;
+      for (let i = 0; i < T; i++) s += `<rect x="${f1(x0 + i * (cw + 3))}" y="${y0 + 16}" width="${f1(cw)}" height="8" rx="1.5" fill="${n.low ? 'rgba(79,195,247,.25)' : i < on ? C.poison : 'rgba(76,227,107,.18)'}"/>`;
+      // name plate in the cluster tint, status glyphs before the name
+      const g = badgesOf(n), py = y0 + 32, pw = 92 + g.length * 22;
+      s += `<rect x="${n.x - pw / 2}" y="${py}" width="${pw}" height="26" rx="6" fill="${TINT[n.cl]}" fill-opacity=".14" stroke="${TINT[n.cl]}" stroke-opacity=".7"/>`;
+      g.forEach((k, i) => { const gx = n.x - pw / 2 + 14 + i * 22; s += glyph(k === 'prompt' ? 'brain' : k === 'board' ? 'board' : 'moon', gx, py + 13, 17, k === 'prompt' ? C.idea : k === 'board' ? C.bloodL : C.ice, 2.4); });
+      s += `<text x="${n.x - pw / 2 + g.length * 22 + 46}" y="${py + 18}" text-anchor="middle" font-size="15" font-weight="600" fill="${C.text}">${n.id}</text>`;
+      return s + truth(n, py + 44 - n.y);
+    },
+    enc: [['Type', 'Icon shape'], ['Heat', '<span class="sw" style="background:#E8E6E3"></span>Cover bar drains as heat rises: white, then yellow, then red'],
+      ['Compute', '<span class="sw" style="background:#4CE36B"></span>Cells: one per doubling of capacity; lit cells: in use'], ['Status', 'Glyphs before the name'], ['Cluster', 'Name plate in the cluster tint']],
+    sig: [['pro', 'Everybody reads a draining bar as “in trouble”: the heat number gets an emotion.'], ['pro', 'Numbers of cells compare capacity across machines without text.'],
+      ['con', 'Bars plus a name plate make every machine tall; dense networks overlap.'], ['con', 'Cover (higher = better) and compute (higher = better) both fill to the right, heat itself is gone as a word.']],
+  });
+
+  // 04 — collectible card per machine
+  CONCEPTS.push({
+    title: 'Unit card', idea: 'Every machine is a small card: exact numbers in the corners, status on the top edge, the border in the cluster’s tint.',
+    node(n) {
+      const r = R(n), w = 2 * r + 34, h = 2 * r + 76, x0 = n.x - w / 2, y0 = n.y - r - 24;
+      if (n.clean) return `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="14" fill="${C.s1}" stroke="${C.line}" stroke-width="2"/>` + clean(n) + label(n, r + 44, n.id) ;
+      const t = n.heat / 100, hc = ramp(AMBER, t);
+      let s = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="14" fill="#16090C" stroke="${TINT[n.cl]}" stroke-width="3"/>`;
+      s += `<path d="M${x0} ${y0 + 14}a14 14 0 0114-14h16v24h-30z" fill="${TINT[n.cl]}"/><text x="${x0 + 15}" y="${y0 + 18}" text-anchor="middle" font-size="14" font-weight="800" fill="${C.bg}">${n.cl}</text>`;
+      s += infected(n, { k: 0.86, op: n.low ? 0.55 : 1 });
+      if (n.low) s += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="14" fill="url(#hatch)" opacity=".5"/>`;
+      const by = y0 + h - 22;
+      s += glyph('bolt', x0 + 18, by, 18, C.poison) + `<text x="${x0 + 30}" y="${by + 6}" font-size="18" font-weight="800" fill="${C.poison}">${n.cu}</text>`;
+      for (let i = 0; i < 3; i++) s += `<circle cx="${x0 + 14 + i * 10}" cy="${by + 16}" r="3" fill="${i < (n.low ? 0 : LIT[n.set]) ? C.poison : 'rgba(76,227,107,.2)'}"/>`;
+      s += glyph('flame', x0 + w - 58, by, 19, hc) + `<text x="${x0 + w - 12}" y="${by + 6}" text-anchor="end" font-size="18" font-weight="800" fill="${hc}">${n.heat}%</text>`;
+      badgesOf(n).forEach((k, i) => { s += BADGE[k](x0 + w - 18 - i * 30, y0, 13); });
+      return s + label(n, h - r - 24 + 22, n.id) + truth(n, h - r - 24 + 40);
+    },
+    enc: [['Type', 'Icon in the middle of the card'], ['Compute', '<span class="sw" style="background:#4CE36B"></span>⚡ capacity in CU, three pips for the setting'],
+      ['Heat', '<span class="sw" style="background:linear-gradient(90deg,#8A7A55,#FFC233,#FF6B2C,#FF3355)"></span>Flame and %, amber → orange → red'], ['Status', 'Badges clipped onto the top edge; lie low hatches the card blue'], ['Cluster', 'Card border and corner tab in the cluster tint']],
+    sig: [['pro', 'Exact numbers: good for a strategy game that asks for trade-offs.'], ['pro', 'Feels collectible: machines become your units.'],
+      ['con', 'The heaviest footprint: a 30-machine network turns into a wall of cards and hides the topology.'], ['con', 'Numbers move attention from the map to bookkeeping.']],
+  });
+
+  // 05 — hexagonal plates
+  CONCEPTS.push({
+    title: 'Hex plates', idea: 'Every machine stands on a hexagonal plate. The plate fills with heat, carries compute pips and wears the cluster’s colour.',
+    node(n) {
+      const r = R(n), H = r + 20;
+      const pts = (rad) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i; return `${f1(n.x + rad * Math.cos(a))},${f1(n.y + rad * Math.sin(a))}`; }).join(' ');
+      if (n.clean) return `<polygon points="${pts(H)}" fill="${C.s1}" stroke="${C.line}" stroke-width="2"/>` + clean(n) + label(n, H + 26) + truth(n, H + 44);
+      const id = 'hx' + ++uid, t = n.heat / 100, hc = ramp(AMBER, t), top = n.y - H * 0.866, bot = n.y + H * 0.866;
+      let s = `<clipPath id="${id}"><polygon points="${pts(H)}"/></clipPath><polygon points="${pts(H)}" fill="#120A0D"/>`;
+      s += `<rect clip-path="url(#${id})" x="${n.x - H}" y="${f1(bot - (bot - top) * t)}" width="${2 * H}" height="${f1((bot - top) * t)}" fill="${hc}" opacity=".42"/>`;
+      if (n.low) s += `<polygon points="${pts(H)}" fill="url(#hatch)" opacity=".7"/>`;
+      s += `<polygon points="${pts(H)}" fill="none" stroke="${n.low ? C.ice : TINT[n.cl]}" stroke-width="3.5" ${n.low ? 'stroke-dasharray="7 5"' : ''}/>`;
+      s += infected(n, { k: 0.85 });
+      const T = tier(n), on = Math.ceil(T * used(n));
+      for (let i = 0; i < T; i++) s += `<circle cx="${f1(n.x - ((T - 1) * 11) / 2 + i * 11)}" cy="${f1(top + 1)}" r="4.6" fill="${i < on ? C.poison : '#1C3A24'}" stroke="${C.bg}" stroke-width="2"/>`;
+      const g = badgesOf(n);
+      g.forEach((k, i) => { s += BADGE[k](n.x + H * 0.98, n.y - H * 0.5 + i * 32, 14); });
+      s += `<text x="${n.x - H + 15}" y="${f1(n.y + 6)}" font-size="16" font-weight="800" fill="${TINT[n.cl]}">${n.cl}</text>`;
+      return s + label(n, H + 26) + truth(n, H + 44);
+    },
+    enc: [['Type', 'Icon on the plate'], ['Heat', '<span class="sw" style="background:#FF6B2C"></span>The plate fills from below, amber → red'],
+      ['Compute', '<span class="sw" style="background:#4CE36B"></span>Pips on the top edge: capacity; lit pips: in use'], ['Status', 'Badges on the right edge; lie low: dashed blue, frosted plate'], ['Cluster', 'Plate outline in the cluster tint, letter inside']],
+    sig: [['pro', 'One container groups all of a machine’s stats; nothing floats loose.'], ['pro', 'Board-game look suits a strategy game.'],
+      ['con', 'Hexes promise a hex grid that the network map does not have.'], ['con', 'A tinted plate fill is quieter than a filling icon: heat is easier to miss.']],
+  });
+
+  // 06 — diegetic: the machine glows hot
+  CONCEPTS.push({
+    title: 'Hot metal', idea: 'Diegetic: the machine itself heats up, from dark red to orange to white-hot. Antennas, speech bubbles and frost are part of the device.',
+    edge: (p, q, same) => ({ stroke: same ? TINT[p.cl] : '#2A2F38', w: same ? 4 : 2.2, op: same ? 0.75 : 1 }),
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const t = n.heat / 100, hot = ramp(METAL, t), body = ramp(METAL, Math.max(0, t - 0.25));
+      let s = `<circle cx="${n.x}" cy="${n.y}" r="${f1(r * (0.7 + t * 0.6))}" fill="${hot}" opacity="${(0.12 + t * 0.5).toFixed(2)}" filter="url(#soft)"/>`;
+      if (n.board) { const top = n.y - r * 0.9; s += `<line x1="${n.x}" y1="${f1(top)}" x2="${n.x}" y2="${f1(top - 26)}" stroke="${hot}" stroke-width="3.5" stroke-linecap="round"/><circle cx="${n.x}" cy="${f1(top - 28)}" r="4.5" fill="${C.bloodL}"/>` + arc(n.x, top - 28, 11, -60, 60, C.bloodL, 2.5) + arc(n.x, top - 28, 19, -55, 55, C.bloodL, 2.5); }
+      s += icon(n, { body, outline: hot, detail: t > 0.7 ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.4)' });
+      // a three-light status strip under the device: the compute setting
+      const ly = n.y + r + 10;
+      s += `<rect x="${n.x - 26}" y="${ly - 6}" width="52" height="12" rx="6" fill="#0E1014" stroke="#2A2F38"/>`;
+      for (let i = 0; i < 3; i++) { const on = i < (n.low ? 0 : LIT[n.set]); s += `<circle cx="${n.x - 14 + i * 14}" cy="${ly}" r="3.6" fill="${on ? C.poison : '#1C3A24'}"/>${on ? `<circle cx="${n.x - 14 + i * 14}" cy="${ly}" r="7" fill="${C.poison}" opacity=".25"/>` : ''}`; }
+      if (n.low) { s += `<circle cx="${n.x}" cy="${n.y}" r="${f1(r + 6)}" fill="rgba(79,195,247,.16)" stroke="${C.ice}" stroke-width="2" stroke-dasharray="3 5"/>` + `<text x="${n.x + r * 0.55}" y="${n.y - r * 0.55}" font-size="20" font-weight="800" fill="${C.ice}">z</text><text x="${n.x + r * 0.55 + 14}" y="${n.y - r * 0.55 - 12}" font-size="15" font-weight="800" fill="${C.ice}">z</text>`; }
+      if (n.prompt) { const bx = n.x + r * 1.25, by = n.y - r * 1.05; s += `<path d="M${bx - 22} ${by - 18}h44a8 8 0 018 8v20a8 8 0 01-8 8h-26l-12 12v-12h-6a8 8 0 01-8-8v-20a8 8 0 018-8z" fill="${C.ideaD}" stroke="${C.idea}" stroke-width="2.4"/>` + glyph('brain', bx + 2, by - 1, 22, C.idea, 2.6); }
+      return s + label(n, r + 36) + truth(n, r + 54);
+    },
+    enc: [['Type', 'Icon shape'], ['Heat', '<span class="sw" style="background:linear-gradient(90deg,#5A1420,#B3202F,#FF5A2C,#FFC233,#FFF4D6)"></span>The device glows: dark red → orange → white-hot, with a halo'],
+      ['Compute', '<span class="sw" style="background:#4CE36B"></span>Capacity: size. Setting: a three-light status strip'], ['Status', 'An antenna grows on boards; a thought bubble rises; frost and “z z” while lying low'], ['Cluster', 'The cables between members glow in the cluster tint']],
+    sig: [['pro', 'The most game-like: “this machine is glowing, it will be caught” needs no legend.'], ['pro', 'Heat changes brightness, not hue: it never clashes with “red = yours”.'],
+      ['con', 'Hard to read exact values or compare 55 % with 65 %.'], ['con', 'Glow and frost cost performance on phones; white-hot is hard to tell apart from a selection.']],
+  });
+
+  // 07 — cluster-first: territories
+  CONCEPTS.push({
+    title: 'Territories', idea: 'Cluster first: each cluster is a soft territory. Its label carries the setting, the compute and the prompt; machines only show heat.',
+    under() {
+      let s = '';
+      const groups = { A: ['lap-01', 'git-01'], B: ['gpu-01', 'db-01'], C: ['rt-02'] };
+      for (const [cl, ids] of Object.entries(groups)) {
+        const ms = ids.map((id) => byId[id]);
+        let g = ms.map((m) => `<circle cx="${m.x}" cy="${m.y}" r="${f1(R(m) + 40)}"/>`).join('');
+        for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) g += `<line x1="${ms[i].x}" y1="${ms[i].y}" x2="${ms[j].x}" y2="${ms[j].y}" stroke-width="80" stroke="${TINT[cl]}"/>`;
+        s += `<g fill="${TINT[cl]}" opacity=".11">${g}</g>`;
+      }
+      // the lying-low printer has left the territory for now: a dashed tether
+      const p = byId['prn-01'], l = byId['lap-01'];
+      s += `<line x1="${p.x}" y1="${p.y}" x2="${l.x}" y2="${l.y}" stroke="${TINT.A}" stroke-width="2" stroke-dasharray="4 7" opacity=".6"/>`;
+      const tag = (x, y, cl, txt, prompt) => {
+        const w = 44 + txt.length * 9.4 + (prompt ? 34 : 0);
+        return `<rect x="${x}" y="${y}" width="${w}" height="32" rx="16" fill="${C.bg}" stroke="${TINT[cl]}" stroke-width="2"/>
+          <text x="${x + 16}" y="${y + 21}" font-size="15" font-weight="800" fill="${TINT[cl]}">${cl}</text>
+          <text x="${x + 34}" y="${y + 21}" font-size="14" fill="${C.text}">${txt}</text>${prompt ? BADGE.prompt(x + w - 18, y + 16, 13) : ''}`;
+      };
+      s += tag(60, 64, 'A', '⚡12 · High', true) + tag(700, 34, 'B', '⚡48 · Medium', false) + tag(475, 228, 'C', '⚡2 · Low', true);
+      return s;
+    },
+    edge: (p, q, same) => ({ stroke: same ? '#3A3F48' : '#22262D', w: 2 }),
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const t = n.heat / 100, hc = ramp(GYR, t);
+      let s = infected(n, { op: n.low ? 0.6 : 1 });
+      if (n.low) s += `<circle cx="${n.x}" cy="${n.y}" r="${f1(r + 12)}" fill="none" stroke="${C.ice}" stroke-width="2" stroke-dasharray="4 6"/>` + BADGE.low(n.x - r * 0.9, n.y + r * 0.9, 14);
+      if (n.board) s += BADGE.board(n.x - r * 0.9, n.y - r * 0.9, 14);
+      // heat: a small gauge pill under the name
+      const y = n.y + r + 40;
+      s += `<rect x="${n.x - 34}" y="${y}" width="68" height="8" rx="4" fill="#1E2229"/><rect x="${n.x - 34}" y="${y}" width="${f1(68 * t)}" height="8" rx="4" fill="${hc}"/>`;
+      return s + label(n, r + 28) + truth(n, r + 66);
+    },
+    enc: [['Cluster', '<span class="sw" style="background:#36D6B5"></span>A soft territory behind its members, a tag with letter, ⚡ compute and setting'], ['Status', 'Prompt sits on the cluster tag; board: antenna; lie low: the machine steps out of the territory'],
+      ['Compute', 'Setting and pooled compute on the tag; capacity: icon size'], ['Heat', '<span class="sw" style="background:linear-gradient(90deg,#4CE36B,#FFC233,#FF4D5E)"></span>Thin gauge under the name'], ['Type', 'Icon shape']],
+    sig: [['pro', 'Matches the rules: the cluster thinks, so the cluster carries the prompt and the setting.'], ['pro', 'Splits and merges become visible: a territory tears apart when the firewall goes up.'],
+      ['con', 'Territories fight with the dashed segment boxes for the same visual role.'], ['con', 'Per-machine heat gets small; it needs its own warning when high.']],
+  });
+
+  // 08 — literal gauges: thermometer and battery
+  CONCEPTS.push({
+    title: 'Thermometer & battery', idea: 'Literal instruments beside the icon: a thermometer for heat, a battery for compute, a team-colour base for the cluster.',
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const t = n.heat / 100, hc = ramp(GYR, t), Hh = Math.max(64, 2 * r - 10), x = n.x - r - 26, y0 = n.y - Hh / 2;
+      let s = `<ellipse cx="${n.x}" cy="${f1(n.y + r * 0.78)}" rx="${f1(r + 12)}" ry="13" fill="${TINT[n.cl]}" opacity=".22"/><ellipse cx="${n.x}" cy="${f1(n.y + r * 0.78)}" rx="${f1(r + 12)}" ry="13" fill="none" stroke="${TINT[n.cl]}" stroke-width="2.5"/>`;
+      s += infected(n);
+      // thermometer
+      s += `<rect x="${x - 6}" y="${y0}" width="12" height="${Hh}" rx="6" fill="#1E2229" stroke="#3A404B" stroke-width="1.5"/><circle cx="${x}" cy="${y0 + Hh + 5}" r="10" fill="${hc}" stroke="#3A404B" stroke-width="1.5"/>`;
+      s += `<rect x="${x - 3.5}" y="${f1(y0 + Hh * (1 - t))}" width="7" height="${f1(Hh * t + 4)}" rx="3.5" fill="${hc}"/>`;
+      // battery: one cell per doubling, lit cells in use
+      const T = tier(n), on = Math.ceil(T * used(n)), bx = n.x + r + 18, ch = (Hh - 6 - (6 - 1) * 3) / 6;
+      s += `<rect x="${bx - 4}" y="${y0 - 6}" width="8" height="5" rx="1.5" fill="#3A404B"/><rect x="${bx - 11}" y="${y0 - 1}" width="22" height="${Hh + 2}" rx="4" fill="none" stroke="${n.low ? C.ice : '#3A404B'}" stroke-width="2"/>`;
+      for (let i = 0; i < 6; i++) { if (i >= T) continue; const cy = y0 + Hh - 3 - (i + 1) * ch - i * 3; s += `<rect x="${bx - 7}" y="${f1(cy)}" width="14" height="${f1(ch)}" rx="1.5" fill="${n.low ? 'rgba(79,195,247,.22)' : i < on ? C.poison : 'rgba(76,227,107,.16)'}"/>`; }
+      if (n.low) s += glyph('moon', bx, n.y, 14, C.ice);
+      const g = badgesOf(n).filter((k) => k !== 'low');
+      g.forEach((k, i) => { s += BADGE[k](n.x - ((g.length - 1) * 34) / 2 + i * 34, n.y - r - 22, 14); });
+      return s + label(n, r + 40) + truth(n, r + 58);
+    },
+    enc: [['Type', 'Icon shape'], ['Heat', '<span class="sw" style="background:linear-gradient(90deg,#4CE36B,#FFC233,#FF4D5E)"></span>Thermometer on the left'],
+      ['Compute', '<span class="sw" style="background:#4CE36B"></span>Battery on the right: one cell per doubling of capacity, lit cells in use'], ['Status', 'Badges above the icon; lie low: a moon in a blue battery'], ['Cluster', 'A team-colour base under the machine']],
+    sig: [['pro', 'The most literal: teachable in the tutorial without words.'], ['pro', 'A coloured base is the classic strategy-game “whose unit is this”.'],
+      ['con', 'Every machine gets three times as wide.'], ['con', 'A battery suggests energy that runs out; compute does not.']],
+  });
+
+  // 09 — cooldown sweep
+  CONCEPTS.push({
+    title: 'Countdown sweep', idea: 'Heat sweeps over the icon like a cooldown timer: when the wedge closes, the machine is taken offline. Compute orbits as dots.',
+    node(n) {
+      const r = R(n);
+      if (n.clean) return clean(n) + label(n, r + 30) + truth(n, r + 48);
+      const t = n.heat / 100, hc = ramp(AMBER, t);
+      let s = `<circle cx="${n.x}" cy="${n.y}" r="${f1(r + 4)}" fill="#120A0D"/>` + infected(n);
+      s += pie(n.x, n.y, r + 4, t * 360, hc, 0.36) + arc(n.x, n.y, r + 4, 0, t * 360, hc, 3, 'butt');
+      const ha = t * 360 * Math.PI / 180;
+      s += `<line x1="${n.x}" y1="${n.y}" x2="${f1(n.x + (r + 4) * Math.sin(ha))}" y2="${f1(n.y - (r + 4) * Math.cos(ha))}" stroke="${hc}" stroke-width="3"/>`;
+      const T = tier(n), on = Math.ceil(T * used(n));
+      for (let i = 0; i < T; i++) { const a = (200 + (i - (T - 1) / 2) * 22) * Math.PI / 180; s += `<circle cx="${f1(n.x + (r + 18) * Math.sin(a))}" cy="${f1(n.y - (r + 18) * Math.cos(a))}" r="5.5" fill="${n.low ? 'rgba(79,195,247,.35)' : i < on ? C.poison : '#1C3A24'}"/>`; }
+      const g = badgesOf(n);
+      g.forEach((k, i) => { s += BADGE[k](n.x + i * 30 - ((g.length - 1) * 30) / 2, n.y - r - 22, i === 0 ? 16 : 12); });
+      s += `<path d="M${n.x - r - 18} ${n.y - r - 26}v34" stroke="${C.muted}" stroke-width="2"/><path d="M${n.x - r - 17} ${n.y - r - 26}h22l-5 8 5 8h-22z" fill="${TINT[n.cl]}"/><text x="${n.x - r - 7}" y="${n.y - r - 13}" text-anchor="middle" font-size="12" font-weight="800" fill="${C.bg}">${n.cl}</text>`;
+      return s + label(n, r + 46) + truth(n, r + 64);
+    },
+    enc: [['Type', 'Icon shape (partly covered as heat rises)'], ['Heat', '<span class="sw" style="background:linear-gradient(90deg,#8A7A55,#FFC233,#FF6B2C,#FF3355)"></span>A wedge sweeps clockwise over the icon'],
+      ['Compute', '<span class="sw" style="background:#4CE36B"></span>Dots below: one per doubling of capacity; lit dots in use'], ['Status', 'The most urgent badge on top, bigger; others smaller beside it'], ['Cluster', 'A pennant with the cluster letter']],
+    sig: [['pro', 'A closing wedge says “time is running out”: at 100 % the machine really is taken offline.'], ['pro', 'One badge is biggest, so the eye goes to what needs a decision.'],
+      ['con', 'The wedge hides the icon type on hot machines.'], ['con', 'Dots around a machine look like the hole dots on clean machines.']],
+  });
+
+  // 10 — calm map, details on focus
+  CONCEPTS.push({
+    title: 'Calm map, focus ring', idea: 'At rest: only type, size and one badge for what needs you. Tap a machine and its full stats unfold around it; the rest dims.',
+    edge: (p, q, same) => ({ stroke: same ? '#7A2A33' : '#2A2F38', w: same ? 3.5 : 2.2, op: (p.id === 'git-01' || q.id === 'git-01') ? 1 : 0.45 }),
+    node(n) {
+      const r = R(n), focus = n.id === 'git-01', dim = !focus && !(n.cl === 'A');
+      if (n.clean) return `<g opacity=".4">${clean(n)}${label(n, r + 30)}</g>` + truth(n, r + 48);
+      let s = '';
+      if (focus) {
+        const t = n.heat / 100;
+        s += `<circle cx="${n.x}" cy="${n.y}" r="${f1(r + 58)}" fill="#0E1014" stroke="#2A2F38" stroke-width="1.5"/>`;
+        s += arc(n.x, n.y, r + 24, 0, 360, '#1E2229', 9) + arc(n.x, n.y, r + 24, 0, t * 360, ramp(GYR, t), 9);
+        s += [0, 1, 2].map((i) => arc(n.x, n.y, r + 10, i * 120 + 7, i * 120 + 113, i < LIT[n.set] ? C.poison : 'rgba(255,255,255,.12)', 6)).join('');
+        const chip = (x, y, txt, col) => `<rect x="${x - txt.length * 4.4 - 12}" y="${y - 13}" width="${txt.length * 8.8 + 24}" height="26" rx="13" fill="${C.bg}" stroke="${col}" stroke-width="1.8"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="13.5" font-weight="700" fill="${col}">${txt}</text>`;
+        s += chip(n.x + r + 92, n.y - 40, `heat ${n.heat} %`, ramp(GYR, t)) + chip(n.x + r + 92, n.y - 6, '⚡ 8 CU · High', C.poison) + chip(n.x + r + 92, n.y + 28, 'board', C.bloodL) + chip(n.x - r - 96, n.y + 10, 'cluster A · 3', TINT.A);
+      }
+      s += infected(n, { op: dim ? 0.4 : 1 });
+      // one badge, by urgency: prompt > lying low > danger (≥ 70 %) > board
+      const one = n.prompt ? 'prompt' : n.low ? 'low' : n.heat >= 70 ? 'warn' : n.board ? 'board' : null;
+      const bx = n.x + r * 0.9, by = n.y - r * 0.9;
+      if (one === 'warn') s += glyph('warn', bx, by, 30, C.danger) + `<text x="${bx}" y="${by + 9}" text-anchor="middle" font-size="15" font-weight="900" fill="${C.bg}">!</text>`;
+      else if (one) s += BADGE[one](bx, by, focus ? 17 : 15);
+      return `<g opacity="${dim ? 0.55 : 1}">${s}${label(n, r + (focus ? 76 : 30))}</g>` + truth(n, r + (focus ? 94 : 48));
+    },
+    enc: [['At rest', 'Icon shape and size (capacity), red when yours. One badge: prompt › lying low › danger ⚠ (heat ≥ 70 %) › board'], ['On focus', 'Heat ring (ramp), three setting segments, chips with exact values, cluster members stay bright'],
+      ['Cluster', 'Brighter links between members; the cluster lights up on focus'], ['Colour', '<span class="sw" style="background:#FFC233"></span>Yellow appears only as a warning']],
+    sig: [['pro', 'The calmest map: scales to 40+ machines and keeps the topology readable.'], ['pro', 'Attention goes only where a decision is due.'],
+      ['con', 'Comparing machines needs taps; nothing shows a machine at 60 % heat until it crosses the threshold.'], ['con', 'The 70 % threshold is a hidden rule the player has to learn.']],
+  });
+
+  /* ---------- pages ---------- */
+  function stage(c) {
+    uid = 0;
+    const e = edges(c.edge);
+    return `<svg class="stage" viewBox="0 0 1000 700" xmlns="http://www.w3.org/2000/svg">${DEFS}${c.under ? c.under() : ''}<g>${e}</g>${N.map((n) => c.node(n)).join('')}</svg>`;
+  }
+  const li = (rows) => rows.map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
+  const sig = (rows) => rows.map(([k, v]) => `<li class="${k}">${v}</li>`).join('');
+  let html = '';
+  // 00: colour language
+  const COL = [
+    ['#D7263D', 'Red · yours', 'Every machine that runs the worm. Red also shouts “danger” everywhere else, so heat must not be the same red, or must be the only red.'],
+    ['#4CE36B', 'Green · compute', 'Energy, earning, “go”: the ⚡ bolt, rings, pips and cells. Never use it for safety (cool heat), or two meanings collide.'],
+    ['linear-gradient(90deg,#FFC233,#FF6B2C,#FF3355)', 'Amber → orange · heat', 'Caution growing into alarm. A ramp that also gets lighter or darker stays readable for colour-blind players.'],
+    ['#D58CFF', 'Purple · the AI', 'The LLM waits for you: attention, not danger. Only for prompts and skills.'],
+    ['#4FC3F7', 'Ice blue · cold, defenders', 'Lying low, offline, firewall. Reads as calm and frozen: right for a machine that cools down.'],
+    ['#5B6270', 'Grey · not yours', 'Clean machines and links. Quiet, so red stands out.'],
+    ['linear-gradient(90deg,#FF9F45,#36D6B5,#8C9BFF,#F2EEE6)', 'Hole colours', 'One colour per known vulnerability (orange, teal, periwinkle, bone …). Only on clean machines.'],
+    ['linear-gradient(90deg,#36D6B5,#8C9BFF,#F2EEE6)', 'Cluster tints?', 'The hue budget is spent. Tints for clusters borrow hole colours; safer: letters, outlines, territories or brightness.'],
+  ];
+  html += `<section class="panel" id="c00"><header><span class="num">00</span><h2>Colour language</h2><p class="idea">What each colour already means in the game, and what it signals. The ten concepts follow these rules, or break them on purpose.</p></header>
+    <div class="body" style="grid-template-columns: 1fr 520px"><div class="colours">${COL.map(([c, t, d]) => `<div class="crow"><div class="chip" style="background:${c}"></div><div><b>${t}</b><span>${d}</span></div></div>`).join('')}</div>
+    <aside><h3>The sample network (same in every concept)</h3>
+    <table><tr><th>Machine</th><th>CU</th><th>Setting</th><th>Heat</th><th>Status</th><th>Cluster</th></tr>
+    ${N.filter((n) => !n.clean).map((n) => `<tr><td>${n.id}</td><td>${n.cu}</td><td>${n.low ? '—' : SET[n.set]}</td><td>${n.heat} %</td><td>${[n.prompt ? 'prompt' : '', n.board ? 'board' : '', n.low ? 'lying low' : ''].filter(Boolean).join(', ') || '—'}</td><td>${n.cl}</td></tr>`).join('')}
+    <tr><td>pc-04</td><td>4</td><td colspan="4" style="color:#5B6270">clean</td></tr></table>
+    <div class="note"><b>Prompts belong to clusters</b> (§7.9.6): cluster A waits at its board git-01, the lone router rt-02 is its own cluster C and waits too; cluster B is recharging.</div>
+    <div class="note"><b>Two conflicts to settle:</b> heat vs. “yours” (both red), and cluster identity vs. hole colours (both categorical tints).</div></aside></div></section>`;
+  CONCEPTS.forEach((c, i) => {
+    html += `<section class="panel" id="c${String(i + 1).padStart(2, '0')}"><header><span class="num">${String(i + 1).padStart(2, '0')}</span><h2>${c.title}</h2><p class="idea">${c.idea}</p></header>
+      <div class="body">${stage(c)}<aside><h3>Encoding</h3><ul class="enc">${li(c.enc)}</ul><h3>What it signals</h3><ul class="sig">${sig(c.sig)}</ul></aside></div></section>`;
+  });
+  document.body.insertAdjacentHTML('beforeend', html);
+})();
+</script>
+</body>
+</html>

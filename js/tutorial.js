@@ -114,19 +114,54 @@
     for (const n of NET) S.node[n.id] = Object.assign({ el: svg.querySelector(`[data-tn="${n.id}"]`), sh: WG.shapeOf(n.icon) }, n);
 
     const check = () => { if (!S.alive) throw CANCEL; };
-    S.wait = (ms) => new Promise((r) => setTimeout(r, reduce ? Math.min(ms, 40) : ms)).then(check);
-    S.tween = (ms, fn, e = ease.out) => new Promise((res) => {
+    // waits and tweens a tap outside the bubble can cut short (ambient ones, like compute coins, keep going)
+    const waits = new Set(), tweens = new Set();
+    S.wait = (ms, { ambient = false } = {}) => new Promise((r) => {
+      const w = { r };
+      w.timer = setTimeout(() => { waits.delete(w); r(); }, reduce ? Math.min(ms, 40) : ms);
+      if (!ambient) waits.add(w);
+    }).then(check);
+    S.tween = (ms, fn, e = ease.out, { ambient = false } = {}) => new Promise((res) => {
       if (reduce || ms <= 0) { fn(1); res(); return; }
+      const tw = { done: false };
+      const stop = () => { tw.done = true; tweens.delete(tw); res(); };
+      tw.end = () => { if (!tw.done) { fn(e(1)); stop(); } };
+      if (!ambient) tweens.add(tw);
       const t0 = performance.now();
       const tick = (now) => {
-        if (!S.alive) { res(); return; }
+        if (tw.done) return;
+        if (!S.alive) { stop(); return; }
         const t = Math.max(0, Math.min(1, (now - t0) / ms)); // a frame can start just before t0
         fn(e(t));
-        if (t < 1) requestAnimationFrame(tick); else res();
+        if (t < 1) requestAnimationFrame(tick); else stop();
       };
       requestAnimationFrame(tick);
     }).then(check);
     S.clicked = (el) => new Promise((res) => { el.addEventListener('click', () => res(), { once: true }); }).then(check);
+    // a Next button a tap outside the bubble presses
+    S.awaitNext = (btn) => { S.pendingNext = btn; return S.clicked(btn).finally(() => { if (S.pendingNext === btn) S.pendingNext = null; }); };
+
+    /* a tap outside the bubble: text still typing → show it all; text done → Next;
+     * otherwise the waiting animation starts now and running ones jump to their end */
+    S.typing = null;
+    S.pendingNext = null;
+    S.skip = () => {
+      if (S.typing && S.typing.active()) { S.typing.finish(); return; }
+      if (S.pendingNext && S.pendingNext.isConnected) { S.pendingNext.click(); return; }
+      for (const tw of [...tweens]) tw.end();
+      if (root.getAnimations) {
+        for (const a of root.getAnimations({ subtree: true })) {
+          if (a.playState === 'finished' || !isFinite(a.effect.getComputedTiming().endTime)) continue;
+          try { a.finish(); } catch (e) { /* not finishable */ }
+        }
+      }
+      for (const w of [...waits]) { clearTimeout(w.timer); waits.delete(w); w.r(); }
+    };
+    root.addEventListener('click', (e) => {
+      // the bubble, the welcome card, buttons and the machine to pick keep their own meaning
+      if (!S.alive || e.target.closest('.tbub, .tcard, button, .nd.aim, .tut-vulns.tap')) return;
+      S.skip();
+    });
 
     // camera: the svg viewBox
     S.setCam = (c) => { S.cam = c; svg.setAttribute('viewBox', `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.w.toFixed(2)} ${c.h.toFixed(2)}`); S.relayout(); };
@@ -224,23 +259,28 @@
       if (clear) quiet(S.keepClear(clear, b));
       b.animate([{ opacity: 0, transform: `translateY(${b.classList.contains('up') ? 14 : -14}px) scale(.7)` }, { opacity: 1, transform: 'none' }],
         { duration: reduce ? 1 : 420, easing: SPRING });
-      // type the text; a tap on the bubble shows it all at once
+      // type the text; a tap on the bubble (or outside it) shows it all at once
       const chars = [...b.querySelectorAll('.ch')];
-      let i = 0, skip = false;
-      b.addEventListener('pointerdown', () => { skip = true; });
+      let i = 0;
+      const all = () => { for (; i < chars.length; i++) chars[i].classList.add('on'); };
+      const typing = { active: () => i < chars.length, finish: all };
+      S.typing = typing;
+      b.addEventListener('pointerdown', all);
       await S.wait(160);
       while (i < chars.length) {
-        const k = skip || reduce ? chars.length : i + 2;
+        const k = reduce ? chars.length : i + 2;
         for (; i < Math.min(k, chars.length); i++) chars[i].classList.add('on');
         if (i < chars.length) await S.wait(22);
       }
+      if (S.typing === typing) S.typing = null;
       const btn = b.querySelector('.tnext');
       const handle = {
         el: b,
-        next: async () => { btn.classList.add('show'); btn.focus({ preventScroll: true }); await S.clicked(btn); buzz(8); },
+        next: async () => { btn.classList.add('show'); btn.focus({ preventScroll: true }); await S.awaitNext(btn); buzz(8); },
         dim: () => b.classList.add('dim'), // stays readable, but steps back
         close: () => {
           S.placed.delete(place);
+          if (S.pendingNext === btn) S.pendingNext = null;
           const o0 = getComputedStyle(b).opacity;
           const out = b.animate([{ opacity: o0, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }], { duration: reduce ? 1 : 180, easing: 'ease-in', fill: 'forwards' });
           return out.finished.then(() => b.remove(), () => b.remove());
@@ -420,7 +460,11 @@
       dots.forEach((d, j) => { d.classList.toggle('on', j <= i); d.classList.toggle('cur', j === i); });
       btn.innerHTML = i === WELCOME.length - 1 ? `Start ${ICO.next}` : `Next ${ICO.next}`;
       btn.focus({ preventScroll: true });
-      await S.clicked(btn);
+      // the words fade in one after another: a tap outside the card shows them all
+      const words = () => (p.getAnimations ? p.getAnimations({ subtree: true }).filter((a) => a.playState !== 'finished') : []);
+      S.typing = { active: () => words().length > 0, finish: () => words().forEach((a) => a.finish()) };
+      await S.awaitNext(btn);
+      S.typing = null;
       buzz(8);
       if (i < WELCOME.length - 1) await p.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-28px)' }], { duration: reduce ? 1 : 180, easing: 'ease-in', fill: 'forwards' }).finished;
     }
@@ -688,7 +732,7 @@
   function produce(S, cu, n, every) {
     (async () => {
       for (;;) {
-        await S.wait(every * (0.6 + Math.random() * 0.8));
+        await S.wait(every * (0.6 + Math.random() * 0.8), { ambient: true });
         coin(S, cu, n);
       }
     })().catch((e) => { if (e !== CANCEL) throw e; });
@@ -704,7 +748,7 @@
       const lift = u < 0.25 ? u / 0.25 : 1, m = u < 0.25 ? 0 : ease.inOut((u - 0.25) / 0.75);
       const x = x0 + (x1 - x0) * m, y = y0 - 26 * lift + (y1 - (y0 - 26)) * m;
       c.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${(Math.min(1, u * 6) * (1 - 0.4 * m)).toFixed(2)})`;
-    }, (u) => u).then(() => { if (S.alive) cu.add(1); }).finally(() => c.remove()));
+    }, (u) => u, { ambient: true }).then(() => { if (S.alive) cu.add(1); }).finally(() => c.remove()));
   }
 
   WG.tutorial = { start };

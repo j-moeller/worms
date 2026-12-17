@@ -79,7 +79,7 @@
   const fresh = () => ({ worm: {}, ai: { unlocked: 0, wallet: 0, skills: [], best: {} }, cards: [] });
   let P = fresh();
   try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
-  // skills: the four start skills are owned from the beginning; bought ones join them. The worm takes every owned skill into a level.
+  // skills: the start skills are owned from the beginning; bought ones join them. The worm takes every owned skill into a level.
   const owns = (id) => WG.START_SKILLS.includes(id) || P.ai.skills.includes(id);
   const loadout = () => Object.keys(WG.SKILLS).filter(owns);
   const canBuy = (id) => !owns(id) && (!WG.SKILL_PARENT[id] || owns(WG.SKILL_PARENT[id]));
@@ -202,9 +202,9 @@
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its heat: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. Computing heats a machine up, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the ring is full, the defenders take the machine offline and the copy on it is lost. Only <b>Lie low</b> cools a machine down. An <span class="danger">eye</span> marks a watched segment: it heats up faster.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Recode</b> turns a copy into a new strand. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a copy only uses the holes it knows itself; message boards share them between copies once a day.</p>
-          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (Lie low, Low, Medium, High).</p>
-          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm has (for Exploit, then tap the target machine): it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge.</p>
-          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the five you start with makes your worm heavier: it heats up sooner and copies itself less reliably.</p>
+          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (Low, Medium, High).</p>
+          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble for a moment, then a small brain badge. Tap it and pick any skill your worm has (for Exploit, then tap the target machine): it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge.</p>
+          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the six you start with makes your worm heavier: it heats up sooner and copies itself less reliably.</p>
           <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
@@ -425,6 +425,7 @@
         <g class="cves"></g>
         <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
         <g class="badge wat" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z"/></g>
+        <g class="badge brn" transform="translate(${(sh.r * 0.85 + 15).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path transform="translate(-4.8 -4.6) scale(.4)" d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
         <g class="badge adm" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 3l-.8-5.2 2.6 1.9L0-4l2.2 3.7 2.6-1.9L4 3z"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
@@ -451,7 +452,7 @@
             <span class="ico poison">${I.bolt}</span><b id="rate">0</b>
             <div class="goal" id="goal"><div class="track"><i id="goal-fill"></i></div><span id="goal-txt"></span></div>
           </div>
-          <div class="legend"><span class="types">${legendHtml(true)}</span><span class="cve-legend" id="cves" aria-label="Holes the worm knows: machines still open"></span></div>
+          <div class="legend"><span class="cve-legend" id="cves" aria-label="Holes the worm knows: machines still open"></span></div>
           <div class="ctrl">
             <span class="worms" id="worms" title="Copies running now">${I.worm}<b id="wcount">1</b></span>
             <span class="day" id="day">Day 1</span>
@@ -466,7 +467,7 @@
         <footer class="detect" id="detect" role="button" tabindex="0" aria-label="Defenders: details">
           <span class="lbl">Defenders</span>
           <span class="state-chip s0" id="det-state">${esc(WG.STAGE_NAMES[0])}</span>
-          <div class="stages" id="det-stages">${WG.STAGES.map((_, i) => `<i class="g${i}${i ? '' : ' on'}"></i>`).join('')}</div>
+          <div class="abar"><i id="det-fill"></i>${T.alertAt.slice(1).map((v) => `<b style="left:${v}%"></b>`).join('')}</div>
         </footer>
       </div>`, () => {
       mountGraph();
@@ -548,7 +549,7 @@
       const gn = G.graph.byId[id];
       const x = box.left - G.pan - wb.left + offX + gn.x * scale; // position without the current pan
       const right = wb.width - panel.offsetWidth - 16;
-      const b = G.bubbles[id];
+      const b = G.bubbles[id] && !G.bubbles[id].faded ? G.bubbles[id] : null;
       const need = Math.max(x + 60 * scale, b ? x + (b.bx - gn.x + 30) * scale : 0);
       if (need > right) pan = Math.max(-panel.offsetWidth, right - need);
     }
@@ -602,12 +603,12 @@
     const act = sim.activeNodes();
     $('#wcount').textContent = act.length;
     renderStrands(sim, act);
-    // bottom: the alert stage, by name only (it never goes back)
+    // bottom: the alert level, one bar with a marker per stage (it never goes back)
+    $('#det-fill').style.width = Math.min(100, d.alert).toFixed(1) + '%';
     if (G.lastStage !== d.stage) {
       const chip = $('#det-state');
       chip.className = 'state-chip s' + d.stage;
       chip.textContent = WG.STAGE_NAMES[d.stage];
-      app.querySelectorAll('#det-stages i').forEach((el, i) => el.classList.toggle('on', i <= d.stage));
       if (G.lastStage !== undefined && !reduceMotion) { const el = $('#detect'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
       G.lastStage = d.stage;
     }
@@ -706,8 +707,9 @@
       const s = st === 'unknown' || !sim.active(n) ? 0 : Math.min(100, n.heat);
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = sim.active(n) && sim.watched(n) ? ' watched' : '';
+      const waits = sim.ai && sim.active(n) && !n.cool && waitsBadge(n) ? ' waits' : '';
       const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : n.id === G.aim.id ? ' aim-src' : '') : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${aim}`;
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
@@ -1080,22 +1082,28 @@
   }
 
   /* ---------- prompt bubbles: one next to every copy that waits for you ---------- */
+  /* A copy that waits for a prompt: a thought bubble pops up and slowly fades away (a notification);
+   * then a small brain badge on the machine says it is still waiting. */
+  const BUBBLE_SHOW = 2000, BUBBLE_FADE = 2600;
+  const waitsBadge = (n) => { const b = G.bubbles[n.id]; return !!b && now() - b.born > BUBBLE_SHOW; };
   function renderBubbles() {
     const sim = G.sim, layer = $('#bubbles');
     if (!layer || !sim.ai) return;
     const waiting = new Set(sim.waiting().map((n) => n.id));
-    for (const id of Object.keys(G.bubbles)) {
-      if (waiting.has(id)) continue;
+    const t = now();
+    for (const [id, b] of Object.entries(G.bubbles)) {
+      const gone = !waiting.has(id);
+      if (!gone && (b.faded || t - b.born < BUBBLE_SHOW + BUBBLE_FADE)) continue;
       const el = layer.querySelector(`[data-bubble="${id}"]`);
       if (el) el.remove();
-      delete G.bubbles[id];
+      if (gone) delete G.bubbles[id]; else b.faded = true;
     }
     const open = G.panel && G.panel.mode === 'node' ? G.panel.id : null;
     for (const id of waiting) {
       if (!G.bubbles[id]) {
         const gn = G.graph.byId[id];
         const spot = bubbleSpot(gn);
-        G.bubbles[id] = spot;
+        G.bubbles[id] = Object.assign(spot, { born: t });
         const { bx, by, tail } = spot;
         const g = document.createElementNS(SVGNS, 'g');
         g.setAttribute('class', 'bubble' + (reduceMotion ? ' still' : ''));
@@ -1125,7 +1133,7 @@
         const lx = o.x + o.label.dx + (o.label.anchor === 'start' ? 14 : o.label.anchor === 'end' ? -14 : 0), ly = o.y + o.label.dy - 4; // names stay readable
         m = Math.min(m, Math.hypot((lx - bx) * 0.7, ly - by) + 4);
       }
-      for (const b of Object.values(G.bubbles)) m = Math.min(m, Math.hypot(b.bx - bx, b.by - by) - 8); // keep clear of other bubbles
+      for (const b of Object.values(G.bubbles)) if (!b.faded) m = Math.min(m, Math.hypot(b.bx - bx, b.by - by) - 8); // keep clear of other bubbles
       const inside = bx > 34 && bx < W - 34 && by > 34 && by < H - 30;
       const score = m - (inside ? 0 : 300) - order * 2;
       if (!best || score > best.score) best = { score, bx, by, a };
@@ -1148,6 +1156,7 @@
     if (!outcome) return;
     closePanel();
     if (outcome === 'failed' || outcome === 'gone') pop(id, 'fail');
+    if (o.skill === 'lieLow') pop(id, 'hush');
     if (before && o.skill === 'recon') radarFx(id, [...sim.ai.known].filter((x) => !before.known.has(x)));
     if (before && o.skill === 'scan') probeFx(id, [...sim.ai.scanned].filter((x) => !before.scanned.has(x) && x !== id));
     render(); // show the effect in this frame
@@ -1245,7 +1254,7 @@
         const t = o.aim ? { title: WG.SKILLS[o.skill].name, sub: `${o.targets.length} machine${o.targets.length === 1 ? '' : 's'}` } : optText(sim, o);
         return `<button class="opt-btn ${o.why ? 'off' : ''}" ${o.aim ? `data-aim="${o.aim}"` : `data-opt="${i}"`} ${o.why ? 'disabled' : ''}>
           <span class="ob-main"><b>${vids.map((v) => pip(v)).join('')}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
-          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
+          ${o.why ? '' : o.skill === 'lieLow' ? `<span class="ob-cost"><b>${o.cost} d</b></span>` : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
         </button>`;
       }).join('')}</div>`;
     }).join('');
@@ -1262,7 +1271,7 @@
     const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
     const prompt = G.isAI && active && !n.cool ? `<div class="prompt-box">${promptOptions(sim, n)}</div>` : '';
     // compute power: AI copies can be throttled; a classic worm is locked at full power
-    const levels = [['off', 'Lie low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].filter(([k]) => k in T.settingShare);
+    const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
     const current = G.isAI ? n.setting : 'high';
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>` : '';

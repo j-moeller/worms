@@ -75,6 +75,7 @@
     kitPrinter: { name: 'Printer exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot, an old hole in printers.' },
     kitTV: { name: 'Smart TV exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static, an old hole in smart TVs.' },
     kitRouter: { name: 'Router exploits', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass, an old hole in routers.' },
+    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 0, price: 0, info: 'Stop computing for a few days: this copy cools down, and it cannot do anything else until it is done.' },
     recode: { name: 'Recode', cls: 'stealth', kind: 'action', cost: 30, price: 0, info: 'Rewrite this copy into a new strand that a running analysis does not catch. Its offspring inherit it.' },
     admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Full control of this machine: its computing makes half the heat.' },
     fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, price: 400, info: 'On admin machines: cover your tracks, this machine cools down.' },
@@ -95,11 +96,11 @@
     recon: { name: 'Reconnaissance', info: 'Find machines and weaknesses' },
     coord: { name: 'Coordination', info: 'Copies working together' },
   };
-  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'recode', 'board'];
+  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'lieLow', 'recode', 'board'];
   // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
   WG.SKILL_PARENT = {
     prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
-    lowProfile: 'recode', admin: 'recode', fakeLogs: 'admin', ticketFlood: 'recode', decoy: 'ticketFlood', mailSpam: 'recode',
+    recode: 'lieLow', lowProfile: 'recode', admin: 'lieLow', fakeLogs: 'admin', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
     scan: 'recon', research: 'scan',
     efficient: 'board', encrypt: 'board',
   };
@@ -108,10 +109,10 @@
     tickMs: 10000 / 24, // 1 in-game day ≈ 10 s at 1×
     monFactor: [0, 0.5, 1, 2], // how closely a machine type is monitored: heat × this
     noiseScale: 0.2, // global scale for attempt noise
-    // heat (§8.4): a bar per machine that runs the worm; full = taken offline. Only lying low cools it.
+    // heat (§8.4): a bar per machine that runs the worm; full = taken offline. Only the Lie low action cools it.
     heatBase: 2.5, // compute heat per day = heatBase × √CU × intensity × watch (worm levels tune it down)
-    intensity: { off: 0, low: 0.25, medium: 0.6, high: 1.5 },
-    cool: 6, // heat lost per day while lying low
+    intensity: { low: 0.25, medium: 0.6, high: 1.5 },
+    cool: 8, lieLowDays: 4, // Lie low: no compute and no other action for 4 days, heat −8 a day
     spawnHeat: 1, // a new copy starts with this × the break-in noise
     watchDays: 4, watchMul: 1.5, // a segment is watched after a machine there was taken offline
     commNoise: 0.04, boardNoise: 0.1, // board traffic per CU of compute it carries
@@ -123,9 +124,9 @@
     slowDays: 3, ticketFloodSetback: 0.5, fakeLogsHeat: 30, // decoy, ticket flood (share of a phase), fake logs
     stageDays: { 2: 3, 3: 2, 4: 7, 5: 10 },
     patchDelay: { fast: 0, normal: 3, slow: 14, never: Infinity },
-    settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 }, // 'off' = Lie low
-    // load: every skill a worm carries beyond the five it starts with makes it noisier and copies less reliably
-    loadBase: 5, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
+    settingShare: { low: 0.25, medium: 0.5, high: 1 },
+    // load: every skill a worm carries beyond the six it starts with makes it noisier and copies less reliably
+    loadBase: 6, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
     firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules from stage Malicious (AI-worm): board traffic stays inside a segment
     researchCooldownDays: 3, // one copy at a time, then a pause: research cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,

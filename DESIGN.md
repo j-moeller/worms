@@ -3,10 +3,11 @@
 > **Status:** Draft 0.8 · **Focus:** the data model (§7) and the rules that operate on it (§8).
 > **New in 0.8: heat, alert stages and strands** (§7.9.1, §7.9.5, §7.15, §8.4)
 > - **Heat per machine** replaces suspicion and the daily checks. Every machine that runs the worm has a heat bar. Compute, network activity and how closely the machine is watched fill it; only **Lie low** cools it, slowly. A full bar: the machine is **taken offline** for inspection, and the copy on it is lost.
-> - **Alert stages** replace the investigation meter and the Contained bar: *Normal activity*, *Suspicion raised*, *Malicious behaviour detected*, *Alert*, *Ultima ratio*. A hidden alert value only ever rises, so a stage once reached stays. The player only sees the stage's name.
+> - **Alert stages** replace the investigation meter and the Contained bar: *Normal activity*, *Suspicion raised*, *Malicious behaviour detected*, *Alert*, *Ultima ratio*. An alert value only ever rises, so a stage once reached stays. The bottom bar shows the value as one continuous bar with a vertical marker at each stage, and the stage's name.
 > - **Strands** replace variants. When a machine is taken offline, the security team analyses the worm's strand on it. A countdown with the strand's name appears top right; when it runs out, every copy of that strand is deleted from the network.
 > - **Recode** (was Mutate) is a start skill. It costs a lot of compute and turns this one copy into a new strand, which its offspring inherit.
-> - **Lie low** is the lowest compute setting (Lie low / Low / Medium / High), no longer a skill. The classic worm always runs on High.
+> - **Lie low** is a start skill again and the root of the stealth tree: an **action** that lasts 4 days. The copy uses no compute and cannot do anything else until it is done; its machine cools by 8 heat a day. The compute settings are Low / Medium / High. The classic worm always runs on High.
+> - **Prompt bubbles** appear, then slowly fade away; afterwards a small **brain badge** next to the eye badge marks the copy as waiting. The machine-type key above the map is gone (the holes legend stays).
 > - The round ends when no copy is left or the player leaves. The number of active copies is shown top right.
 >
 > **In 0.7:**
@@ -147,12 +148,13 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Patched / immune (for the selected vulnerability) | `ice` | Shield badge |
 | Offline | Any state at 30 % opacity | Moon badge |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
-| Compute setting (AI-worm) | `poison` | 0–3 small bars under the node (Off / Low / Medium / High) |
+| Compute setting (AI-worm) | `blood` | Fill of the node: the share of its compute in use (Low / Medium / High; empty while it lies low) |
+| Waiting for a prompt (AI-worm) | `idea` | Thought bubble that fades away after a few seconds, then a brain badge next to the eye badge (§3.5) |
 | **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the heat ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see; in AI-worm mode only once a copy has run *Discover vulnerabilities* there. |
 
 **Network segments** are dashed rounded boxes behind the machines, with the segment's name on the top border. Routers between segments sit outside the boxes. The layout keeps each segment a compact cluster and the boxes apart.
 
-**Holes legend** (top of the game screen): one entry per vulnerability the worm knows, with its colour, its name and the number of visible machines still open. When every such machine is patched, the entry is struck through. On small screens it replaces the machine-type key. In the menus (prompt options, a machine's software, what a copy knows, the defenders' vulnerability list) every vulnerability name carries its dot.
+**Holes legend** (top of the game screen): one entry per vulnerability the worm knows, with its colour, its name and the number of visible machines still open. When every such machine is patched, the entry is struck through. There is no machine-type key. In the menus (prompt options, a machine's software, what a copy knows, the defenders' vulnerability list) every vulnerability name carries its dot.
 
 *Distribution in AI-worm mode:* the dots show what the **whole worm** knows. Each copy only uses what it knows itself; message boards share findings between copies once a day (§7.9.3). A new zero-day from *Research* gets a new colour at once, but only the copy that found it can use it until a board spreads it.
 
@@ -166,7 +168,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
 - Each unit of compute earned floats up as a small green "+CU" towards the counter.
-- A copy that waits for a prompt shows a small purple thought bubble next to it. After a skill the bubble disappears while the copy recharges and comes back when it is ready. There are **no countdown clocks on the map**; the copy's menu shows how far the recharge is.
+- A copy that starts waiting for a prompt shows a small purple thought bubble next to it, which slowly fades away after about 2 seconds; from then on a small brain badge next to the eye badge marks the copy as waiting. After a skill the badge disappears while the copy recharges (or lies low), and a new bubble appears when it is ready. There are **no countdown clocks on the map**; the copy's menu shows how far the recharge is.
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
 
@@ -266,12 +268,12 @@ The **Skills** screen (brain icon; on the start screen and the AI-Worm level sel
 - One **tab** per class (§7.10): attack, stealth, reconnaissance, coordination.
 - Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be bought once that one is owned. Owned skills are solid green, buyable ones dashed, locked ones dim with a lock.
 - Tapping an icon shows its **title, description, price and Buy** (or *Owned*). Buy is disabled while the wallet is short or the skill is locked.
-- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the five start skills adds heat and lowers the replication chance, so buying is the trade-off.
+- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the six start skills adds heat and lowers the replication chance, so buying is the trade-off.
 
 | Class | Tree |
 |---|---|
 | Attack | Exploit → Trick AI assistant, Steal passwords, Spread on its own, Printer exploits → Smart TV exploits, Router exploits → Exploit firewall |
-| Stealth | Recode → Low profile; Recode → Ticket flood → Decoy; Recode → Mail to spam; Recode → Become admin → Fake logs |
+| Stealth | Lie low → Recode → Low profile; Lie low → Become admin → Fake logs; Lie low → Ticket flood → Decoy; Lie low → Mail to spam |
 | Reconnaissance | Discover hosts → Discover vulnerabilities → Research vulnerability |
 | Coordination | Message board → Efficient scheduling, Encrypt traffic |
 
@@ -320,17 +322,17 @@ After INFECT:
 │        │  pan / zoom │           │  links as lines with lock badges
 │        └─────────────┘           │
 │                                  │
-│ Defenders  Suspicion raised      │  alert stage, name only (§7.15.1)
+│ Defenders  Suspicion ▓▓▓▓|░░|░░|░ │  stage name + alert bar with stage markers (§7.15.1)
 ├──────────────────────────────────┤
 │  node sheet: mail-01 · infected  │  bottom sheet: node details, stack,
-│  compute ○Off ○Low ●Med ○High    │  compute setting (AI-worm, §7.9.1)
+│  compute ○Low ●Medium ○High      │  compute setting (AI-worm, §7.9.1)
 └──────────────────────────────────┘
 ```
 
 **Machine menu (prototype).** Tapping a machine, or a copy's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
 1. icon, name and type;
 2. the **LLM prompt**, if this copy waits for one (below);
-3. **compute power**: a bar for the share of the machine's capacity in use (full at High) and the Lie low / Low / Medium / High selector (locked at High for a classic worm).
+3. **compute power**: a bar for the share of the machine's capacity in use (full at High) and the Low / Medium / High selector (locked at High for a classic worm).
 
 No heat breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
 
@@ -383,9 +385,9 @@ No heat breakdown, software list, network details or explanatory text; holes are
   - The AI-worm is **decentralised**: every infected node runs its own copy (an *offspring*) with its own LLM.
   - The player **is these LLMs** (§7.9).
 - **Core loop:**
-  1. **Set compute per node** (Lie low, Low, Medium, High). More compute means more income and faster skills, but the machine heats up faster. Only Lie low cools it down. This is the stealth-vs-compute trade-off.
+  1. **Set compute per node** (Low, Medium, High). More compute means more income and faster skills, but the machine heats up faster. Only the *Lie low* action cools it down. This is the stealth-vs-compute trade-off.
   2. **Answer LLM prompts.**
-     - Every copy without a task waits for a prompt (a bubble next to it). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or recode the copy into a new strand.
+     - Every copy without a task waits for a prompt (a bubble that fades into a brain badge). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or recode the copy into a new strand.
      - The skill takes effect **at once**. Then the copy **recharges**: it gathers the skill's **cost in compute** before it can be prompted again. Bigger effects cost more. A GPU server on High recharges in hours, a printer on Low takes days.
      - An unanswered copy keeps earning; nothing is chosen for it.
 - **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
@@ -787,7 +789,7 @@ There is no central brain. Every infected node runs an **offspring**: a copy of 
 2. **LLM prompts**: every idle copy asks what to do next, and the player picks one of the carried skills (§7.9.2).
 
 ```ts
-type ComputeSetting = 'off' | 'low' | 'medium' | 'high';   // 'off' = Lie low
+type ComputeSetting = 'low' | 'medium' | 'high';           // lying low is a skill, not a setting
 
 interface Offspring {                        // AI-worm part of NodeState (§7.13)
   setting: ComputeSetting;
@@ -814,7 +816,6 @@ Every infected node has a compute setting, changed in its machine menu. New offs
 
 | Setting | Share of effective CU used | Compute heat (intensity, §8.4) |
 |---|---|---|
-| Lie low | 0 % | Cools down: −6 % heat per day. Earns nothing and does not recharge skills. |
 | Low | 25 % | 0.25 |
 | Medium | 50 % | 0.6 (default for new offspring) |
 | High | 100 % | 1.5 |
@@ -825,17 +826,22 @@ Every infected node has a compute setting, changed in its machine menu. New offs
   - it **recharges the copy** after a skill: this much CU per day goes towards the skill's cost (§7.9.2);
   - it **heats the machine** (§8.4).
 
-This is the stealth-vs-compute trade-off. Low earns the least per day but the most per heat; High is the fastest and the hottest. Turning the GPU server to High makes the worm rich and quick, and gets the server taken offline within days. **Lie low is the only way to cool a machine down**, slowly. A copy that lies low does not work on its skill (pooled skills still progress with the board's compute).
+This is the stealth-vs-compute trade-off. Low earns the least per day but the most per heat; High is the fastest and the hottest. Turning the GPU server to High makes the worm rich and quick, and gets the server taken offline within days.
+
+**Lie low** is an action, not a setting: the only way to cool a machine down, slowly.
+- It can be chosen when the copy waits for a prompt and its machine has at least 5 heat.
+- For 4 days the copy uses **no compute** (it earns nothing) and its machine cools by **8 heat per day**.
+- It is the copy's recharge: until the 4 days are over the copy cannot run any other skill, and the menu shows the days left. The compute setting is kept and applies again afterwards.
 
 #### 7.9.2 LLM prompts & skill costs
 
-- **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it. There is no timer: an unanswered copy keeps earning compute and simply waits.
+- **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it, which fades into a brain badge. There is no timer: an unanswered copy keeps earning compute and simply waits.
 - **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Trick AI assistant are one button each (greyed out without a viable machine). Choosing one closes the menu and switches the map to target picking: machines with a discovered hole this copy can use get a ring, all others turn grey. Tapping a ringed machine runs the skill there with the most reliable hole; a tap anywhere else, or Escape, cancels.
 - **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Discover hosts reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
-- **Cost = impact.** Cheap, small effects (Discover hosts: 3) recharge quickly; big ones (Recode: 30, Research: 40) keep the copy busy for a long time. That is the price of a strong move, and the reason to put strong skills on strong machines.
+- **Cost = impact.** Cheap, small effects (Discover hosts: 3) recharge quickly; big ones (Recode: 30, Research: 40) keep the copy busy for a long time. *Lie low* is the exception: its cost is 4 days, not compute. That is the price of a strong move, and the reason to put strong skills on strong machines.
 - **Pooled skills.** After Research the copy recharges with the compute of its whole board network. On top of that, it has a worm-wide cooldown (§11.1), so a large worm cannot fire it back to back. Recode is not pooled: the copy pays for it with its own compute.
 - Recharging does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
-- **Payload weight.** Every carried skill beyond the five start skills (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
+- **Payload weight.** Every carried skill beyond the six start skills (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
 
 #### 7.9.3 Decentralised knowledge & message boards
 
@@ -889,16 +895,16 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 **Skills are what the LLM prompts offer.**
 
-- The AI-worm starts the campaign with five skills (Exploit, Discover hosts, Discover vulnerabilities, Recode, Message board).
+- The AI-worm starts the campaign with six skills (Exploit, Discover hosts, Discover vulnerabilities, Lie low, Recode, Message board).
 - More skills are bought on the **Skills** screen with compute from the wallet. Every purchase is permanent for the campaign.
-- Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond the five start skills weighs on the worm (§7.9.2).
+- Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond the six start skills weighs on the worm (§7.9.2).
 
 Every skill belongs to one **class**:
 
 | Class | What it is for | Skills |
 |---|---|---|
 | **Attack** | Spread to new machines | Exploit, Trick AI assistant, Steal passwords, Spread on its own, Exploit firewall, exploit kits |
-| **Stealth** | Stay hidden, slow the defenders | Recode, Decoy, Ticket flood, Mail to spam, Low profile, Become admin, Fake logs |
+| **Stealth** | Stay hidden, slow the defenders | Lie low, Recode, Decoy, Ticket flood, Mail to spam, Low profile, Become admin, Fake logs |
 | **Reconnaissance** | Find machines and weaknesses | Discover hosts, Discover vulnerabilities, Research vulnerability |
 | **Coordination** | Copies working together | Message board, Efficient scheduling, Encrypt traffic |
 
@@ -934,6 +940,7 @@ interface Skill {
 | Exploit | action | start | A known, reachable node whose vulnerabilities were discovered runs software with a vulnerability this offspring knows; the player picks the node on the map | Infection attempt (+20 % reliability); the new offspring inherits knowledge and strand | Exploitation, lateral movement |
 | Discover hosts | action | start | Unknown nodes in its own or linked segments | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
 | Discover vulnerabilities | action | start | Known clean nodes in its own or linked segments that are not scanned yet | Shows the holes on known nodes in its own and linked segments (dots on the map); Exploit and Trick AI assistant only target scanned nodes. +5 heat | Vulnerability scanning |
+| Lie low | action | start | The machine has at least 5 heat | For 4 days: no compute, no other skill, −8 heat per day (§7.9.1) | Going quiet; the price of staying hidden |
 | Recode | action | start | Always | This copy becomes a new strand; its offspring inherit it. Run cost 30, from its own compute (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Spread on its own | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
@@ -1142,7 +1149,7 @@ interface InfoCard {
 #### 7.15.1 Alert value and stages
 
 - One hidden **alert value** (0–100) says how much effort the company spends on removing the worm. It **only rises**: nothing the worm does lowers it, and a stage once reached stays, even if the worm goes quiet.
-- The player only sees the **stage's name**, in its colour, in the bottom bar.
+- The bottom bar shows the alert value as **one continuous bar in one colour**, with a thin **vertical marker** at each stage threshold (20, 45, 70, 90), and the **stage's name** in its colour next to it.
 - The alert value rises:
   - a little with all heat the worm makes (0.02 per heat point; not while *Mail to spam* runs);
   - +8 when a machine is taken offline;
@@ -1255,11 +1262,11 @@ p     = v.reliability × AI bonus (§7.9)
 
 ### 8.4 Heat
 
-Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the ring around it. Heat only goes down while the copy lies low (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
+Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the ring around it. Heat only goes down while the copy runs the *Lie low* action (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
 
 ```
 compute heat per day = 2.5 × √CU × intensity[setting] × watch × noiseMul × (0.5 on admin machines)
-  intensity          : Low 0.25 · Medium 0.6 · High 1.5   (Lie low: −6 per day instead)
+  intensity          : Low 0.25 · Medium 0.6 · High 1.5   (Lie low action: no compute heat, −8 per day)
 
 network heat         = noise × watch                                   // every network action, on the acting copy
   exploit            : noise = v.noise × (1 + 0.5 × aggression) × 0.2 × noiseMul
@@ -1277,7 +1284,7 @@ stageMul = 1 · 1.25 · 1.5 · 2 · 2.5
 ```
 
 - **Compute intensity.** High earns twice as much as Medium and heats 2.5 times as fast; Low earns half as much as Medium at less than half the heat. Bigger machines heat up faster at the same setting, but less than in proportion to their compute (√CU).
-- **Only lying low cools.** There is no fading: heat is the memory of everything this copy did.
+- **Only the Lie low action cools.** There is no fading: heat is the memory of everything this copy did.
 - **Unmonitored machines** (printers, TVs) have monitoringFactor 0: they never heat up and are never taken offline. They are realistic safe havens, which the debrief points out. But they run a strand like every other copy, so a finished analysis deletes them too.
 - **Watched segments.** After a machine was taken offline, its segment is watched for 4 days.
 - **Alert.** Every heat point also raises the hidden alert value by 0.02 (§7.15.1).
@@ -1437,7 +1444,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
 | Heat | 0–100 per machine that runs a copy; 100 = taken offline (§8.4) |
 | Compute heat per day | 2.5 × √CU (worm levels: 2 / 0.8 / 1.5, because a classic worm cannot throttle) × intensity × watch × noiseMul (× 0.5 admin); intensity Low 0.25 / Medium 0.6 / High 1.5 |
-| Lie low | −6 heat per day; no compute |
+| Lie low | Action, 4 days: −8 heat per day; no compute, no other skill; needs at least 5 heat |
 | Watch | monitoringFactor × stage (1 / 1.25 / 1.5 / 2 / 2.5) × 1.5 for 4 days in a segment where a machine was taken offline |
 | Attempt noise scale | 0.2 |
 | Alert value | Heat × 0.02; +8 per machine taken offline; +15 per worm found (min. *Malicious*); +10 per analysed strand (min. *Alert*) |
@@ -1447,10 +1454,10 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Recode | 30 CU of the copy's own compute; new strand for this copy |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d; halved at *Ultima ratio* |
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 %; × 0.5 from *Alert*, × 0.25 at *Ultima ratio* |
-| Compute settings (AI-worm) | Lie low 0 % / Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
+| Compute settings (AI-worm) | Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
 | Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Recode 30, Research 40 |
 | Pooled skills | Research: recharges with the board network's compute; worm-wide cooldown 3 d |
-| Payload weight | 4 skills standard; per extra skill +10 % noise, −6 % replication |
+| Payload weight | 6 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |
 | Board traffic heat | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 from *Malicious*; all × watch |
 | Message board compute bonus | +5 % per other offspring in the same board network, max +100 % |

@@ -129,8 +129,11 @@
     activeNodes() { return Object.values(this.nodes).filter((n) => this.active(n)); }
     usedCU(n) {
       if (!this.active(n)) return 0;
-      return this.mode === 'aiWorm' ? n.cu * this.T.settingShare[n.setting] : n.cu;
+      if (this.mode !== 'aiWorm') return n.cu;
+      return this.lyingLow(n) ? 0 : n.cu * this.T.settingShare[n.setting];
     }
+    /** Lie low: an action that stops the copy's compute (and any other action) for a few days */
+    lyingLow(n) { return !!(n.cool && n.cool.skill === 'lieLow'); }
     linkBetween(s1, s2) {
       return this.links.find((l) => (l.a === s1 && l.b === s2) || (l.a === s2 && l.b === s1));
     }
@@ -287,7 +290,7 @@
       const slow = this.def.slowUntil > this.tick ? 0.5 : 1;
       for (const n of Object.values(this.nodes)) {
         if (this.active(n)) {
-          if (n.setting === 'off') n.heat = Math.max(0, n.heat - this.T.cool / 24);
+          if (this.lyingLow(n)) n.heat = Math.max(0, n.heat - this.T.cool / 24);
           else this.addHeat(n, this.computeHeat(n) / 24);
           if (n.heat >= 100) this.takeOffline(n);
         } else if (n.infection === 'isolated') { // inspection: back after a few days, reimaged
@@ -607,6 +610,7 @@
       }
       if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
       if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
+      if (has('lieLow')) add('lieLow', n.heat < 5 ? { why: 'no traces to hide' } : { cost: this.T.lieLowDays });
       if (has('admin')) add('admin', n.admin ? { why: 'already admin' } : {});
       if (has('fakeLogs')) add('fakeLogs', !n.admin ? { why: 'only on admin machines' } : n.heat < 5 ? { why: 'nothing to cover up' } : {});
       if (has('decoy')) add('decoy', si < STAGE.suspicious ? { why: 'only once the defenders are suspicious' } : {});
@@ -628,7 +632,7 @@
     }
 
     /** compute per day this copy recharges with after the skill */
-    rechargeRate(n, o) { return o.pooled ? this.poolCU(n) : this.usedCU(n); }
+    rechargeRate(n, o) { return o.skill === 'lieLow' ? 1 : o.pooled ? this.poolCU(n) : this.usedCU(n); } // Lie low: its cost is days
 
     /** run a skill now; returns its outcome ('infected', 'failed', 'gone' for spreading, else 'done'), or null if refused */
     assign(id, o) {
@@ -676,6 +680,7 @@
         case 'scan': return { title: 'Discover vulnerabilities', sub: 'holes on known machines nearby' };
         case 'board': return { title: 'Promote to message board', sub: 'share findings, more compute' };
         case 'autonomous': return { title: 'Spread on its own', sub: 'like a classic worm' };
+        case 'lieLow': return { title: 'Lie low', sub: `no compute, heat −${this.T.cool} a day` };
         case 'admin': return { title: 'Become admin', sub: 'half the heat from computing' };
         case 'fakeLogs': return { title: 'Fake logs', sub: `heat −${this.T.fakeLogsHeat} here` };
         case 'decoy': return { title: 'Decoy', sub: 'slow the defenders, sacrifice this node' };
@@ -709,6 +714,7 @@
           this.scan(n.segs); this.heat(n, 5 * k);
           this.event(`${n.id} scanned for holes.`, 'ai');
           break;
+        case 'lieLow': this.event(`${n.id} lies low for ${this.T.lieLowDays} days.`, 'ai'); break;
         case 'admin': n.admin = true; this.heat(n, 8 * k); this.event(`${n.id}: the worm is admin here now.`, 'ai'); break;
         case 'fakeLogs':
           if (!n.admin) break;

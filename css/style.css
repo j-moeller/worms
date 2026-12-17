@@ -158,13 +158,11 @@ p { margin: 0; }
 .strand b svg { width: 13px; height: 13px; color: var(--cap-light); }
 @media (max-width: 760px) { .legend { visibility: hidden; } }
 /* attack vectors: one colour per known vulnerability */
-.legend .types { display: contents; }
 .cve-legend { display: contents; }
 .cl { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--text); }
 .cl b { font-weight: 700; color: var(--muted); }
 .cl.gone { color: var(--muted); text-decoration: line-through; }
 .legend.has-cves .cve-legend::before { content: 'Holes'; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
-@media (max-width: 1180px) { .legend.has-cves .types { display: none; } } /* small screens: the holes matter more than the icon key */
 .pip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #0A0B0D; margin-right: 5px; vertical-align: -1px; flex: none; }
 .pip.patched { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); opacity: .75; }
 .cl .pip { margin-right: 0; }
@@ -205,6 +203,7 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd .badge path { fill: none; stroke-width: 2; stroke-linecap: round; }
 .nd.watched .badge.wat { display: block; } .nd .badge.wat circle { fill: var(--bg); stroke: var(--danger); stroke-width: 1.6; } .nd .badge.wat path { fill: var(--danger); stroke: none; }
 .nd.detected .badge.det { display: block; } .nd .badge.det circle { fill: var(--danger); } .nd .badge.det path { stroke: #0A0B0D; }
+.nd.waits .badge.brn { display: block; } .nd .badge.brn circle { fill: var(--idea-dark); stroke: var(--idea); stroke-width: 1.4; } .nd .badge.brn path { stroke: #D58CFF; stroke-width: 4.5; }
 .nd.admin .badge.adm { display: block; } .nd .badge.adm circle { fill: var(--cap-light); } .nd .badge.adm path { fill: #0A0B0D; stroke: none; }
 .nd.board .badge.brd { display: block; } .nd .badge.brd circle { fill: var(--cap-light); } .nd .badge.brd path { stroke: #0A0B0D; }
 /* firewall: a shield on routers while the strict rules are up (dashed while a hole is open) */
@@ -252,7 +251,10 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .bubble .bub { fill: var(--idea-dark); stroke: var(--idea); stroke-width: 2; }
 .bubble.open .bub, .bubble:focus-visible .bub { stroke: #fff; }
 @media (prefers-reduced-motion: no-preference) {
-  .bubble:not(.still) { animation: bubble-in .25s ease-out; transform-box: fill-box; transform-origin: center; }
+  .bubble:not(.still) { animation: bubble-in .25s ease-out, bubble-out 2.6s ease-in 2s forwards; transform-box: fill-box; transform-origin: center; }
+  @keyframes bubble-out { to { opacity: 0; } }
+  .nd.waits .badge.brn { animation: brn-in .8s ease-out; }
+  @keyframes brn-in { from { opacity: 0; } }
   .bubble:not(.still) .bub { animation: throb 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   @keyframes bubble-in { from { opacity: 0; transform: scale(.6); } }
   @keyframes throb { 50% { transform: scale(1.08); } }
@@ -278,9 +280,9 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .bar i { display: block; height: 100%; border-radius: 8px; transition: width .3s linear; }
 .bar.cu i { background: var(--poison); }
 .prompt-box { display: grid; gap: 8px; }
-.detect.bump .stages i.on, .detect.bump .state-chip { animation: bump .6s ease-out; }
+.detect.bump .abar i, .detect.bump .state-chip { animation: bump .6s ease-out; }
 @keyframes bump { 0% { filter: brightness(2.2); } 100% { filter: none; } }
-.seg-ctl { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg-ctl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-ctl button { min-height: 44px; border: 0; background: var(--surface-2); font: 600 13px var(--mono); color: var(--muted); }
 .seg-ctl button + button { border-left: 1px solid var(--line); }
 .seg-ctl button[aria-pressed="true"] { background: var(--cap-light); color: #0A0B0D; }
@@ -318,13 +320,9 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 /* the defenders' alert stage at the bottom: its name, and the stages so far */
 .detect { display: flex; align-items: center; gap: 10px; padding: 6px var(--sr) max(8px, env(safe-area-inset-bottom)) var(--sl); cursor: pointer; min-height: 40px; }
 .detect .lbl { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); width: 92px; }
-.detect .stages { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-.detect .stages i { height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); transition: background .4s, border-color .4s; }
-.detect .stages i.on.g0 { background: var(--ice); border-color: var(--ice); }
-.detect .stages i.on.g1 { background: var(--danger); border-color: var(--danger); }
-.detect .stages i.on.g2 { background: var(--orange); border-color: var(--orange); }
-.detect .stages i.on.g3 { background: var(--blood); border-color: var(--blood); }
-.detect .stages i.on.g4 { background: #000; border-color: #fff; }
+.detect .abar { position: relative; flex: 1; height: 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+.detect .abar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 10px; background: var(--danger); transition: width .3s linear; }
+.detect .abar b { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: .6; }
 .state-chip { display: inline-block; font: 600 11px var(--mono); letter-spacing: .04em; padding: 3px 7px; border-radius: 5px; background: var(--surface-2); white-space: nowrap; }
 .state-chip.s0 { color: #04212c; background: var(--ice); }
 .state-chip.s1 { color: #0A0B0D; background: var(--danger); }

@@ -1,7 +1,14 @@
 # Design Document — Educational Worm Game (working title TBD)
 
-> **Status:** Draft 0.8 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.8: heat, alert stages and strands** (§7.9.1, §7.9.5, §7.15, §8.4)
+> **Status:** Draft 0.9 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **New in 0.9: clusters** (§7.9.6). *Designed, not in the prototype yet.*
+> - The player no longer manages single copies but **clusters**: all copies that can reach a message board. A copy without a board is a cluster of one.
+> - Each cluster has **one prompt**, **one compute setting** and **pooled compute**. Every skill needs a **minimum capacity**: enough compute in the cluster.
+> - A single machine can only **lie low**. A board that lies low stops relaying, so its cluster breaks up until it is done.
+> - **Mutate** (was Recode) gives the whole cluster **two new strands**, divided over its machines. One analysis can then only wipe out half of the cluster.
+> - Firewalls, closed hops and machines taken offline split clusters; several boards keep a cluster together.
+>
+> **In 0.8: heat, alert stages and strands** (§7.9.1, §7.9.5, §7.15, §8.4)
 > - **Heat per machine** replaces suspicion and the daily checks. Every machine that runs the worm has a heat bar. Compute, network activity and how closely the machine is watched fill it; only **Lie low** cools it, slowly. A full bar: the machine is **taken offline** for inspection, and the copy on it is lost.
 > - **Alert stages** replace the investigation meter and the Contained bar: *Normal activity*, *Suspicion raised*, *Malicious behaviour detected*, *Alert*, *Ultima ratio*. An alert value only ever rises, so a stage once reached stays. The bottom bar shows the value as one continuous bar with a vertical marker at each stage, and the stage's name.
 > - **Strands** replace variants. When a machine is taken offline, the security team analyses the worm's strand on it. A countdown with the strand's name appears top right; when it runs out, every copy of that strand is deleted from the network.
@@ -783,6 +790,8 @@ interface MalwareBuild {
 
 ### 7.9 AI-worm: the player is the LLM
 
+> **0.9 (planned):** the player controls **clusters** instead of single copies (§7.9.6). §7.9.1–7.9.5 describe the prototype as built.
+
 There is no central brain. Every infected node runs an **offspring**: a copy of the worm with its own LLM. The player controls all of them in two ways:
 
 1. **the compute setting** of each infected node (§7.9.1), and
@@ -882,6 +891,8 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 #### 7.9.5 Strands & Recode
 
+> **0.9 (planned):** Recode becomes **Mutate**, which acts on the whole cluster and splits it into two new strands (§7.9.6).
+
 - **Strands:** every copy belongs to a strand of the worm, inherited from its parent. The first strand is *Alpha*; new ones are named Beta, Gamma, … A classic worm has only one strand.
 - **Analysis:** when a machine is taken offline, the security team analyses the strand of the copy that ran on it. When the analysis is done, **every copy of that strand is deleted** from the network (§7.15.2).
 - **Recode** (start skill, 30 CU of this copy's own compute) turns **this copy** into a **new strand**. It takes effect at once; the copy's future offspring inherit the new strand.
@@ -890,6 +901,50 @@ Edge devices such as printers, routers and smart TVs have little or no computing
   - Every strand is one more thing the defenders can analyse. Recoding early spreads the risk; recoding late saves only what is still running.
 - **Debrief:** the number of strands. A family tree coloured by strand is planned.
 - **Lesson:** polymorphic code beats signatures one at a time, but rewriting takes a lot of compute, and a new signature catches every copy that still runs the old code.
+
+#### 7.9.6 Clusters (planned for 0.9)
+
+> Designed, not built yet. Once built, it replaces per-copy control: the compute setting per node (§7.9.1), one prompt per copy (§7.9.2), the daily board sync (§7.9.3) and Recode (§7.9.5). Compute links (§7.9.4) may no longer be needed.
+
+**What a cluster is**
+- All copies that can reach a message board form a **cluster** with it, under the normal reachability rules (§8.2). Boards that can reach each other join their clusters into one. (The prototype already computes these groups as board networks.)
+- A copy that reaches no board is a **cluster of one**. The same rules apply to it, with its own small capacity.
+- Clusters change during play. A new copy joins the cluster it can reach. Clusters merge when a board comes within reach, and split when something cuts them apart:
+  - strict firewall rules (two days after *Malicious behaviour detected*) block board traffic between segments;
+  - *Alert* closes non-essential hops; *Ultima ratio* shuts segments down;
+  - a board is taken offline, or lies low (below).
+  - Members that still reach another board join its cluster; the rest become clusters of one. Several boards in one cluster keep it together when one of them goes.
+
+**The cluster thinks and pays**
+- **One prompt per cluster.** The bubble (and then the brain badge) sits at its board; for a cluster of one, at the copy. Tapping any member opens the cluster's menu and highlights all its members; the rest of the map dims.
+- **One compute setting** (Low / Medium / High) for all members. A new member takes it over. When clusters merge, the larger one's setting stays; when one splits, every part keeps it.
+- **Pooled compute.** The cluster's **pool** is its members' used CU plus the board bonus (§7.9.3). After a skill the cluster recharges from the pool. A big cluster acts more often, not more at once.
+- **Capacity gates skills.** **Capacity** is the CU of all members that are not lying low, whatever the setting. Every skill has a **minimum capacity** (§11.1); below it the prompt greys the skill out: *needs 24 CU in the cluster*. Capacity decides what a cluster can do; the setting decides how fast and how hot.
+- **Skills that act at a place** ask for that place on the map, as Exploit does today:
+  - the target for Exploit and Trick AI assistant (the member that can reach it with the least heat acts);
+  - a member for Discover hosts, Discover vulnerabilities, Message board, Become admin, Fake logs, Decoy, Exploit firewall and Spread on its own;
+  - Mail to spam needs the mail server in the cluster, Steal passwords the AD server.
+  - Heat lands on the member that acts. Research, Ticket flood and Mutate act for the whole cluster.
+- **Knowledge is shared at once** inside a cluster. A zero-day found with Research is known to the whole cluster; other clusters learn it when they merge with it. The parts of a split cluster keep what they knew.
+- When clusters merge, the larger cluster's prompt or recharge carries over. When one splits, every part keeps the recharge and gathers it with its own pool.
+
+**A single machine can only hide**
+- Tapping a machine also shows its heat and **Lie low**. Lie low needs no prompt and can start at any time (from 5 heat).
+- For 4 days the machine uses no compute and cools by 8 heat per day. Its CU leaves the pool and the capacity, which can push the cluster below a skill's minimum. Skills cannot pick it as their place.
+- **A board that lies low stops relaying.** No communication goes through it, so its cluster breaks up for those 4 days (members that reach another board join that one) and forms again afterwards.
+
+**Strands and Mutate** (replaces Recode, §7.9.5)
+- A cluster's **set** is the strands its members carry. Each machine runs one strand.
+- **Mutate** (start skill) gives the whole cluster **two new strands**, divided evenly over its members (a cluster of one gets one new strand). The old strands are gone from the cluster. Cost: 30 CU + 5 CU per member, from the pool; minimum capacity 24 CU (enough for one segment of level 1 after the firewall splits clusters).
+- A machine taken offline reveals only the strand on it. Its analysis deletes only that strand's copies, so the other half of the cluster survives without any action. A new copy inherits the strand of the member that infected it.
+- Tapping a strand's countdown highlights its copies; the cluster menu lists its strands with their number of copies.
+
+**Not in 0.9:** passive skills, e.g. a copy that deletes itself when its machine is taken offline so that no analysis starts, come later (§12).
+
+**Lessons:**
+- Command and control: one board is a single point of failure; several boards make the worm resilient, like peer-to-peer botnets. Network segmentation and taking down the control point are what defenders really do.
+- An AI-worm is only capable when enough compute works together: protect GPU servers and segment networks.
+- Polymorphic malware writes a different variant per machine, so one signature catches only part of it. That is why defenders moved on to detecting behaviour (a possible later stage rule, §12).
 
 ### 7.10 Skills: classes, costs & loadout
 
@@ -1457,6 +1512,8 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Compute settings (AI-worm) | Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
 | Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Recode 30, Research 40 |
 | Pooled skills | Research: recharges with the board network's compute; worm-wide cooldown 3 d |
+| Minimum capacity (0.9, planned) | CU of cluster members not lying low: 0 Exploit, Discover hosts, Discover vulnerabilities, Message board · 8 Trick AI assistant, Spread on its own, Become admin, Decoy · 12 Fake logs · 16 Steal passwords, Mail to spam, Exploit firewall · 24 Ticket flood, Mutate · 48 Research |
+| Mutate (0.9, planned) | 30 CU + 5 CU per member, from the cluster's pool; two new strands, divided evenly over the members |
 | Payload weight | 6 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |
 | Board traffic heat | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 from *Malicious*; all × watch |
@@ -1478,12 +1535,12 @@ There is no global difficulty setting. These values are the defaults; a level ca
 5. **Fog of war in worm mode:** show the full map, since the player is a spectator after release? Or keep the fog for consistency?
 6. **Worm mode engagement:** after release the player only watches. The tutorial levels should therefore be short; fast-forward is available.
 7. **LLM prompts:**
-   - With 20 copies, how many open bubbles stay manageable on a phone? A "repeat last skill" shortcut or standing orders per copy?
+   - With 20 copies, how many open bubbles stay manageable on a phone? 0.9 answers this with one prompt per cluster (§7.9.6).
    - Should unanswered copies nudge the player after a while?
-8. **Compute links:** the design is still in progress (§7.9.4).
-9. **Retiring boards:** add a *Demote board* option that wipes its contents, or is turning it Off enough?
+8. **Compute links:** the design is still in progress (§7.9.4). With clusters pooling compute (§7.9.6) they may no longer be needed.
+9. **Retiring boards:** with clusters, a board that lies low breaks its cluster up for 4 days (§7.9.6). Is a permanent *Demote board* option that wipes its contents still needed?
 10. **Knowledge per offspring:** only exploits are local for now. Should map knowledge be local too?
-11. **Loadout:** is four skills the right standard weight? Should some skills weigh more than others?
+11. **Loadout:** is six skills the right standard weight? Should some skills weigh more than others?
 12. **Sound design.**
 13. **Content of the institute and paper links** (§4.2, §10.4).
 14. **Languages** beyond English.
@@ -1492,5 +1549,11 @@ There is no global difficulty setting. These values are the defaults; a level ca
     - Decided: heat per machine, one hidden alert value with five stages that never go back, strand analysis with a countdown, Recode as the answer. Patches only remove movement options (§7.7). The same rules apply to worm levels.
     - Open: thresholds and timings; whether user activity (working hours) should change heat. A day/night cycle was rejected as too much complexity.
 17. **Countermeasure choice:** fixed per state, or does the blue team pick the countermeasure that hurts the worm most (simple AI)?
+18. **Clusters (§7.9.6):**
+    - How does the map show a machine's strand without clutter?
+    - Should Discover hosts and Discover vulnerabilities act from every member at once?
+    - Behaviour detection as a late stage rule: e.g. at *Ultima ratio* one analysis deletes every strand of the family?
+    - Minimum capacities and Mutate's cost need balancing.
+19. **Passive skills (later):** skills that change how a copy behaves on its own. First candidate, *Kill worm*: a copy deletes itself when its machine is taken offline, so no analysis starts. It stops working from *Alert* (the team then collects samples while the machine is still running). Its cost would be its price plus the payload weight. A button instead of a passive was rejected: players would wait for 99 % heat and tap at the last second.
 
 *To be continued.*

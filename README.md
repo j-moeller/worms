@@ -72,6 +72,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 ## Not yet / simplified
 
+- **Clusters** (DESIGN.md §7.9.6, draft 0.9) are designed but not built: one prompt, compute setting and compute pool per cluster of copies around a message board, minimum capacity per skill, Lie low per machine, Mutate splitting a cluster into two new strands.
 - Compute links between edge devices (§7.9.4) are not implemented.
 - Worm target strategy is always `random`; patient zero is fixed per level.
 - Level content is a first draft; the worm levels will be redesigned (DESIGN.md §12).

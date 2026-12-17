@@ -2,7 +2,8 @@
 (function (root) {
   const WG = root.WG;
   const T = WG.TUN;
-  const STATE_IDX = Object.fromEntries(WG.STATES.map((s, i) => [s, i]));
+  const STAGE = Object.fromEntries(WG.STAGES.map((s, i) => [s, i])); // alert stages (§7.15.1)
+  const mon = (n) => T.monFactor[Math.max(0, Math.min(3, n.mon))];
 
   function rngFrom(seed) { // mulberry32
     let a = seed >>> 0;
@@ -22,6 +23,7 @@
      * @param opts   { build } for worm levels, { skills } (the skills the AI-worm carries) for AI-worm levels, { seed }
      */
     constructor(level, opts = {}) {
+      this.T = Object.assign({}, WG.TUN, level.tuning || {}); // a level can override any tunable (§11)
       this.level = level;
       this.mode = level.mode;
       this.rng = rngFrom(opts.seed ?? (Date.now() & 0xffffffff));
@@ -37,8 +39,8 @@
       this.goalReached = false;
       this.outcome = null;
       this.history = [{ day: 0, infected: 1, earned: 0 }];
-      this.stats = { peakInfected: 0, everInfected: new Set(), everDetected: new Set(), decisions: 0, variants: 1, researched: 0 };
-      this.variantSeq = 1;
+      this.stats = { peakInfected: 0, everInfected: new Set(), everOffline: new Set(), decisions: 0, strands: 1, researched: 0 };
+      this.strandSeq = 1; // strand names: Alpha, Beta, …
 
       // malware build
       const b = opts.build || level.preset || {}; // worm levels start with a fixed build
@@ -53,9 +55,9 @@
       this.loadNoise = 1; this.loadRel = 1;
       if (this.mode === 'aiWorm') {
         for (const id of this.skills) if (WG.SKILLS[id] && WG.SKILLS[id].vuln) this.malware.exploits.add(WG.SKILLS[id].vuln);
-        const extra = this.skills.size - T.loadBase;
-        this.loadNoise = Math.max(0.6, 1 + T.loadNoisePer * extra);
-        this.loadRel = Math.min(1.15, Math.max(0.4, 1 - T.loadRelPer * extra));
+        const extra = this.skills.size - this.T.loadBase;
+        this.loadNoise = Math.max(0.6, 1 + this.T.loadNoisePer * extra);
+        this.loadRel = Math.min(1.15, Math.max(0.4, 1 - this.T.loadRelPer * extra));
       }
 
       // segments & links
@@ -70,10 +72,11 @@
         this.nodes[d.id] = {
           id: d.id, type: d.type, t, segs: [...new Set(segs)], x: d.x, y: d.y,
           cu: t.cu, mon: t.mon, cadence: t.patch, value: t.value, stack: t.stack.slice(), role: t.role,
-          infection: 'clean', suspicion: 0, base: 0, activity: 0, patched: new Set(), online: true, timesCleaned: 0,
-          variant: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false, admin: false,
-          parent: null, infectedVia: null, detectedAt: -1, acc: 0, patchAt: {}, cool: null,
-          checkHour: Math.floor(this.rng() * 24), notices: 0, watchedUntil: -1, // the defenders' daily look at this machine
+          home: d.seg || null, // its own segment (none for routers between segments)
+          infection: 'clean', heat: 0, inspect: 0, patched: new Set(), online: true, timesCleaned: 0,
+          strand: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false, admin: false,
+          parent: null, infectedVia: null, acc: 0, patchAt: {}, cool: null,
+          watchedUntil: -1, // its segment is watched after a machine there was taken offline
         };
       }
       this.mailHub = Object.values(this.nodes).find((n) => n.role === 'mailHub') || null;
@@ -90,17 +93,18 @@
       }
 
       // defenders
+      // defenders (§7.15): a hidden alert value that only rises, its stage, and one analysis per strand
       this.def = {
-        state: 'unknown', investigation: 0, contained: 0,
-        analysts: 3, decoys: [], spamUntil: -1, mailOfflineUntil: -1, passwordReset: false, firewallAt: -1, firewall: false,
-        signatures: new Set(), cm: [], found: false,
+        alert: 0, stage: 0, analyses: {}, reversed: new Set(), foundSegs: new Set(), shut: new Set(),
+        slowUntil: -1, spamUntil: -1, mailOfflineUntil: -1, passwordReset: false, firewallAt: -1, firewall: false,
+        found: false, // stage Malicious reached: the CVE tracks run
       };
       this.timers = {}; // per vulnerability: CVE track
       this.used = new Set();
 
       // AI-worm state
       // each active copy is either waiting for a prompt (task null) or working on one skill (§7.9)
-      this.ai = this.mode === 'aiWorm' ? { known: new Set(), scanned: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastRecode: -99, lastResearch: -99 } : null;
+      this.ai = this.mode === 'aiWorm' ? { known: new Set(), scanned: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastResearch: -99 } : null;
 
       // patient zero
       const pz = this.nodes[level.entry[0]];
@@ -118,12 +122,14 @@
       this.seenCards.add(id);
       this.cards.push({ id, title, body });
     }
-    stateIdx() { return STATE_IDX[this.def.state]; }
-    active(n) { return (n.infection === 'infected' || n.infection === 'detected') && n.online; }
+    stageIdx() { return this.def.stage; }
+    stageName() { return WG.STAGE_NAMES[this.def.stage]; }
+    strandName(i) { const L = WG.STRAND_NAMES; return L[i % L.length] + (i >= L.length ? ' ' + (Math.floor(i / L.length) + 1) : ''); }
+    active(n) { return n.infection === 'infected' && n.online; }
     activeNodes() { return Object.values(this.nodes).filter((n) => this.active(n)); }
     usedCU(n) {
       if (!this.active(n)) return 0;
-      return this.mode === 'aiWorm' ? n.cu * T.settingShare[n.setting] : n.cu;
+      return this.mode === 'aiWorm' ? n.cu * this.T.settingShare[n.setting] : n.cu;
     }
     linkBetween(s1, s2) {
       return this.links.find((l) => (l.a === s1 && l.b === s2) || (l.a === s2 && l.b === s1));
@@ -177,30 +183,34 @@
     }
 
     noiseMul() { return (1 - 0.25 * (this.malware.stealth || 0)) * (this.skills.has('lowProfile') ? 0.75 : 1) * this.loadNoise; }
+    /* ---------- heat (§8.4) ---------- */
+    /** how closely the defenders look at this machine: its monitoring, the alert stage, a watched segment */
+    watch(n) { return mon(n) * this.T.stageMul[this.def.stage] * (n.watchedUntil > this.tick ? this.T.watchMul : 1); }
+    watched(n) { return n.watchedUntil > this.tick && mon(n) > 0; }
+    /** network heat on a copy: every action it takes on the network */
     heat(n, amount) {
-      if (!n || amount <= 0) return;
-      let a = amount * T.monFactor[Math.max(0, Math.min(3, n.mon))];
-      if (this.stateIdx() >= STATE_IDX.patched && n.variant && this.def.signatures.has(n.variant)) a *= 1.5;
-      n.activity = Math.min(100, n.activity + a);
-      n.suspicion = Math.min(100, n.base + n.activity);
+      if (!n || amount <= 0 || !this.active(n)) return;
+      this.addHeat(n, amount * this.watch(n));
     }
-    /** base suspicion: follows the compute in use right now (none = 0) */
-    baseSusp(n) {
+    addHeat(n, a) {
+      if (a <= 0) return;
+      n.heat = Math.min(100, n.heat + a);
+      if (this.def.spamUntil <= this.tick) this.raiseAlert(a * this.T.alertPerHeat); // alerts in spam: nobody reads them
+    }
+    /** heat per day from computing: intensity of the setting, machine size, watch */
+    computeHeat(n) {
       if (!this.active(n)) return 0;
-      let b = T.computeBase * this.usedCU(n) * T.monFactor[Math.max(0, Math.min(3, n.mon))] * this.noiseMul();
-      if (this.stateIdx() >= STATE_IDX.patched && n.variant && this.def.signatures.has(n.variant)) b *= 1.5;
-      if (n.admin) b *= T.adminBase; // an admin hides its own work
-      return b;
+      return this.T.heatBase * Math.sqrt(n.cu) * this.T.intensity[n.setting] * this.watch(n) * this.noiseMul() * (n.admin ? this.T.adminBase : 1);
     }
 
     infect(T2, parent, via, silent) {
       T2.infection = 'infected';
       T2.infectedVia = via;
       T2.parent = parent ? parent.id : null;
-      T2.suspicion = Math.max(0, T2.suspicion);
-      T2.variant = parent ? parent.variant : 'v1';
+      T2.heat = 0;
+      T2.strand = parent ? parent.strand : this.strandName(0);
       T2.knows = parent && parent.knows ? new Set(parent.knows) : new Set(this.malware.exploits);
-      T2.setting = 'medium';
+      T2.setting = this.mode === 'worm' ? 'high' : 'medium'; // a classic worm always runs flat out
       T2.board = false; T2.autonomous = false; T2.credentials = false; T2.admin = false; T2.cool = null;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
@@ -219,13 +229,11 @@
 
     attempt(S, T2, vid, bonus = 0) {
       const v = this.vulns[vid];
-      const noise = v.noise * (1 + 0.5 * (this.malware.aggression || 0)) * this.noiseMul() * T.noiseScale;
-      if (!this.canExploit(S, T2, vid)) { this.heat(S, noise * 0.2); return false; } // blind scanning: a little noise on the source
-      this.heat(S, noise * 0.4);
-      this.heat(T2, noise);
+      const noise = v.noise * (1 + 0.5 * (this.malware.aggression || 0)) * this.noiseMul() * this.T.noiseScale;
+      if (!this.canExploit(S, T2, vid)) { this.heat(S, noise * 0.2); return false; } // blind scanning: a little heat on the source
       const l = this.viaLink(S, T2);
-      if (l && l.monitored && l.via) this.heat(this.nodes[l.via], noise * 0.5);
-      if (this.rng() < Math.min(0.98, (v.rel + bonus) * this.loadRel)) { this.infect(T2, S, vid); return true; }
+      this.heat(S, noise * 0.4 * (l && l.monitored ? 1.5 : 1)); // crossing a monitored link is louder
+      if (this.rng() < Math.min(0.98, (v.rel + bonus) * this.loadRel)) { this.infect(T2, S, vid); this.heat(T2, noise * this.T.spawnHeat); return true; }
       return false;
     }
 
@@ -250,7 +258,7 @@
       for (const n of act) {
         const u = this.usedCU(n);
         rate += u;
-        const bonus = this.ai ? Math.min(T.boardBonusMax, T.boardBonusPer * ((this.ai.compSize[this.ai.boardComp[n.id]] || 1) - 1)) : 0;
+        const bonus = this.ai ? Math.min(this.T.boardBonusMax, this.T.boardBonusPer * ((this.ai.compSize[this.ai.boardComp[n.id]] || 1) - 1)) : 0;
         earnedTick += (u * (1 + bonus) * (this.skills.has('efficient') ? 1.25 : 1)) / 24;
       }
       if (this.ai) this.trafficNoise();
@@ -264,29 +272,27 @@
 
       // malware acts
       if (this.mode === 'worm') {
-        const perTick = ((this.malware.aggression + 1) * T.wormAttemptsPerDay * (1 - 0.15 * this.malware.stealth)) / 24;
+        const perTick = ((this.malware.aggression + 1) * this.T.wormAttemptsPerDay * (1 - 0.15 * this.malware.stealth)) / 24;
         for (const n of act) this.autoSpread(n, perTick, n.knows);
       } else {
-        for (const n of act) if (n.autonomous) this.autoSpread(n, (2 * T.wormAttemptsPerDay) / 24, n.knows);
+        for (const n of act) if (n.autonomous) this.autoSpread(n, (2 * this.T.wormAttemptsPerDay) / 24, n.knows);
         this.work();
       }
       if (newDay) {
         this.daily();
-        this.history.push({ day: this.tick / 24, infected: this.activeNodes().length, earned: this.compute.earned, state: this.def.state });
+        this.history.push({ day: this.tick / 24, infected: this.activeNodes().length, earned: this.compute.earned, stage: this.def.stage });
       }
 
-      // decay & detection
+      // heat: computing heats a machine, lying low cools it; a full bar takes it offline (§8.4)
+      const slow = this.def.slowUntil > this.tick ? 0.5 : 1;
       for (const n of Object.values(this.nodes)) {
-        // suspicion = base (compute in use now) + activity (network interaction). Activity fades a
-        // little every day, until the worm is found: from then on the defenders watch all network
-        // traffic, so whatever the worm does on the network stays visible.
-        if (n.activity > 0 && !this.def.found) { n.activity -= (n.activity * T.activityFade) / 24; if (n.activity < 0.05) n.activity = 0; }
-        n.base = this.baseSusp(n);
-        n.suspicion = Math.min(100, n.base + n.activity);
-        if (this.tick % 24 === n.checkHour) this.check(n);
-        if (n.infection === 'detected' && this.stateIdx() >= STATE_IDX.suspicionRaised && this.tick - n.detectedAt >= 6) {
-          n.infection = 'isolated';
-          this.event(`Defenders isolated ${n.id}.`, 'defense');
+        if (this.active(n)) {
+          if (n.setting === 'off') n.heat = Math.max(0, n.heat - this.T.cool / 24);
+          else this.addHeat(n, this.computeHeat(n) / 24);
+          if (n.heat >= 100) this.takeOffline(n);
+        } else if (n.infection === 'isolated') { // inspection: back after a few days, reimaged
+          n.inspect += slow / (this.T.inspectDays[this.def.stage] * 24);
+          if (n.inspect >= 1) this.inspected(n);
         }
         // patch rollout
         for (const [vid, at] of Object.entries(n.patchAt)) {
@@ -340,94 +346,111 @@
     }
 
     /* ---------- defenders (§7.15) ---------- */
-    /** Board traffic makes noise, more the more compute it carries: copies send their share to the
+    /** Board traffic makes heat, more the more compute it carries: copies send their share to the
      *  board, boards carry their whole network's traffic (more so the more they hold). */
     trafficNoise() {
-      const ai = this.ai, netCU = {}, enc = this.skills.has('encrypt') ? T.encryptNoise : 1;
+      const ai = this.ai, netCU = {}, enc = this.skills.has('encrypt') ? this.T.encryptNoise : 1;
       for (const n of this.activeNodes()) {
         const b = ai.boardOf[n.id];
         if (!b) continue;
         const u = this.usedCU(n);
         netCU[b] = (netCU[b] || 0) + u;
-        if (b !== n.id) this.heat(n, (T.commNoise * u * this.loadNoise * enc) / 24);
+        if (b !== n.id) this.heat(n, (this.T.commNoise * u * this.loadNoise * enc) / 24);
       }
-      const found = this.def.found ? 2 : 1;
+      const found = this.def.stage >= STAGE.malicious ? 2 : 1;
       for (const [id, cu] of Object.entries(netCU)) {
         const b = this.nodes[id];
         if (!this.active(b)) continue; // cleaned since the last sync
-        this.heat(b, (T.boardNoise * cu * (1 + 0.1 * b.knows.size) * found * this.loadNoise * enc) / 24);
+        this.heat(b, (this.T.boardNoise * cu * (1 + 0.1 * b.knows.size) * found * this.loadNoise * enc) / 24);
       }
     }
 
-    /** The defenders look at every machine once a day. Its suspicion is the chance they notice
-     *  something: each notice raises the investigation; a copy noticed twice within a few days is detected. */
-    check(n) {
-      if (n.infection === 'detected' || n.infection === 'isolated' || n.suspicion <= 0) return;
-      const p = Math.min(1, n.suspicion / 100) * this.teamRate();
-      if (this.rng() >= p) return;
-      n.notices++;
-      this.stats.notices = (this.stats.notices || 0) + 1;
+    /** raise the hidden alert value (never down); at least to stage `min` */
+    raiseAlert(x, min = 0) {
       const d = this.def;
-      if (!d.found) d.investigation += (n.value >= 3 ? 2 : 1) * T.noticeGain;
-      const active = this.active(n);
-      if (active && n.watchedUntil > this.tick) { this.detect(n); return; }
-      if (active) n.watchedUntil = this.tick + T.watchDays * 24;
-      this.event(active ? `The defenders noticed odd behaviour on ${n.id}. They are watching it.` : `The defenders noticed an attack attempt on ${n.id}.`, 'detect');
-      this.card('notice', 'Noticed', 'Every day the defenders look at each machine. Its suspicion is the chance that they notice something. Each notice moves their investigation forward, and a machine noticed twice in a short time is detected. A quiet machine is never noticed.');
+      d.alert = Math.min(100, Math.max(d.alert + x, this.T.alertAt[min]));
+      while (d.stage < WG.STAGES.length - 1 && d.alert >= this.T.alertAt[d.stage + 1]) this.setStage(d.stage + 1);
     }
 
-    detect(n) {
-      n.infection = 'detected';
-      n.detectedAt = this.tick;
-      this.stats.everDetected.add(n.id);
-      this.event(`${n.id} detected (${n.t.name}).`, 'detect');
-      this.card('detect', 'Detected', 'This copy was noticed twice in a short time. Every action makes noise, and well-monitored machines turn noise into notices faster. Detected machines give the security team a lead.');
-      n.watchedUntil = -1;
-      if (!this.def.found) this.def.investigation += n.value >= 3 ? T.investigationPerDetectV3 : T.investigationPerDetect;
-      else if (n.variant) this.def.signatures.add(n.variant);
-      if (this.stateIdx() < STATE_IDX.suspicionRaised) this.setState('suspicionRaised');
-      if (this.def.found && n.value >= 3 && this.stateIdx() < STATE_IDX.highPriority) this.setState('highPriority');
+    /** a full heat bar: the machine is shut down and taken away for inspection; the copy is lost */
+    takeOffline(n) {
+      const strand = n.strand;
+      this.stats.everOffline.add(n.id);
+      this.drop(n);
+      n.infection = 'isolated'; n.inspect = 0;
+      for (const m of Object.values(this.nodes)) if (m !== n && n.home && m.home === n.home) m.watchedUntil = this.tick + this.T.watchDays * 24;
+      this.event(`${n.id} got too hot: the defenders took it offline to inspect it.`, 'detect');
+      this.card('detect', 'Taken offline', 'This machine got too hot: the defenders shut it down to inspect it, and the copy on it is lost. Its segment is watched for a few days. Only lying low cools a machine down.');
+      if (strand && !this.def.analyses[strand] && !this.def.reversed.has(strand)) {
+        this.def.analyses[strand] = { phase: 'inspect', p: 0, seg: n.home };
+        this.event(`The defenders started to analyse strand ${strand}.`, 'state');
+        this.card('found', 'Strand analysis', `The team analyses the worm it found on this machine. When the countdown top right runs out, every copy of strand ${strand} is deleted. Recode copies into a new strand before that.`);
+      }
+      this.raiseAlert(this.T.alertOffline);
     }
 
-    teamRate() {
-      const busy = this.def.decoys.filter((u) => u > this.tick).length;
-      let f = Math.max(0, (this.def.analysts - busy) / this.def.analysts);
-      if (this.def.spamUntil > this.tick) f *= 0.5;
-      return f;
+    /** inspection done: the machine comes back reimaged, patched against its way in */
+    inspected(n) {
+      n.infection = 'clean'; n.inspect = 0; n.heat = 0; n.timesCleaned++;
+      for (const [vid, t] of Object.entries(this.timers)) if (t.stage >= 5) n.patched.add(vid);
+      if (n.infectedVia && this.vulns[n.infectedVia]) n.patched.add(n.infectedVia);
+      if (n.online) this.event(`${n.id} is back online, reimaged.`, 'defense');
     }
 
     defenders() {
       const d = this.def;
-      const f = this.teamRate();
-      if (!d.found) {
-        // no base rate: the meter only moves when the defenders notice something (check())
-        const maxHeat = Math.max(0, ...this.activeNodes().map((n) => n.suspicion));
-        if (this.stateIdx() < STATE_IDX.weirdBehavior && (d.investigation >= 25 || maxHeat > 50)) this.setState('weirdBehavior');
-        if (this.stateIdx() < STATE_IDX.suspicionRaised && d.investigation >= 50) this.setState('suspicionRaised');
-        if (d.investigation >= 100) this.setState('found');
-      } else {
-        if (this.ai && !d.firewall && this.tick >= d.firewallAt) {
-          d.firewall = true;
-          this.event('Countermeasure: strict firewall rules. Board traffic between segments is blocked.', 'defense');
-          this.card('firewall', 'Strict firewall rules', 'Once they know the worm, the defenders block all traffic between network segments that is not strictly needed. Copies can only reach message boards in their own segment: less shared compute, and findings stop spreading. The worm can still break in elsewhere, it just cannot coordinate.');
-          this.syncBoards();
-        }
-        const known = Object.values(this.nodes).filter((n) => n.infection === 'detected' || n.infection === 'isolated').length;
-        const cms = this.activeCMs().length;
-        const since = (this.tick - d.foundTick) / 24;
-        d.contained += ((T.containedBase + T.containedRampPerDay * since + T.containedPerKnown * known + T.containedPerCM * cms) * f) / 24;
-        if (this.stateIdx() < STATE_IDX.highPriority && d.contained >= 30) this.setState('highPriority');
-        if (this.stateIdx() < STATE_IDX.patched && d.contained >= 60) this.setState('patched');
-        if (d.contained >= 100) { d.contained = 100; this.setState('contained'); this.end('contained'); return; }
-        // cleanup (reimage) once per day
-        if (this.tick % 24 === 12) {
-          const iso = Object.values(this.nodes).filter((n) => n.infection === 'isolated').sort((a, b) => b.value - a.value);
-          const k = T.cleanupPerDay + (this.stateIdx() >= STATE_IDX.highPriority ? 1 : 0);
-          for (const n of iso.slice(0, k)) this.reimage(n);
-        }
+      if (this.ai && d.found && !d.firewall && this.tick >= d.firewallAt) {
+        d.firewall = true;
+        this.event('Countermeasure: strict firewall rules. Board traffic between segments is blocked.', 'defense');
+        this.card('firewall', 'Strict firewall rules', 'Once they know the worm is there, the defenders block all traffic between network segments that is not strictly needed. Copies can only reach message boards in their own segment: less shared compute, and findings stop spreading. The worm can still break in elsewhere, it just cannot coordinate.');
+        this.syncBoards();
       }
-      d.investigation = Math.max(0, Math.min(100, d.investigation));
-      d.contained = Math.max(0, Math.min(100, d.contained));
+      // strand analyses: find the worm on the machine, then reverse its signature
+      const slow = d.slowUntil > this.tick ? 0.5 : 1;
+      for (const [strand, a] of Object.entries(d.analyses)) {
+        const days = a.phase === 'inspect' ? this.T.inspectDays[d.stage] : this.T.reverseDays[d.stage];
+        a.p += slow / (days * 24);
+        if (a.p < 1) continue;
+        if (a.phase === 'inspect') { a.phase = 'reverse'; a.p = 0; this.wormFound(strand, a); } else { delete d.analyses[strand]; this.reverse(strand); }
+      }
+    }
+
+    /** share of a strand's analysis still to go (1 → 0), for the countdown */
+    remaining(a) { return 1 - (a.phase === 'inspect' ? a.p / 2 : 0.5 + a.p / 2); }
+
+    wormFound(strand, a) {
+      const d = this.def;
+      if (d.foundTick === undefined) d.foundTick = this.tick;
+      if (a.seg) d.foundSegs.add(a.seg);
+      this.event(`The defenders found strand ${strand} on an inspected machine.`, 'state');
+      this.raiseAlert(this.T.alertFound, STAGE.malicious);
+      if (d.stage >= STAGE.ultima) this.shutSegments();
+    }
+
+    /** the strand's signature is known: every copy of it is deleted */
+    reverse(strand) {
+      const d = this.def;
+      d.reversed.add(strand);
+      const hit = this.activeNodes().filter((n) => n.strand === strand);
+      for (const n of hit) this.reimage(n);
+      this.event(`Strand ${strand} analysed: ${hit.length} cop${hit.length === 1 ? 'y' : 'ies'} deleted.`, 'defense');
+      this.card('reversed', 'Signature', 'The defenders now recognise this strand everywhere, and every copy of it is deleted at once. Copies that were recoded in time are not affected.');
+      this.raiseAlert(this.T.alertReversed, STAGE.alert);
+    }
+
+    /** Ultima ratio: every segment where the worm was found goes offline for good */
+    shutSegments() {
+      const d = this.def;
+      for (const seg of d.foundSegs) {
+        if (d.shut.has(seg)) continue;
+        d.shut.add(seg);
+        for (const n of Object.values(this.nodes)) {
+          if (n.home !== seg) continue;
+          if (this.active(n)) { this.stats.everOffline.add(n.id); this.drop(n); n.infection = 'isolated'; n.inspect = 0; }
+          n.online = false;
+        }
+        this.event(`Countermeasure: ${this.segs[seg].name} shut down.`, 'defense');
+      }
     }
 
     activeCMs() {
@@ -435,39 +458,41 @@
       if (this.links.some((l) => this.linkClosed(l))) out.push('Non-essential hops shut down');
       if (this.def.mailOfflineUntil > this.tick) out.push('Mail server offline');
       if (this.def.firewall) out.push('Strict firewall rules');
+      for (const seg of this.def.shut) out.push(`${this.segs[seg].name} shut down`);
       return out;
     }
 
-    setState(s) {
+    setStage(i) {
       const d = this.def;
-      if (STATE_IDX[s] <= this.stateIdx()) return;
-      d.state = s;
-      this.event(`Incident: ${WG.STATE_NAMES[s]}.`, 'state');
-      if (s === 'weirdBehavior') this.card('weird', 'Weird behaviour', 'Users report slow machines and odd traffic. The security team starts to look closer. Their investigation only moves when they notice something, so a quiet worm stays hidden; but a quiet worm also earns nothing.');
-      if (s === 'found') {
+      if (i <= d.stage) return;
+      d.stage = i;
+      this.event(`Alert: ${WG.STAGE_NAMES[i]}.`, 'state');
+      if (i === STAGE.suspicious) this.card('weird', 'Suspicion raised', 'Users reported slow machines and odd traffic, and IT is looking into it. Machines heat up faster from now on. The alert never goes back down.');
+      if (i === STAGE.malicious) {
         d.found = true;
-        d.foundTick = this.tick;
-        d.firewallAt = this.tick + T.firewallDelayDays * 24;
-        d.investigation = 100;
-        for (const n of this.activeNodes()) if (n.variant) d.signatures.add(n.variant);
-        for (const t of Object.values(this.timers)) if (t.stage === 0) { t.stage = 1; t.next = this.tick + T.stageDays[2] * 24; }
-        this.event('The security team has found the worm. Containment begins.', 'state');
-        this.card('found', 'Found!', 'The team knows the worm and the vulnerabilities it used. The Contained bar now fills; when it is full, the round ends. From now on they watch all network traffic: the activity part of suspicion no longer fades. Each vulnerability goes to its vendor: disclosure, CVE, patch.');
+        d.firewallAt = this.tick + this.T.firewallDelayDays * 24;
+        for (const t of Object.values(this.timers)) if (t.stage === 0) { t.stage = 1; t.next = this.tick + this.T.stageDays[2] * 24; }
+        this.card('malicious', 'Malicious behaviour detected', 'The security team knows a worm is there, but not where it came from. Each vulnerability it used goes to its vendor: disclosure, CVE, patch.');
       }
-      if (s === 'highPriority') {
-        d.analysts = 4;
+      if (i === STAGE.alert) {
         for (const l of this.links) if (l.essential === false) l.closedUntil = this.tick + 5 * 24;
         if (this.links.some((l) => l.essential === false)) this.event('Countermeasure: non-essential hops shut down for 5 days.', 'defense');
         if (this.mailHub) { d.mailOfflineUntil = this.tick + 3 * 24; this.event('Countermeasure: mail server taken offline for 3 days.', 'defense'); }
         d.passwordReset = true;
         this.event('Countermeasure: domain-wide password reset.', 'defense');
-        this.card('hp', 'High priority', 'Management escalates. Countermeasures hurt the company too, so most are temporary: you can try to wait them out.');
+        this.card('hp', 'Alert', 'The whole security team is on it. Countermeasures hurt the company too, so most are temporary: you can try to wait them out.');
       }
-      if (s === 'patched') this.event('Antivirus signatures deployed; patch rollouts prioritised.', 'defense');
+      if (i === STAGE.ultima) {
+        this.card('ultima', 'Ultima ratio', 'The company splits its own network: every segment where the worm was found is shut down. External researchers help to patch faster. The company\'s survival is at stake.');
+        this.shutSegments();
+      }
     }
 
+    /** the copy on this machine is gone (machine taken offline or reimaged) */
+    drop(n) { n.heat = 0; n.strand = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.admin = false; n.cool = null; }
+
     reimage(n) {
-      n.infection = 'clean'; n.suspicion = 0; n.base = 0; n.activity = 0; n.variant = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.admin = false; n.watchedUntil = -1;
+      n.infection = 'clean'; this.drop(n);
       n.timesCleaned++;
       for (const [vid, t] of Object.entries(this.timers)) if (t.stage >= 5) n.patched.add(vid);
       this.event(`${n.id} reimaged (clean).`, 'defense');
@@ -477,7 +502,7 @@
       if (n.patched.has(vid)) return;
       n.patched.add(vid);
       if (this.mode === 'worm' && !this.malware.persistence && this.active(n) && n.infectedVia === vid) {
-        n.infection = 'clean'; n.suspicion = 0; n.base = 0; n.activity = 0; n.variant = null; n.knows = null;
+        n.infection = 'clean'; this.drop(n);
         this.event(`${n.id} patched and rebooted: the worm did not survive (no persistence).`, 'defense');
       }
     }
@@ -486,7 +511,7 @@
       for (const t of Object.values(this.timers)) {
         if (t.stage >= 6) continue;
         if (t.stage === 0) {
-          if (t.next <= this.tick) { t.stage = 1; t.next = this.tick + T.stageDays[2] * 24; this.cveEvent(t); }
+          if (t.next <= this.tick) { t.stage = 1; t.next = this.tick + this.T.stageDays[2] * 24 * this.cveSpeed(); this.cveEvent(t); }
           continue;
         }
         if (t.stage === 5) {
@@ -502,22 +527,24 @@
           this.card('cve', 'CVE assigned', 'The vulnerability gets a public ID and an advisory. Well-run machines apply a workaround at once. A patch follows.');
         }
         if (t.stage === 5) {
-          const half = this.stateIdx() >= STATE_IDX.patched ? 0.5 : 1;
+          const half = this.def.stage >= STAGE.ultima ? 0.25 : this.def.stage >= STAGE.alert ? 0.5 : 1;
           for (const n of Object.values(this.nodes)) {
             if (!n.stack.includes(v.software) || n.patched.has(t.vuln)) continue;
-            const base = T.patchDelay[n.cadence];
+            const base = this.T.patchDelay[n.cadence];
             if (!isFinite(base)) continue;
             n.patchAt[t.vuln] = this.tick + Math.round(base * half * 24 * (0.5 + this.rng()));
           }
           this.card('patch', 'Patch released', 'Patched machines can no longer be infected through this vulnerability. Infected machines stay infected. Devices that never patch stay open forever.');
         }
-        const next = { 2: T.stageDays[3], 3: T.stageDays[4], 4: T.stageDays[5] }[t.stage];
-        let delay = (next || 0) * 24;
+        const next = { 2: this.T.stageDays[3], 3: this.T.stageDays[4], 4: this.T.stageDays[5] }[t.stage];
+        let delay = (next || 0) * 24 * this.cveSpeed();
         if (t.stage === 4 && this.def.spamUntil > this.tick) delay += 72;
         t.next = this.tick + delay;
         this.cveEvent(t);
       }
     }
+    /** Ultima ratio: external researchers halve the time-based CVE stages */
+    cveSpeed() { return this.def.stage >= STAGE.ultima ? 0.5 : 1; }
     cveEvent(t) {
       const v = this.vulns[t.vuln];
       const label = t.stage === 4 ? `CVE-GAME-${String(100 + Object.keys(this.vulns).indexOf(t.vuln)).padStart(4, '0')} assigned` : WG.CVE_STAGES[t.stage];
@@ -527,7 +554,7 @@
     end(outcome) {
       if (this.outcome) return;
       this.outcome = outcome;
-      this.event(outcome === 'contained' ? 'The worm has been contained. Round over.' : outcome === 'eradicated' ? 'No active copies left. Round over.' : 'You left the level.', 'end');
+      this.event(outcome === 'eradicated' ? 'No active copies left. Round over.' : 'You left the level.', 'end');
     }
 
     /* ---------- AI-worm (§7.9) ---------- */
@@ -557,8 +584,8 @@
     options(n) {
       const out = [];
       const has = (s) => this.skills.has(s);
-      const add = (skill, extra = {}) => out.push(Object.assign({ skill, cls: WG.SKILLS[skill].cls, cost: WG.SKILLS[skill].cost, pooled: skill === 'recode' || skill === 'research' }, extra));
-      const si = this.stateIdx();
+      const add = (skill, extra = {}) => out.push(Object.assign({ skill, cls: WG.SKILLS[skill].cls, cost: WG.SKILLS[skill].cost, pooled: skill === 'research' }, extra));
+      const si = this.def.stage;
       const known = Object.values(this.nodes).filter((t) => this.isKnown(t) && this.isScanned(t));
       const targets = (prompt) => {
         const best = {};
@@ -580,25 +607,23 @@
       }
       if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
       if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
-      if (has('lieLow')) add('lieLow', n.activity < 5 ? { why: 'no traces to hide' } : {});
       if (has('admin')) add('admin', n.admin ? { why: 'already admin' } : {});
-      if (has('fakeLogs')) add('fakeLogs', !n.admin ? { why: 'only on admin machines' } : (this.def.found ? this.def.contained < 1 : this.def.investigation < 1 && !(n.watchedUntil > this.tick)) ? { why: 'nothing to cover up' } : {});
-      if (has('decoy')) add('decoy', si < STATE_IDX.suspicionRaised ? { why: 'only once the defenders are suspicious' } : {});
-      if (has('ticketFlood')) add('ticketFlood', si < STATE_IDX.weirdBehavior ? { why: 'only once the defenders notice something' } : {});
+      if (has('fakeLogs')) add('fakeLogs', !n.admin ? { why: 'only on admin machines' } : n.heat < 5 ? { why: 'nothing to cover up' } : {});
+      if (has('decoy')) add('decoy', si < STAGE.suspicious ? { why: 'only once the defenders are suspicious' } : {});
+      if (has('ticketFlood')) add('ticketFlood', !Object.keys(this.def.analyses).length ? { why: 'only while a strand is analysed' } : {});
       if (has('mailSpam')) add('mailSpam', n.role !== 'mailHub' ? { why: 'only on the mail server' } : this.def.spamUntil > this.tick ? { why: 'already running' } : {});
       if (has('fwHole')) add('fwHole', !this.def.firewall ? { why: 'only once the defenders tighten the firewall' } : this.hasHole(n) ? { why: 'this segment already has a hole' } : { seg: n.segs[0] });
-      if (has('recode')) add('recode', !this.def.found ? { why: 'only once the defenders have found you' } : this.pooledBusy(n, 'recode') || {});
+      if (has('recode')) add('recode');
       if (has('recon')) add('recon', this.revealable(n.segs, true).every((t) => this.isKnown(t)) ? { why: 'nothing new to find from here' } : {});
       if (has('scan')) add('scan', this.revealable(n.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)) ? {} : { why: 'nothing new to scan from here' });
-      if (has('research')) { const sw = this.researchTarget(n); add('research', !sw ? { why: 'no unknown software in sight' } : this.pooledBusy(n, 'research') || { software: sw }); }
+      if (has('research')) { const sw = this.researchTarget(n); add('research', !sw ? { why: 'no unknown software in sight' } : this.pooledBusy(n) || { software: sw }); }
       if (has('board')) add('board', n.board ? { why: 'already a message board' } : {});
       return out;
     }
 
-    /** re-code and research: a worm-wide pause after each, on top of the copy's own recharge */
-    pooledBusy(n, skill) {
-      const last = skill === 'recode' ? this.ai.lastRecode : this.ai.lastResearch;
-      const wait = (skill === 'recode' ? T.recodeCooldownDays : T.researchCooldownDays) - (this.day - last);
+    /** research: a worm-wide pause after each, on top of the copy's own recharge */
+    pooledBusy() {
+      const wait = this.T.researchCooldownDays - (this.day - this.ai.lastResearch);
       return wait > 0 ? { why: `ready again in ${Math.ceil(wait)} day${Math.ceil(wait) === 1 ? '' : 's'}` } : null;
     }
 
@@ -649,17 +674,16 @@
         case 'prompt': return { title: `Trick ${o.target}`, sub: `AI assistant · ${v.name}` };
         case 'recon': return { title: 'Discover hosts', sub: 'reveal nearby segments' };
         case 'scan': return { title: 'Discover vulnerabilities', sub: 'holes on known machines nearby' };
-        case 'lieLow': return { title: 'Lie low', sub: 'wipe traces: −30 activity here' };
         case 'board': return { title: 'Promote to message board', sub: 'share findings, more compute' };
         case 'autonomous': return { title: 'Spread on its own', sub: 'like a classic worm' };
-        case 'admin': return { title: 'Become admin', sub: 'half the suspicion from computing' };
-        case 'fakeLogs': return { title: 'Fake logs', sub: this.def.found ? `containment −${T.fakeLogsDrop / 2} %` : `detection −${T.fakeLogsDrop} %` };
-        case 'decoy': return { title: 'Decoy', sub: 'tie up an analyst, sacrifice this node' };
-        case 'ticketFlood': return { title: 'Ticket flood', sub: 'defenders −5 %' };
+        case 'admin': return { title: 'Become admin', sub: 'half the heat from computing' };
+        case 'fakeLogs': return { title: 'Fake logs', sub: `heat −${this.T.fakeLogsHeat} here` };
+        case 'decoy': return { title: 'Decoy', sub: 'slow the defenders, sacrifice this node' };
+        case 'ticketFlood': return { title: 'Ticket flood', sub: 'analyses set back' };
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
-        case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${T.fwHoleDays} days` };
+        case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${this.T.fwHoleDays} days` };
         case 'credentials': return { title: 'Steal passwords', sub: 'log in to other machines' };
-        case 'recode': return { title: 'Mutate', sub: `new variant · containment −${T.recodeDrop} %` };
+        case 'recode': return { title: 'Recode', sub: `new strand ${this.strandName(this.strandSeq)}` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
       }
       return { title: o.skill, sub: '' };
@@ -688,11 +712,10 @@
         case 'admin': n.admin = true; this.heat(n, 8 * k); this.event(`${n.id}: the worm is admin here now.`, 'ai'); break;
         case 'fakeLogs':
           if (!n.admin) break;
-          if (this.def.found) this.def.contained -= T.fakeLogsDrop / 2; else this.def.investigation -= T.fakeLogsDrop;
-          n.watchedUntil = -1; this.heat(n, 4 * k); // the defenders lose this lead
+          this.heat(n, 4 * k);
+          n.heat = Math.max(0, n.heat - this.T.fakeLogsHeat); n.watchedUntil = -1; // the defenders lose this lead
           this.event(`${n.id} faked its logs.`, 'ai');
           break;
-        case 'lieLow': n.activity = Math.max(0, n.activity - 30); n.suspicion = Math.min(100, n.base + n.activity); this.event(`${n.id} hid its traces.`, 'ai'); break;
         case 'board':
           if (n.board) break;
           n.board = true; this.syncBoards();
@@ -701,11 +724,11 @@
           break;
         case 'autonomous': n.autonomous = true; this.event(`${n.id} now spreads on its own.`, 'ai'); break;
         case 'decoy':
-          this.heat(n, 60); this.def.decoys.push(this.tick + 72);
-          this.event(`${n.id} makes a lot of noise: an analyst is busy for 3 days.`, 'ai');
+          this.heat(n, 60); this.def.slowUntil = this.tick + this.T.slowDays * 24;
+          this.event(`${n.id} makes a lot of noise: the defenders are busy for 3 days.`, 'ai');
           break;
         case 'ticketFlood':
-          if (this.def.found) this.def.contained -= T.ticketFloodDrop; else this.def.investigation -= T.ticketFloodDrop;
+          for (const a of Object.values(this.def.analyses)) a.p = Math.max(0, a.p - this.T.ticketFloodSetback);
           for (const m of this.activeNodes()) if (this.ai.boardComp[m.id] !== undefined) this.heat(m, 10 * k);
           this.event('Fake alerts flood the helpdesk.', 'ai');
           this.card('tickets', 'Alert fatigue', 'Security teams drown in alerts. Fake ones hide the real ones, at least for a while.');
@@ -717,28 +740,24 @@
         case 'credentials': n.credentials = true; this.event('Domain credentials stolen: clients open up.', 'ai'); break;
         case 'fwHole': {
           if (!this.def.firewall) break;
-          for (const sg of n.segs) this.ai.holes[sg] = this.tick + T.fwHoleDays * 24;
+          for (const sg of n.segs) this.ai.holes[sg] = this.tick + this.T.fwHoleDays * 24;
           this.heat(n, 15 * k);
-          this.event(`${n.id} found a gap in the firewall: ${n.segs.map((x) => this.segs[x].name).join(', ')} can reach boards elsewhere for ${T.fwHoleDays} days.`, 'ai');
+          this.event(`${n.id} found a gap in the firewall: ${n.segs.map((x) => this.segs[x].name).join(', ')} can reach boards elsewhere for ${this.T.fwHoleDays} days.`, 'ai');
           this.card('fwHole', 'Firewalls are software too', 'Firewalls and routers run software with bugs and misconfigurations. A gap in the rules gives the worm its communication back, until the admins notice.');
           this.syncBoards();
           break;
         }
-        case 'recode': if (this.def.found) { this.recode(n); this.ai.lastRecode = this.day; } break;
+        case 'recode': this.recode(n); break;
         case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
     }
 
+    /** this copy becomes a new strand; its future offspring inherit it (§7.9.5) */
     recode(n) {
-      const comp = this.ai.boardComp[n.id];
-      const members = this.activeNodes().filter((m) => m === n || (comp !== undefined && this.ai.boardComp[m.id] === comp));
-      const variant = 'v' + (++this.variantSeq);
-      for (const m of members) m.variant = variant;
-      this.stats.variants++;
-      const share = members.length / Math.max(1, this.activeNodes().length);
-      this.def.contained -= T.recodeDrop * share;
-      this.event(`Mutation: ${members.length} cop${members.length === 1 ? 'y' : 'ies'} now run variant ${variant}. Contained −${Math.round(T.recodeDrop * share)} %.`, 'ai');
-      this.card('recode', 'Polymorphic code', 'A rewritten worm no longer matches the signatures. It buys time, but it does not undo patches, and copies the mutation cannot reach stay exposed.');
+      n.strand = this.strandName(this.strandSeq++);
+      this.stats.strands++;
+      this.event(`${n.id} recoded itself: strand ${n.strand}.`, 'ai');
+      this.card('recode', 'Polymorphic code', 'A rewritten copy no longer matches the signature the defenders are working on, and its offspring inherit the new strand. It does not undo patches, and copies that were not rewritten stay exposed.');
     }
 
     research(n, software) {
@@ -747,8 +766,7 @@
       const kind = WG.SOFTWARE[software].kind;
       this.vulns[id] = { name, software, vector: kind === 'ai' ? 'prompt' : 'remote', rel: 0.65, noise: 3, origin: 'zeroDay' };
       n.knows.add(id);
-      if (this.def.found) this.def.contained -= T.newCveDrop;
-      this.event(`${n.id} found a new zero-day: ${name} in ${WG.SOFTWARE[software].name}. Only this copy knows it.${this.def.found ? ' Contained −' + T.newCveDrop + ' %.' : ''}`, 'ai');
+      this.event(`${n.id} found a new zero-day: ${name} in ${WG.SOFTWARE[software].name}. Only this copy knows it.`, 'ai');
       this.card('research', 'A new zero-day', 'AI can help find vulnerabilities. A new one opens new paths, but only the copy that found it knows it, until a message board spreads the word.');
     }
 
@@ -830,7 +848,7 @@
       const flat = this.scn.segments.filter((s) => s.internal === '*' && ever.filter((n) => n.segs.includes(s.id)).length >= 3);
       if (flat.length) out.push(`Inside ${flat.map((s) => s.name).join(', ')} every machine could reach every other. Host firewalls would have slowed the spread.`);
       if (this.stats.researched) out.push(`The AI found ${this.stats.researched} new zero-day${this.stats.researched > 1 ? 's' : ''} on its own. Faster detection matters more than ever when attackers can research at machine speed.`);
-      if (!this.stats.everDetected.size) out.push('Nothing was ever detected. More monitoring on servers and endpoints would have raised the alarm sooner.');
+      if (!this.stats.everOffline.size) out.push('No machine was ever taken offline. More monitoring on servers and endpoints would have raised the alarm sooner.');
       return [...new Set(out)].slice(0, 5);
     }
 

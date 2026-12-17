@@ -36,20 +36,22 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - **Tutorial (worm):** 3 levels, all open, highlighted once played (compute goal reached). Each level starts with a fixed build (the one that wins it); the worm then spreads blindly on its own.
 - **AI-worm (campaign):** 3 sequential levels, unlocked by compute goals; wallet and a **Skills** screen: one tab per class (attack, stealth, reconnaissance, coordination), each a tree of icons. Tap an icon for its title, description, price and Buy. A skill can be bought once the skill above it is owned; the five start skills are the roots. The worm takes every owned skill into a level.
   Skills in four classes (attack, stealth, reconnaissance, coordination), each with a compute cost to run.
-  Per-node compute setting (None/Low/Medium/High). Every idle copy waits for its own LLM prompt: the player picks any skill the worm has,
+  Per-node compute setting (Lie low/Low/Medium/High). Every idle copy waits for its own LLM prompt: the player picks any skill the worm has,
   which takes effect at once; then the copy recharges (gathers the skill's cost in compute) before its next prompt. Owning more than the five start skills makes the worm louder and less reliable at copying itself.
-  Board traffic is drawn on the map (green packets, more with more compute). Two days after *Found*, strict firewall rules block board traffic between segments
+  Board traffic is drawn on the map (green packets, more with more compute). Two days after the alert reaches *Malicious behaviour detected*, strict firewall rules block board traffic between segments
   (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   reconnaissance in two steps: *Discover hosts* (fog of war), then *Discover vulnerabilities* (holes on known machines nearby; exploits need it).
   *Exploit* and *Trick AI assistant* are one button each: then tap the target on the map (viable machines ringed, the rest grey; a tap elsewhere cancels).
   Message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, tricking AI assistants via mail,
-  decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, mutation (variants vs. signatures), research of new zero-days.
-- Per-node suspicion = a **base** from the compute in use plus **activity** from network interaction (exploits, recon, mail, board traffic).
-  Activity fades by a quarter a day, until *Found*: then the defenders watch all network traffic and it stays.
-  Once a day the defenders check every machine; its suspicion is the chance they notice something. A notice moves the investigation;
-  a copy noticed twice within 3 days is detected. No base rate: if every copy is off, nothing is noticed.
-- Investigation meter → *Found* → Contained bar; incident states with countermeasures
-  (non-essential hops shut down, mail server offline, password reset); CVE timers per vulnerability with patch rollout by cadence; n-days.
+  decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, *Recode* (a new strand for one copy), research of new zero-days.
+- **Heat** per machine that runs the worm: compute (intensity of the setting, machine size), network activity (exploits, recon, mail, board traffic)
+  and how closely it is watched (machine type, alert stage, a watched segment) fill it. Only *Lie low* cools it. A full bar takes the machine
+  offline for inspection: the copy is lost, and the defenders start to analyse its **strand**. When that countdown runs out, every copy of the
+  strand is deleted. *Recode* turns a copy into a new strand before that. Worm levels have one strand and their own, gentler heat scale.
+- A hidden **alert value** only rises (heat, machines taken offline, worms found, strands analysed) and sets five stages: Normal activity,
+  Suspicion raised, Malicious behaviour detected (CVE timers start, firewall), Alert (non-essential hops, mail server offline, password reset,
+  faster patches), Ultima ratio (segments where the worm was found shut down). CVE timers per vulnerability with patch rollout by cadence; n-days.
+  The round ends when no copy is left or the player leaves.
 - Teaching cards (shown once), debrief with timeline chart and "What would have stopped this?".
 
 ## Game screen
@@ -59,11 +61,11 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - **Holes:** every vulnerability the worm knows has its own colour (orange, teal, periwinkle, …; not red, green, yellow, blue or purple, which already mean something). A clean machine shows a small dot on its ring for each hole the worm could use there, hollow once that machine is patched. The top legend lists the known vulnerabilities with the number of visible machines still open; an entry is struck through once all are patched. The same dots mark vulnerability names in the menus. In AI-Worm mode dots only show once a copy has run *Discover vulnerabilities* there, and each copy uses only what it knows itself; message boards share it once a day.
 - Grey machines are clean. Machines running the worm are red in both modes. Isolated machines turn blue inside a dashed blue ring; unknown machines (AI fog of war) are a dashed "?".
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Med is fuller in CU than a router at Med, but both are half filled).
-- The **ring** around a machine is its suspicion, growing from green through yellow to red. A yellow eye pops up when the defenders notice a machine; it then wears a small eye badge while they watch it (3 days). The machine's menu splits suspicion into compute base and activity and says when the next check is.
-- Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Bottom: the defenders' **detection** level; after *Found* it shows the Contained bar. Tap it for details (state, countermeasures, vulnerability stages).
-- No log: small icons rise from machines and fade (infected, detected, isolated, cleaned, patched, message board, mutated, learned an exploit, lay low).
+- The **ring** around a machine is its heat, growing from green through yellow to red. Copies in a watched segment wear a small eye badge (4 days after a machine there was taken offline). Machines taken offline are drawn in blue with a dashed ring.
+- Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Top right: the number of copies running, and a countdown per strand under analysis (name, time left, copies of that strand). Bottom: the defenders' **alert stage**, by name and colour only (blue, yellow, orange, red, black). Tap it for details (stage, countermeasures, vulnerability stages).
+- No log: small icons rise from machines and fade (infected, taken offline, cleaned, patched, message board, recoded, learned an exploit, cooled down).
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
-- Tap a machine: its menu opens on the right. Top: icon, name and type. If the copy waits for a prompt, the prompt's skills come next. Then its **compute power** (bar: share of the machine's capacity in use) and the selector (None / Low / Medium / High). In AI-Worm mode the selector sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Nothing else.
+- Tap a machine: its menu opens on the right. Top: icon, name and type. If the copy waits for a prompt, the prompt's skills come next. Then its **compute power** (bar: share of the machine's capacity in use), its **heat**, and the selector (Lie low / Low / Medium / High). In AI-Worm mode the selector sets that copy's compute; in Worm mode it is shown locked at High, because a classic worm cannot throttle itself. Nothing else.
 - A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a prompt or when a machine is taken over.
 - AI-Worm prompts: every copy waiting for a prompt shows a small purple bubble. Tapping it opens the machine's menu with the prompt (skills grouped by class, with cost and estimated recharge). The skill happens right away (a grey ✕ marks a failed attempt) and the menu closes. While the copy recharges there is no bubble and no clock; the bubble comes back when it is ready.
 - No speed controls: the game runs at one fixed pace (Worm levels a bit faster than AI-Worm levels) and only pauses while a teaching card or the leave dialog is open, or the tab is hidden.

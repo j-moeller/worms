@@ -1,7 +1,15 @@
 # Design Document — Educational Worm Game (working title TBD)
 
-> **Status:** Draft 0.7 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.7:**
+> **Status:** Draft 0.8 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **New in 0.8: heat, alert stages and strands** (§7.9.1, §7.9.5, §7.15, §8.4)
+> - **Heat per machine** replaces suspicion and the daily checks. Every machine that runs the worm has a heat bar. Compute, network activity and how closely the machine is watched fill it; only **Lie low** cools it, slowly. A full bar: the machine is **taken offline** for inspection, and the copy on it is lost.
+> - **Alert stages** replace the investigation meter and the Contained bar: *Normal activity*, *Suspicion raised*, *Malicious behaviour detected*, *Alert*, *Ultima ratio*. A hidden alert value only ever rises, so a stage once reached stays. The player only sees the stage's name.
+> - **Strands** replace variants. When a machine is taken offline, the security team analyses the worm's strand on it. A countdown with the strand's name appears top right; when it runs out, every copy of that strand is deleted from the network.
+> - **Recode** (was Mutate) is a start skill. It costs a lot of compute and turns this one copy into a new strand, which its offspring inherit.
+> - **Lie low** is the lowest compute setting (Lie low / Low / Medium / High), no longer a skill. The classic worm always runs on High.
+> - The round ends when no copy is left or the player leaves. The number of active copies is shown top right.
+>
+> **In 0.7:**
 > - Every skill belongs to one of four **classes**: attack, stealth, reconnaissance, coordination.
 > - **LLM prompts replace timed decision events.** Every copy waits for its own prompt; the player may pick **any carried skill**. The skill takes effect **at once**; then the copy **recharges**: it gathers the skill's **cost in compute** before its next prompt. No timer, no random picks.
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
@@ -113,7 +121,7 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `blood-dark` | `#7A0E1C` | Glows, pressed state of red buttons |
 | `poison` | `#4CE36B` | "Our" computing: compute (CU) and the currency, skills, infected nodes in AI-worm levels, the **AI-Worm** pane |
 | `poison-dark` | `#1F6B30` | Glows, compute bar background |
-| `danger` | `#FFC233` | Warnings, suspicion, detection, response timers |
+| `danger` | `#FFC233` | Warnings, heat, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
 | `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the recharge card in a copy's menu. Light purple-pink so it never reads as a node. |
 | `idea-dark` | `#2A1533` | Fill of the prompt bubble and the skill buttons |
@@ -133,14 +141,14 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Unknown (fog of war, AI-worm) | `line` at 40 % opacity | Dashed outline, no icon detail |
 | Clean | `line` outline, `text-muted` icon | — |
 | Infected | `blood` fill | Pulsing ring |
-| Suspicion rising | `blood` fill plus a `danger` arc | Arc around the node shows suspicion from 0 to 100 % |
-| Detected | `danger` fill | `!` badge |
-| Isolated | `ice` outline | Broken-link badge, links greyed out |
+| Heat rising | `blood` fill plus an arc from green through yellow to red | Arc around the node shows its heat from 0 to 100 % |
+| Watched | Infected colours | Eye badge while its segment is watched (§7.15.2) |
+| Taken offline (inspection) | `ice` outline | Greyed out; links greyed out |
 | Patched / immune (for the selected vulnerability) | `ice` | Shield badge |
 | Offline | Any state at 30 % opacity | Moon badge |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
 | Compute setting (AI-worm) | `poison` | 0–3 small bars under the node (Off / Low / Medium / High) |
-| **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the suspicion ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see; in AI-worm mode only once a copy has run *Discover vulnerabilities* there. |
+| **Hole** (clean machine, a vulnerability the worm knows) | `hole-n` | Small dot on the heat ring, lower right; one per vulnerability. **Hollow** once that machine is patched. Shown only on clean machines that the worm can see; in AI-worm mode only once a copy has run *Discover vulnerabilities* there. |
 
 **Network segments** are dashed rounded boxes behind the machines, with the segment's name on the top border. Routers between segments sit outside the boxes. The layout keeps each segment a compact cluster and the boxes apart.
 
@@ -258,12 +266,12 @@ The **Skills** screen (brain icon; on the start screen and the AI-Worm level sel
 - One **tab** per class (§7.10): attack, stealth, reconnaissance, coordination.
 - Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be bought once that one is owned. Owned skills are solid green, buyable ones dashed, locked ones dim with a lock.
 - Tapping an icon shows its **title, description, price and Buy** (or *Owned*). Buy is disabled while the wallet is short or the skill is locked.
-- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the five start skills adds suspicion and lowers the replication chance, so buying is the trade-off.
+- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the five start skills adds heat and lowers the replication chance, so buying is the trade-off.
 
 | Class | Tree |
 |---|---|
 | Attack | Exploit → Trick AI assistant, Steal passwords, Spread on its own, Printer exploits → Smart TV exploits, Router exploits → Exploit firewall |
-| Stealth | Lie low → Low profile → Mutate; Lie low → Ticket flood → Decoy; Lie low → Mail to spam; Lie low → Become admin → Fake logs |
+| Stealth | Recode → Low profile; Recode → Ticket flood → Decoy; Recode → Mail to spam; Recode → Become admin → Fake logs |
 | Reconnaissance | Discover hosts → Discover vulnerabilities → Research vulnerability |
 | Coordination | Message board → Efficient scheduling, Encrypt traffic |
 
@@ -302,17 +310,17 @@ After INFECT:
 
 ```
 ┌──────────────────────────────────┐
-│ Day 12  ⏸ ▶ ▶▶   ⚡ 34 CU   ☣ 7/25 │  time and speed · compute · infected/total
+│ ⚡ 34 CU            Day 12  ☣ 7  ⎋ │  compute · day · active copies · leave
 │ Postmortem ◉─◉─◉─○─○─○  CVE soon │  response timer per active vulnerability (collapsible)
 │ Parrot     ◉─○─○─○─○─○           │
 │ Goal ▓▓▓▓▓▓░░░░ 160/250 CU       │  progress towards the level's compute goal
-│ Investigation ▓▓▓░░░ → Contained │  defenders: meter, after Found the Contained bar (§7.15)
+│                   Alpha ▓▓▓░ 4 │  strand under analysis: countdown, copies (§7.15.2)
 │                                  │
 │        ┌ network map ┐           │  segments as rounded regions, nodes as icons,
 │        │  pan / zoom │           │  links as lines with lock badges
 │        └─────────────┘           │
 │                                  │
-│ » SOC notices unusual traffic …  │  news ticker (tap to open the log)
+│ Defenders  Suspicion raised      │  alert stage, name only (§7.15.1)
 ├──────────────────────────────────┤
 │  node sheet: mail-01 · infected  │  bottom sheet: node details, stack,
 │  compute ○Off ○Low ●Med ○High    │  compute setting (AI-worm, §7.9.1)
@@ -322,9 +330,9 @@ After INFECT:
 **Machine menu (prototype).** Tapping a machine, or a copy's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
 1. icon, name and type;
 2. the **LLM prompt**, if this copy waits for one (below);
-3. **compute power**: a bar for the share of the machine's capacity in use (full at High) and the None / Low / Medium / High selector (locked at High for a classic worm).
+3. **compute power**: a bar for the share of the machine's capacity in use (full at High) and the Lie low / Low / Medium / High selector (locked at High for a classic worm).
 
-No suspicion breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
+No heat breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
 
 **LLM prompt (AI-worm, §7.9.2).** The prompt part of the machine menu:
 
@@ -336,8 +344,8 @@ No suspicion breakdown, software list, network details or explanatory text; hole
 │ │ ● Exploit             ⚡6 ≈1.2 d│  one button; then pick the target
 │ │   2 machines                   │  on the map (viable ones ringed)
 │ ◌ STEALTH                        │
-│ │ Lie low               ⚡3 ≈0.6 d│
-│ │ Mutate   (only once found)    │  greyed out, with the reason
+│ │ Recode               ⚡30 ≈15 d│
+│ │ Mail to spam (mail server)    │  greyed out, with the reason
 │ ⌕ RECONNAISSANCE                 │
 │ │ Research in mlRuntime ⚡40 pool │
 │ ⋔ COORDINATION                   │
@@ -353,7 +361,7 @@ No suspicion breakdown, software list, network details or explanatory text; hole
 |---|---|---|
 | Role in the game | **Tutorial** for the platform: one level per network concept | **Campaign** with progression |
 | Level access | All levels playable from the start; reaching a level's compute goal marks it as played (highlighted) | Sequential; reaching a level's compute goal unlocks the next |
-| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **the prompts of its LLMs**: every copy asks what to do next and runs the chosen skill (exploit a neighbour, share findings, mutate …) |
+| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **the prompts of its LLMs**: every copy asks what to do next and runs the chosen skill (exploit a neighbour, share findings, recode …) |
 | Behaviour | **Fixed at creation (static)** | **Adaptive:** decides per infected node |
 | Knows the network? | No; it scans blindly | Partly: each copy knows what it inherited or learned; message boards share findings |
 | Reacts to defence? | No | Yes: re-codes itself, lowers its compute, lies low, researches new vulnerabilities |
@@ -375,14 +383,15 @@ No suspicion breakdown, software list, network details or explanatory text; hole
   - The AI-worm is **decentralised**: every infected node runs its own copy (an *offspring*) with its own LLM.
   - The player **is these LLMs** (§7.9).
 - **Core loop:**
-  1. **Set compute per node** (None, Low, Medium, High). More compute means more income and faster skills, but also more noise. This is the stealth-vs-compute trade-off.
+  1. **Set compute per node** (Lie low, Low, Medium, High). More compute means more income and faster skills, but the machine heats up faster. Only Lie low cools it down. This is the stealth-vs-compute trade-off.
   2. **Answer LLM prompts.**
-     - Every copy without a task waits for a prompt (a bubble next to it). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or re-code the worm.
+     - Every copy without a task waits for a prompt (a bubble next to it). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or recode the copy into a new strand.
      - The skill takes effect **at once**. Then the copy **recharges**: it gathers the skill's **cost in compute** before it can be prompted again. Bigger effects cost more. A GPU server on High recharges in hours, a printer on Low takes days.
      - An unanswered copy keeps earning; nothing is chosen for it.
 - **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
-- **The clock:** once the security team has **found** the worm, a **Contained bar** fills up. When it is full, the round ends.
-  - An expensive **re-code** (mutation) pushes the bar back, and so does every **new CVE** the worm discovers (§7.15).
+- **The clock:** every machine has a **heat** bar; a full one is taken offline. Each machine taken offline starts the analysis of the worm's **strand** on it, and when the analysis is done every copy of that strand is deleted (§7.15).
+  - An expensive **recode** moves a copy to a new strand in time; **new CVEs** the worm discovers open new paths.
+  - The company's **alert stage** only rises, and every stage hits harder.
   - **Patches** take away the CVEs the worm uses to move (§7.7).
 - **Compute is the currency.**
   - Earned compute counts towards the level's goal; reaching it unlocks the next level.
@@ -400,17 +409,17 @@ No suspicion breakdown, software list, network details or explanatory text; hole
 
 1. **Computers have different stacks of software components** (§7.3, §7.4).
 2. **Vulnerabilities (CVEs) are the worm's way of moving.** A vulnerability in a component lets the worm reach every machine that runs it and can be reached (§7.6, §8.2).
-3. **The worm can discover new vulnerabilities itself** (AI-worm: *Research*, §7.10). Each new CVE opens new paths and pushes back the Contained bar.
+3. **The worm can discover new vulnerabilities itself** (AI-worm: *Research*, §7.10). Each new CVE opens new paths.
 4. **Patches take vulnerabilities away again** as a movement option (§7.7).
 5. **Computing power** is income, thinking capacity and currency. Message boards raise it by connecting the worm's copies (§7.5, §7.9.3).
-6. **The defenders** first search (investigation meter); once they have found the worm, they contain it (Contained bar, §7.15).
+6. **The defenders** take hot machines offline, analyse the worm's strands and delete them, and escalate through five alert stages (§7.15).
 
 - **Goal:**
   - In every level: earn the level's **compute goal** before being found (§7.12).
     - In a **worm** level this marks the level as played.
     - In an **AI-worm** level it unlocks the next level, and every extra CU is currency for skills.
-- **Opponent:** the game itself. It runs one **response timer per active vulnerability** (the counterpart to *Plague Inc.*'s cure bar, §7.7), plus a simple **defender model**: suspicion per node, isolation and cleanup (§7.13, §8). *Draft:* a global **incident state machine** driven by the internal security team, with countermeasures, serves as the ultimate round clock (§7.15).
-- **Core tension:** spreading and computing create **noise**. Noise on monitored machines turns into **detection**, and detection feeds the response timers. The player trades speed and income against stealth.
+- **Opponent:** the game itself. It runs one **response timer per active vulnerability** (the counterpart to *Plague Inc.*'s cure bar, §7.7), plus a simple **defender model**: heat per machine, inspections, strand analysis and five alert stages with countermeasures (§7.13, §7.15, §8).
+- **Core tension:** spreading and computing create **noise**. Noise heats machines up, hot machines are taken offline, and every machine taken offline helps the defenders. The player trades speed and income against stealth.
 - **Fundamental resources and mechanics:**
   - **Computing power (CU):** what infected machines contribute. It decides whether a level's goal is reached, and in AI-worm mode it is also the currency (§7.5).
   - **Software stacks:** which machines a given vulnerability affects (§7.3).
@@ -639,7 +648,7 @@ Computing power is a fundamental mechanic. It stands for **GPU capacity in reali
 - **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces at full power. In AI-worm mode each node produces what its compute setting uses (§7.9.1). The rate is shown in the top bar.
 - **Earned compute:** every in-game day, the rate is added to the compute **earned** in this run. Earned compute is measured against the level's **compute goal** (§7.12) in both modes.
 
-**Compute only goes up.** Earned compute is never lost: not through mutations, detections or containment. The only way to spend it is buying skills and tools in the AI-worm shop.
+**Compute only goes up.** Earned compute is never lost: not through recodes, machines taken offline or deleted strands. The only way to spend it is buying skills and tools in the AI-worm shop.
 
 How compute is used in each mode:
 
@@ -665,7 +674,7 @@ interface Vulnerability {
   vector: Vector;            // 'prompt' for software of kind 'ai', otherwise 'remote'
   channel: Channel;          // default = software.channel
   reliability: number;       // 0..1 success chance per attempt
-  noise: number;             // 1..10 suspicion caused per attempt
+  noise: number;             // 1..10 heat caused per attempt
   origin: 'zeroDay' | 'nDay';
   info: string;
 }
@@ -727,7 +736,7 @@ interface VulnTimer {
 | # | Stage (event) | Reached when (default tuning) | Defender effect | Info card topic |
 |---|---|---|---|---|
 | 0 | **Unknown** (zero-day) | The vulnerability is first used | — | Zero-days |
-| 1 | **Misbehaviour detected** | The incident reaches *Found* (§7.15), for every vulnerability used so far. For a vulnerability first used after that: 3 days after its first use, because the analysts are already watching. | The team knows this way in | Monitoring and anomaly detection |
+| 1 | **Misbehaviour detected** | The alert stage reaches *Malicious behaviour detected* (§7.15), for every vulnerability used so far. For a vulnerability first used after that: 3 days after its first use, because the analysts are already watching. | The team knows this way in | Monitoring and anomaly detection |
 | 2 | **Behaviour analysed** | 3 days after stage 1 | The team understands how the exploit works | Malware analysis |
 | 3 | **Responsible disclosure started** | 2 days after stage 2 | None yet (the vendor is working on a fix) | Coordinated disclosure and embargo |
 | 4 | **CVE assigned** | 7 days after stage 3 | Advisory published; nodes with `fast` patch cadence apply a **workaround** (they count as patched) | The CVE system |
@@ -736,8 +745,8 @@ interface VulnTimer {
 
 Notes:
 
-- **Durations of time-based stages** come from the tunables (a level may override them) and are shortened by pressure: more detected nodes, or detections on high-value nodes (§11.1).
-- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. The *malware* is fought through the Contained bar (§7.15). An AI-worm can **re-code** itself to push that bar back, **but nothing undoes a patch.** That is the key learning moment.
+- **Durations of time-based stages** come from the tunables (a level may override them). At *Ultima ratio* external researchers halve them, and patch rollouts are faster from *Alert* (§7.15.1).
+- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. The *malware* is fought through strand analysis (§7.15.2). An AI-worm can **recode** copies into new strands, **but nothing undoes a patch.** That is the key learning moment.
 - **Patching doesn't clean an infection.** It prevents re-infection. Exception: malware without `persistence` is wiped by the reboot that comes with a patch.
 - **N-day timers** start directly at stage 6.
 - **UI:** one compact row per active vulnerability with six stage pips. The current stage is yellow, and a fill shows progress towards the next one. Tapping a row opens the explanation.
@@ -747,7 +756,7 @@ Notes:
 ```ts
 interface MalwareBuild {
   mode: Mode;
-  version: number;                 // worm: its single variant; AI-worm: variants live per node (§7.9.5)
+  version: number;                 // worm: its single strand; AI-worm: strands live per node (§7.9.5)
   exploits: VulnId[];              // vulnerabilities the malware can use
   roles: NodeRole[];               // role modules it can use (§7.4.2)
   // Worm only: fixed at release (static)
@@ -778,12 +787,12 @@ There is no central brain. Every infected node runs an **offspring**: a copy of 
 2. **LLM prompts**: every idle copy asks what to do next, and the player picks one of the carried skills (§7.9.2).
 
 ```ts
-type ComputeSetting = 'off' | 'low' | 'medium' | 'high';
+type ComputeSetting = 'off' | 'low' | 'medium' | 'high';   // 'off' = Lie low
 
 interface Offspring {                        // AI-worm part of NodeState (§7.13)
   setting: ComputeSetting;
   parent?: NodeId;                           // who infected this node (family tree)
-  variant: VariantId;                        // code variant, inherited (§7.9.5)
+  strand: StrandId;                          // inherited from the parent (§7.9.5)
   knows: VulnId[];                           // exploits this offspring knows (§7.9.3)
   board: boolean;                            // promoted to message board
   lendsTo?: { node: NodeId; cu: number };    // compute link (§7.9.4)
@@ -795,36 +804,36 @@ interface Recharge {                         // after a skill; none = waiting fo
   target?: NodeId | LinkId;
   cost: number;                              // CU to gather (the skill's cost, §7.10)
   done: number;                              // CU gathered so far
-  pooled: boolean;                           // gathers the whole board network's compute (re-code, research)
+  pooled: boolean;                           // gathers the whole board network's compute (research)
 }
 ```
 
 #### 7.9.1 Compute setting
 
-Every infected node has a compute setting, changed in its bottom sheet. New offspring start on **Medium**.
+Every infected node has a compute setting, changed in its machine menu. New offspring start on **Medium**; a classic worm always runs on **High**.
 
-| Setting | Share of effective CU used | Notes |
+| Setting | Share of effective CU used | Compute heat (intensity, §8.4) |
 |---|---|---|
-| Off | 0 % | Dormant: earns nothing and adds nothing to thinking; base suspicion 0, so an Off copy with no traffic is never noticed |
-| Low | 25 % | |
-| Medium | 50 % | Default for new offspring |
-| High | 100 % | |
+| Lie low | 0 % | Cools down: −6 % heat per day. Earns nothing and does not recharge skills. |
+| Low | 25 % | 0.25 |
+| Medium | 50 % | 0.6 (default for new offspring) |
+| High | 100 % | 1.5 |
 
 - **Effective CU** = the node's own CU, plus CU it receives through compute links, minus CU it lends away (§7.9.4).
 - **Used CU** = effective CU × share. Used CU does three things:
   - it **earns compute** (goal and wallet, §7.5);
   - it **recharges the copy** after a skill: this much CU per day goes towards the skill's cost (§7.9.2);
-  - it makes **compute noise** (§8.4).
+  - it **heats the machine** (§8.4).
 
-This is the stealth-vs-compute trade-off. Turning the GPU server to High makes the worm rich and quick, and gets it noticed. A copy on None does not work on its skill at all (pooled skills still progress with the board's compute).
+This is the stealth-vs-compute trade-off. Low earns the least per day but the most per heat; High is the fastest and the hottest. Turning the GPU server to High makes the worm rich and quick, and gets the server taken offline within days. **Lie low is the only way to cool a machine down**, slowly. A copy that lies low does not work on its skill (pooled skills still progress with the board's compute).
 
 #### 7.9.2 LLM prompts & skill costs
 
 - **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it. There is no timer: an unanswered copy keeps earning compute and simply waits.
 - **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Trick AI assistant are one button each (greyed out without a viable machine). Choosing one closes the menu and switches the map to target picking: machines with a discovered hole this copy can use get a ring, all others turn grey. Tapping a ringed machine runs the skill there with the most reliable hole; a tap anywhere else, or Escape, cancels.
 - **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Discover hosts reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
-- **Cost = impact.** Cheap, small effects (Discover hosts, Lie low: 3) recharge quickly; big ones (Mutate: 24, Research: 40) keep the copy busy for a long time. That is the price of a strong move, and the reason to put strong skills on strong machines.
-- **Pooled skills.** After Mutate and Research the copy recharges with the compute of its whole board network. On top of that, each has a worm-wide cooldown (§11.1), so a large worm cannot fire them back to back.
+- **Cost = impact.** Cheap, small effects (Discover hosts: 3) recharge quickly; big ones (Recode: 30, Research: 40) keep the copy busy for a long time. That is the price of a strong move, and the reason to put strong skills on strong machines.
+- **Pooled skills.** After Research the copy recharges with the compute of its whole board network. On top of that, it has a worm-wide cooldown (§11.1), so a large worm cannot fire it back to back. Recode is not pooled: the copy pays for it with its own compute.
 - Recharging does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
 - **Payload weight.** Every carried skill beyond the five start skills (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
 
@@ -840,14 +849,14 @@ This is the stealth-vs-compute trade-off. Turning the GPU server to High makes t
   - Once per in-game day, every infected node that can reach a board **syncs** with it: it publishes what it knows and learns what the board knows. Any channel counts, under the normal reachability rules (§8.2).
   - Boards that can reach each other sync too.
 - **Risks:**
-  - **Being a board is risky in itself.** A board's suspicion rises every day, more so the more items (known exploits) it holds. A rich board is valuable and conspicuous (§8.4).
+  - **Being a board is risky in itself.** A board heats up every day, more so the more items (known exploits) it holds. A rich board is valuable and conspicuous (§8.4).
   - Sync traffic adds noise on the board, and also at the `via` node for syncs across segments.
-  - Once the incident is *Found*, defenders recognise board traffic, and board noise doubles.
-  - **Strict firewall rules:** two days after *Found*, the defenders block board traffic between segments (§7.15.4). A copy then only reaches boards in its own segment; board networks split up, and with them the compute bonus, the pooled compute for re-code and research, and the shared findings. Infecting machines across segments still works: the worm can still spread, it just cannot coordinate. *Exploit firewall* (§7.10) opens a hole for the copy's segment for 6 days.
+  - From *Malicious behaviour detected*, defenders recognise board traffic, and board heat doubles.
+  - **Strict firewall rules:** two days after the alert reaches *Malicious behaviour detected*, the defenders block board traffic between segments (§7.15.3). A copy then only reaches boards in its own segment; board networks split up, and with them the compute bonus, the pooled compute for research, and the shared findings. Infecting machines across segments still works: the worm can still spread, it just cannot coordinate. *Exploit firewall* (§7.10) opens a hole for the copy's segment for 6 days.
 - **On the map:** every copy in a board network sends small green packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted green. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
   - Isolating a board cuts its part of the worm off from new findings and from the compute bonus.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
-- **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has become too rich can be turned Off (it stops syncing and making traffic, and its activity fades, until *Found*). A *Demote board* option that wipes its contents is an open idea (§12).
+- **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has grown too hot can lie low: it cools down slowly, but the traffic of its network keeps heating it. A *Demote board* option that wipes its contents is an open idea (§12).
 - **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and both traffic and stored data can be detected.
 
 #### 7.9.4 Compute links (draft, idea in progress)
@@ -865,22 +874,22 @@ Edge devices such as printers, routers and smart TVs have little or no computing
   - pooling many-to-one vs. one-to-one;
   - limits on latency or distance.
 
-#### 7.9.5 Mutation (re-code) & variants
+#### 7.9.5 Strands & Recode
 
-- **Variants:** every offspring runs a variant of the worm's code, inherited from its parent. In worm mode there is only one variant.
-- **Mutate** (a decision) rewrites the worm's code into a **new variant**, which the defenders' signatures and analysis no longer match. Its only effect is to **push the Contained bar back** (−20 %, §7.15.2), and it is only available once the incident is *Found*. There is no score penalty and no compute cost. It is limited instead by:
-  - **Who is rewritten:** the thinking node, plus **every offspring it can reach through message boards**. All of them, and their future offspring, get the new variant.
-  - **Cost:** 24 CU of recharge, gathered from the whole board network (pooled), plus a worm-wide 5-day cooldown.
-  - **Smaller re-codes:** the bar drops in proportion to the share of offspring that were rewritten. Copies the re-code didn't reach still give the defenders something to hold on to.
-  - **Always available:** once the incident is *Found*, every prompt offers *Mutate* if the worm carries it and no cooldown runs. It is a planned emergency option, not luck.
-- **Debrief:** a **family tree** of offspring, coloured by variant, shows how the worm spread and mutated.
-- **Lesson:** polymorphic code buys time against signatures, but it needs a lot of compute to think it up, it needs communication to reach every copy, and it doesn't undo patches.
+- **Strands:** every copy belongs to a strand of the worm, inherited from its parent. The first strand is *Alpha*; new ones are named Beta, Gamma, … A classic worm has only one strand.
+- **Analysis:** when a machine is taken offline, the security team analyses the strand of the copy that ran on it. When the analysis is done, **every copy of that strand is deleted** from the network (§7.15.2).
+- **Recode** (start skill, 30 CU of this copy's own compute) turns **this copy** into a **new strand**. It takes effect at once; the copy's future offspring inherit the new strand.
+  - It does not touch other copies, does not cool the machine and does not undo patches.
+  - Used before the countdown runs out, it saves the copy, and everything it spreads afterwards, from that analysis.
+  - Every strand is one more thing the defenders can analyse. Recoding early spreads the risk; recoding late saves only what is still running.
+- **Debrief:** the number of strands. A family tree coloured by strand is planned.
+- **Lesson:** polymorphic code beats signatures one at a time, but rewriting takes a lot of compute, and a new signature catches every copy that still runs the old code.
 
 ### 7.10 Skills: classes, costs & loadout
 
 **Skills are what the LLM prompts offer.**
 
-- The AI-worm starts the campaign with five skills (Exploit, Discover hosts, Discover vulnerabilities, Lie low, Message board).
+- The AI-worm starts the campaign with five skills (Exploit, Discover hosts, Discover vulnerabilities, Recode, Message board).
 - More skills are bought on the **Skills** screen with compute from the wallet. Every purchase is permanent for the campaign.
 - Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond the five start skills weighs on the worm (§7.9.2).
 
@@ -889,7 +898,7 @@ Every skill belongs to one **class**:
 | Class | What it is for | Skills |
 |---|---|---|
 | **Attack** | Spread to new machines | Exploit, Trick AI assistant, Steal passwords, Spread on its own, Exploit firewall, exploit kits |
-| **Stealth** | Stay hidden, slow the defenders | Lie low, Decoy, Ticket flood, Mail to spam, Mutate, Low profile, Become admin, Fake logs |
+| **Stealth** | Stay hidden, slow the defenders | Recode, Decoy, Ticket flood, Mail to spam, Low profile, Become admin, Fake logs |
 | **Reconnaissance** | Find machines and weaknesses | Discover hosts, Discover vulnerabilities, Research vulnerability |
 | **Coordination** | Copies working together | Message board, Efficient scheduling, Encrypt traffic |
 
@@ -918,31 +927,30 @@ interface Skill {
 }
 ```
 
-**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Trick AI assistant 8, Steal passwords 14, Spread on its own 16, Lie low 3, Decoy 8, Become admin 10, Ticket flood 10, Mail to spam 12, Fake logs 12, Mutate 24, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
+**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Trick AI assistant 8, Steal passwords 14, Spread on its own 16, Decoy 8, Become admin 10, Ticket flood 10, Mail to spam 12, Fake logs 12, Recode 30, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
 
 | Skill | Kind | Price (CU) | Offered when | Effect | Teaches |
 |---|---|---|---|---|---|
-| Exploit | action | start | A known, reachable node whose vulnerabilities were discovered runs software with a vulnerability this offspring knows; the player picks the node on the map | Infection attempt (+20 % reliability); the new offspring inherits knowledge and variant | Exploitation, lateral movement |
+| Exploit | action | start | A known, reachable node whose vulnerabilities were discovered runs software with a vulnerability this offspring knows; the player picks the node on the map | Infection attempt (+20 % reliability); the new offspring inherits knowledge and strand | Exploitation, lateral movement |
 | Discover hosts | action | start | Unknown nodes in its own or linked segments | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
-| Discover vulnerabilities | action | start | Known clean nodes in its own or linked segments that are not scanned yet | Shows the holes on known nodes in its own and linked segments (dots on the map); Exploit and Trick AI assistant only target scanned nodes. +5 activity | Vulnerability scanning |
-| Lie low | action | start | The copy has activity suspicion to wipe | −30 activity suspicion on this node (the compute base only drops by turning compute down) | Stealth |
+| Discover vulnerabilities | action | start | Known clean nodes in its own or linked segments that are not scanned yet | Shows the holes on known nodes in its own and linked segments (dots on the map); Exploit and Trick AI assistant only target scanned nodes. +5 heat | Vulnerability scanning |
+| Recode | action | start | Always | This copy becomes a new strand; its offspring inherit it. Run cost 30, from its own compute (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Spread on its own | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
 | Trick AI assistant | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
-| Mutate | action | 60 (to unlock) | Incident is *Found*; thinking node uses ≥ 20 CU | New variant for this node and every offspring reachable through boards; Contained bar −20 % (in proportion to the share rewritten); no cost (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
 | Compute link | upgrade | 60 | Another infected node is reachable | Lends CU to it (§7.9.4) | Distributed computing |
 | Exploit firewall | action | 500 (prototype) | Strict firewall rules are up; this copy's segment has no hole yet | Board traffic from this copy's segment crosses the firewall again for 6 days; +15 heat on the copy. Run cost 16. | Firewalls and network devices are software too |
 | Steal passwords | action | 60 | Node is the AD server | `domainControl` (§7.4.2) | Why AD is the "keys to the kingdom" |
 | Hijack deployment | action | 60 | Node is the management server | `softwareDeploy` | Abusing legitimate admin tools |
 | Poison repository | action | 80 | Node is the git server | `codeHub` | Supply-chain attacks |
-| Research vulnerability | action | 150 | Used CU ≥ 10; software seen on a scanned node | New zero-day (a new movement option), known only to this offspring (§7.9.3); Contained bar −10 % once the incident is *Found* | AI-assisted vulnerability discovery; why GPUs matter |
-| Decoy | action | 40 | Incident is at least *Suspicion raised* | This node becomes deliberately loud and ties up one analyst for 3 days. The investigation meter or Contained bar fills more slowly, but the node will most likely be cleaned. | Distraction; limited security staff |
-| Ticket flood | action | 30 | Incident is at least *Weird behaviour* | Fake alerts from many nodes: the meter or bar −5 %, and +10 heat on every node that syncs with a board | Alert fatigue |
-| Mail to spam | action | 50 | Node is the mail server | For 5 days, security alerts and vendor advisories land in spam: the meter or bar fills at half speed, and patch rollouts (§7.7) are delayed by 3 days. Very noisy on the mail server. | Abusing mail infrastructure; why alert channels matter |
-| Low profile | passive | 40 | — | −25 % noise | Stealth |
-| Become admin | action | 300 (prototype) | The copy is not admin yet | This machine's compute raises only half the suspicion; unlocks Fake logs here; a crown badge on the map. +8 activity | Least privilege: everyday accounts should not be admins |
-| Fake logs | action | 400 (prototype) | Admin machine; something to cover up | Detection bar −8 % (Contained −4 % once *Found*); the defenders stop watching this machine. +4 activity | Copy logs off the machine right away, where the worm cannot reach them |
-| Encrypt traffic | passive | 400 (prototype) | — | Message board traffic raises 40 % less suspicion | Encrypted traffic hides content, not patterns |
+| Research vulnerability | action | 150 | Used CU ≥ 10; software seen on a scanned node | New zero-day (a new movement option), known only to this offspring (§7.9.3) | AI-assisted vulnerability discovery; why GPUs matter |
+| Decoy | action | 40 | Alert stage at least *Suspicion raised* | This node becomes deliberately loud (+60 heat): for 3 days, inspections and strand analyses run at half speed. The node will most likely be taken offline. | Distraction; limited security staff |
+| Ticket flood | action | 30 | A strand analysis is running | Fake alerts from many nodes: every running strand analysis loses 25 % of its progress; +10 heat on every node that syncs with a board | Alert fatigue |
+| Mail to spam | action | 50 | Node is the mail server | For 5 days, security alerts and vendor advisories land in spam: heat does not raise the alert value, and patch rollouts (§7.7) are delayed by 3 days. Very noisy on the mail server. | Abusing mail infrastructure; why alert channels matter |
+| Low profile | passive | 40 | — | −25 % heat | Stealth |
+| Become admin | action | 300 (prototype) | The copy is not admin yet | This machine's compute makes only half the heat; unlocks Fake logs here; a crown badge on the map. +8 heat | Least privilege: everyday accounts should not be admins |
+| Fake logs | action | 400 (prototype) | Admin machine with heat to hide | −30 heat on this machine; it is no longer watched | Copy logs off the machine right away, where the worm cannot reach them |
+| Encrypt traffic | passive | 400 (prototype) | — | Message board traffic makes 40 % less heat | Encrypted traffic hides content, not patterns |
 | Efficient scheduling | passive | 50 | — | +25 % earned compute | Resource abuse (e.g. cryptomining) |
 | Printer exploits / TVs / routers / VPN | tool | 10–20 each | — | n-day known to every offspring (Inkblot, Static, Overpass, Backchannel) | Old vulnerabilities are cheap and still work on unpatched devices |
 
@@ -1019,7 +1027,7 @@ Each worm level will be designed individually later. This list of candidate conc
 | 3 | Segments | LANs, and pivoting because there is no transit |
 | 4 | Firewall directions | Who may *initiate* a connection |
 | 5 | Channels (ports) | Only certain services are allowed through |
-| 6 | Monitoring & detection | Noise, suspicion, aggressiveness vs. stealth |
+| 6 | Monitoring & detection | Noise, heat, aggressiveness vs. stealth |
 | 7 | The response timeline | Detection → analysis → disclosure → CVE → patch |
 | 8 | Patch cadence & IoT | Printers and TVs never patch; n-days still work |
 | 9 | Key servers | AD, management and git roles |
@@ -1040,15 +1048,17 @@ Every worm level needs a compute goal that is reachable once the player understa
 ### 7.13 Run state
 
 ```ts
-type Infection = 'clean' | 'infected' | 'detected' | 'isolated';
+type Infection = 'clean' | 'infected' | 'isolated';   // isolated = taken offline for inspection
 
 interface NodeState {
   infection: Infection;
   infectedAt?: number;
   infectedVia?: VulnId | 'credentials' | 'deployment' | 'supplyChain';
-  variant?: VariantId;         // malware variant running here (signatures)
+  strand?: StrandId;           // strand of the copy running here (§7.9.5)
   ai?: Offspring;              // AI-worm only (§7.9)
-  suspicion: number;           // 0..100
+  heat: number;                // 0..100; 100 = taken offline (§8.4)
+  inspect?: number;            // 0..1 while offline for inspection
+  watchedUntil?: number;       // tick; segment watched after a machine there was taken offline
   patched: VulnId[];
   online: boolean;
   timesCleaned: number;        // debrief
@@ -1056,7 +1066,6 @@ interface NodeState {
 
 interface AiWormState {
   loadout: SkillId[];                        // carried skills; their number sets the payload weight (§7.9.2)
-  lastRecode: number;                        // day, for the cooldown of pooled skills
   lastResearch: number;
   prompts: number;                           // prompts answered (debrief)
   known: Record<NodeId, 'seen' | 'scanned'>; // shared map knowledge (fog of war)
@@ -1065,9 +1074,7 @@ interface AiWormState {
 }
 
 interface DefenderState {
-  cleanupPerDay: number;       // nodes the IT team can reimage per day
-  signatures: VariantId[];     // variants with a known signature (state 5)
-  incident: IncidentRun;       // §7.15
+  incident: IncidentRun;       // alert, stage, strand analyses (§7.15)
 }
 
 interface RunState {
@@ -1088,7 +1095,7 @@ interface RunState {
   };
   goalReached: boolean;
   log: GameEvent[];
-  outcome?: 'eradicated' | 'incidentClosed' | 'left';
+  outcome?: 'eradicated' | 'left';
 }
 ```
 
@@ -1099,11 +1106,12 @@ Node state machine:
 ```
            exploit / prompt / credentials / deployment
   clean ───────────────────────────────────────────────▶ infected
-    ▲                                                       │ noticed twice in 3 days
-    │  reimaged by IT (patched if a patch exists)           ▼
-    └──────────────── isolated ◀──── SOC isolates ───── detected
+    ▲                                                       │ heat 100 %
+    │  inspected: reimaged, patched against its way in      ▼
+    └──────────────── isolated (offline) ◀──────────────────┘
     ▲
-    └──── patch reboot (only if malware has no persistence) ◀── infected / detected
+    ├──── strand analysed: reimaged ◀── infected
+    └──── patch reboot (only if malware has no persistence) ◀── infected
 ```
 
 ### 7.14 Events & info cards
@@ -1127,105 +1135,67 @@ interface InfoCard {
 }
 ```
 
-### 7.15 Incident response: the defender's state machine (draft)
+### 7.15 Incident response: heat, alert stages and strand analysis
 
-> Draft from the design discussion, still in progress. It adds a **global** company response to the **per-node** suspicion ("heat"). There are two phases: the team **searches** for the worm (investigation meter), and once it has been found, the team **contains** it (Contained bar).
+> Replaces the investigation meter and the Contained bar of 0.6–0.7. Three parts work together: **heat** per machine (§8.4), one global **alert value** with five stages, and the **analysis** of each strand.
 
-**Why.** Suspicion per node is realistic, and every network request raises it. The investigation meter turns many small, per-node chances into one visible clock.
+#### 7.15.1 Alert value and stages
 
-- **Before 0.7** the meter also had a base rate, so that a worm that spread widely at low compute could not hide for ever.
-- **Since 0.7** there is no base rate. The loophole is closed another way: compute in use is itself suspicious (the *base* part of suspicion, §8.4), and every machine is checked every day. A wide, busy worm collects notices on many machines; only a worm that does nothing stays hidden, and it earns nothing. Stealth buys time, never immunity, and the bar does not move while the player waits.
+- One hidden **alert value** (0–100) says how much effort the company spends on removing the worm. It **only rises**: nothing the worm does lowers it, and a stage once reached stays, even if the worm goes quiet.
+- The player only sees the **stage's name**, in its colour, in the bottom bar.
+- The alert value rises:
+  - a little with all heat the worm makes (0.02 per heat point; not while *Mail to spam* runs);
+  - +8 when a machine is taken offline;
+  - +15 when an inspection finds the worm, and to at least *Malicious behaviour detected*;
+  - +10 when a strand's analysis is done, and to at least *Alert*.
 
-#### 7.15.1 Before *Found*: the investigation meter
+| # | Stage | Colour | From | What the company does | Effects in the game |
+|---|---|---|---|---|---|
+| 0 | **Normal activity** | blue | 0 | Users notice odd behaviour, admins odd traffic. Just noise; nobody is suspicious. | — |
+| 1 | **Suspicion raised** | yellow | 20 | The odd behaviour has been reported to IT, which investigates. | Heat ×1.25. Faster inspections. |
+| 2 | **Malicious behaviour detected** | orange | 45 | The security team knows something malicious is going on but has not found the source. It monitors systems, looks for vulnerabilities, deploys firewalls and patches where possible. | Heat ×1.5. The CVE tracks of every vulnerability used so far start (§7.7). AI-worm: strict firewall rules after 2 days. |
+| 3 | **Alert** | red | 70 | The team has seen how far the infection reaches and fights it with high effort; the entire team is on it. | Heat ×2. Non-essential hops shut for 5 days, mail server offline for 3 days, domain-wide password reset, patch rollouts twice as fast. |
+| 4 | **Ultima ratio** | black | 90 | The company splits its network: every segment where the worm was found is shut down for analysis. External researchers help to find and patch vulnerabilities. The company's survival is at stake. | Heat ×2.5. Those segments go offline for good, and so does any segment where the worm is found later. Patch rollouts four times as fast, CVE stages half as long. |
 
-- **One global investigation meter** (0–100 %), driven by the company's internal security team: SOC analysts and internal pentesters (the blue team).
-- **Daily checks.** Once a day, at its own random hour, the team looks at every machine that has any suspicion. The machine's suspicion is the **chance that they notice something**: 10 % suspicion is a 10 % chance per day, scaled by how many analysts are free (*Decoy*, *Mail to spam*).
-- **A notice** moves the meter by +6 % (+12 % on high-value machines), and the machine is **watched** for 3 days (a yellow eye on the map).
-- **A second notice while watched** means the copy is **detected**: another +5 % (+10 % if high value), and the team has a lead (isolation, cleanup, §8.5).
-- **No base rate.** The meter never moves on its own. If every copy is off and nothing is happening on the network, nothing is noticed. Routine audits are modelled by the checks themselves: they find only what is there.
-- **The team has limited capacity,** e.g. 3 analysts, shown as small figures in the UI. Each analyst works on one lead (a node, a segment or a vulnerability). Analysts tied up by a *Decoy* don't advance the meter.
-- **At 100 % the worm is *Found*:** the team knows the worm and the vulnerabilities it has used so far. The CVE track for each of them starts (§7.7), and the Contained bar appears.
+#### 7.15.2 Inspection and strand analysis
 
-#### 7.15.2 After *Found*: the Contained bar
+- **Taken offline.** A machine whose heat reaches 100 % is shut down and taken away for inspection. The copy on it is lost. The other machines in its segment are **watched** for 4 days: they heat up 1.5 times as fast (an eye on the map).
+- **Inspection.** After `inspectDays` (4 / 2 / 1 / 0.5 / 0.25 days by stage) the machine comes back: reimaged, and patched against the vulnerability that brought the worm in.
+- **Strand analysis.** The first time a copy of a strand is taken offline, the analysis of that strand starts. A **countdown bar** with the strand's name appears top right, next to the number of copies of that strand still running.
+  1. The team finds the worm on the machine (`inspectDays`). The alert value jumps (§7.15.1), and the machine's segment counts as *worm found* (for *Ultima ratio*).
+  2. The team reverses the strand's signature (`reverseDays`: 3 / 3 / 2 / 1 / 0.5 days by stage).
+  - Both parts speed up when the stage rises in the meantime; the bar shows them as one countdown.
+  - **When the countdown runs out, every copy of that strand is deleted from the network:** the machines are reimaged, with every patch released so far. The strand stays known.
+- **Ways to fight back:** *Lie low* keeps machines below 100 % (§7.9.1); *Recode* moves copies to a new strand before the countdown runs out (§7.9.5); *Decoy* and *Ticket flood* slow the team down (§7.10).
+- **Worm mode:** the classic worm has one strand and cannot recode. The first machine taken offline starts the countdown for the whole worm.
 
-There is **one** Contained bar (0–100 %). When it is full, the worm is **contained**: every infected node the defenders know of is isolated, the worm can no longer move or earn, and the **round ends**.
+#### 7.15.3 Countermeasures (catalog)
 
-| Changes the bar | Effect (draft, §11.1) |
-|---|---|
-| Base rate (the team works the incident) | +3 % per day |
-| Every known (detected or isolated) infected node | +0.5 % per day each |
-| Countermeasures in force (§7.15.4) | +1 % per day each |
-| **Mutate** (§7.9.5) | **−20 %**, in proportion to the share of offspring rewritten |
-| **A new CVE found by the worm** (*Research*, §7.10) | **−10 %**, and it opens new ways to move |
-| *Decoy* (§7.10) | −1/3 of the fill rate per tied-up analyst, for 3 days |
-| *Ticket flood* | −5 % |
-| *Mail to spam* | Half fill rate for 5 days |
+Countermeasures are what the security team does to stop the worm. Most of them **hurt the company too**, so they are **temporary**, e.g. 2–5 days. Waiting one out can be a valid strategy.
 
-- **CVEs and the bar are linked, but they are not the same thing.**
-  - The bar says how close the defenders are to containing the worm.
-  - CVEs say where the worm can still **move**. Each CVE has its own patch timeline (§7.7), and a patched CVE is no longer a movement option.
-  - New CVEs help twice: new paths, and a lower bar.
-- **Worm mode:** the worm can neither re-code nor research, so the bar simply fills up. That is the tutorial's lesson about static malware.
-
-#### 7.15.3 States
-
-```
-Unknown → Weird behaviour → Suspicion raised → Found → High priority
-        → Patches applied / worm detection → Contained → Cleaned
-```
-
-| # | State | Reached when (draft) | Countermeasures and effects |
+| Countermeasure | Stage | Effect in the model | Business cost (flavour) |
 |---|---|---|---|
-| 0 | **Unknown** | Round start | None. Daily checks only; the meter moves only when something is noticed. |
-| 1 | **Weird behaviour** | Investigation meter 25 %, or any node's heat above 50 % | Helpdesk tickets ("my PC is slow"). Monitoring +1 on the affected nodes. |
-| 2 | **Suspicion raised** | Meter 50 %, or the first detected node | SOC opens an incident, and analysts start working leads. Detected nodes are isolated. |
-| 3 | **Found** | Meter 100 % | The CVE tracks start (§7.7), and the **Contained bar** appears. Cleanup of isolated nodes starts. |
-| 4 | **High priority** | Contained bar 30 %, or an incident on a high-value node | Management escalates. **Non-essential hops are shut down** (§7.15.4). Analyst capacity +1. |
-| 5 | **Patches applied / worm detection** | Contained bar 60 % | Antivirus signatures for the current variant are deployed: heat rises faster on every scanned infected node. Patch rollouts are prioritised (delays halved). |
-| 6 | **Contained** | Contained bar 100 % | Every known infected node is isolated, and segments are quarantined. **The round ends.** |
-| 7 | **Cleaned** | — | Shown in the debrief: systems reimaged and services restored. |
+| Take a machine offline | any | Heat 100 %: the machine is inspected, reimaged and patched against its way in (§7.15.2) | One user can't work |
+| Strict firewall rules | Malicious (+2 days) | AI-worm: board traffic between segments is blocked; board networks split per segment (§7.9.3). Lasts for the rest of the round; *Exploit firewall* opens temporary holes. | Cross-team tools and shares need firewall tickets |
+| Take the mail server offline | Alert | Mail relay stops for 3 days: no mail exploits, no self-replicating prompts, no board syncs over mail, *Mail to spam* ends | Company unreachable by mail |
+| Shut non-essential hops | Alert | Links flagged `essential: false` are closed for 5 days (e.g. Dev ↔ Office `print`) | Printing and other conveniences stop |
+| Password reset (domain-wide) | Alert | `domainControl` (stolen credentials) no longer works | Everyone has to log in again |
+| Segment shutdown | Ultima ratio | Every segment where the worm was found goes offline for good | A department stops working |
+| Block outbound AI traffic, bring down the VPN | (ideas) | `ai` channel removed from internet links; remote-access links cut | AI tools stop working; no home office |
 
-- **States 1 and 2** can be reached early through heat or detections. That's the "you got sloppy" path.
-- **State 3 (Found)** is the turning point. Before it, stealth matters most. After it, it's a race for the compute goal, with re-codes and new CVEs as the ways to buy time.
-
-#### 7.15.4 Countermeasures (catalog)
-
-Countermeasures are what the blue team does to **stall the attacker** (the red team: the player). Most of them **hurt the company too**, so they are **temporary**, e.g. 2–5 days. Waiting one out can be a valid strategy.
-
-| Countermeasure | Typical state | Effect in the model | Business cost (flavour) |
-|---|---|---|---|
-| Isolate node | 2+ | Node unreachable, can't act | One user can't work |
-| Block outbound AI traffic | 3+ | `ai` channel removed from all internet links | AI tools stop working |
-| Bring down the VPN | 4 | Remote-access links cut | Home office impossible |
-| Take the mail server offline | 4 | Mail relay stops: no mail exploits, no self-replicating prompts, no board syncs over mail, *Mail to spam* ends | Company unreachable by mail |
-| Shut non-essential hops | 4 | Links flagged `essential: false` are closed (e.g. Dev ↔ Office `print`) | Printing and other conveniences stop |
-| Strict firewall rules | 3 (+2 days) | AI-worm: board traffic between segments is blocked; board networks split per segment (§7.9.3). Lasts for the rest of the round; *Exploit firewall* opens temporary holes. | Cross-team tools and shares need firewall tickets |
-| Segment quarantine | 6 | A whole segment's links are closed | A department stops working |
-| Password reset (domain-wide) | 4+ | `domainControl` (stolen credentials) no longer works | Everyone has to log in again |
-| Reimage | 3+ | Clean node, apply all available patches (§8.5) | — |
-
-Data model additions:
+Data model:
 
 ```ts
-type IncidentState =
-  | 'unknown' | 'weirdBehavior' | 'suspicionRaised' | 'found'
-  | 'highPriority' | 'patched' | 'contained' | 'cleaned';
+type AlertStage = 'normal' | 'suspicious' | 'malicious' | 'alert' | 'ultima';
 
-interface Countermeasure {
-  id: CountermeasureId;
-  minState: IncidentState;        // earliest state in which the blue team may use it
-  effect: CountermeasureEffect;   // close links/channels, take node offline, revoke roles …
-  durationDays?: number;          // temporary; omitted = permanent (e.g. reimage)
-  info: string;                   // the real-world response it teaches
-}
-
-interface IncidentRun {           // part of DefenderState (§7.13)
-  state: IncidentState;
-  investigation: number;          // 0..100, before Found
-  contained: number;              // 0..100, after Found; 100 = round over
-  analysts: { busyWith?: NodeId | SegmentId | VulnId; decoyUntil?: number }[];
-  active: { id: CountermeasureId; until?: number }[];
-  spamUntil?: number;             // Mail to spam in effect
+interface IncidentRun {           // DefenderState (§7.13)
+  alert: number;                  // 0..100, hidden; only rises
+  stage: AlertStage;              // follows alert; never goes back
+  analyses: Record<StrandId, { phase: 'inspect' | 'reverse'; p: number }>;  // p: 0..1 within the phase
+  reversed: StrandId[];           // analysed strands
+  foundSegs: SegmentId[];         // segments where the worm was found (Ultima ratio)
+  slowUntil?: number;             // Decoy: inspections and analyses at half speed
+  spamUntil?: number;             // Mail to spam: heat does not raise the alert value
 }
 ```
 
@@ -1242,9 +1212,9 @@ interface IncidentRun {           // part of DefenderState (§7.13)
    - Worm: automatic attempts per infected node (§8.3).
    - AI-worm: recharging copies gather compute towards the cost of their last skill and become ready for a prompt when it is reached (§7.9.2); run autonomous spreading; once per day, sync message boards (§7.9.3).
 3. **Resolve infections and noise** (§8.3, §8.4).
-4. **Detection:** update each node's suspicion (base from compute in use, activity fading until *Found*). At its daily check hour, a node is noticed with probability suspicion / 100; a second notice while watched marks it as detected, which gives the security team a lead (§7.15.1).
-5. **Defender clocks:** advance the investigation meter or the Contained bar (§7.15) and the CVE timers (§7.7), then apply the effects of any state or stage reached.
-6. **Defender:** isolate detected nodes, reimage isolated nodes, roll out patches (§8.5).
+4. **Heat:** add each copy's compute heat, cool the copies that lie low; a machine at 100 % is taken offline (§8.4). Heat raises the alert value.
+5. **Defender clocks:** advance inspections, strand analyses (§7.15.2) and the CVE timers (§7.7); apply the effects of any alert stage reached (§7.15.1).
+6. **Defender:** bring inspected machines back, delete the copies of analysed strands, roll out patches (§8.5).
 7. **Events:** append to the log, update the ticker and show any new info cards.
 8. **Check** the compute goal and the end of the level (§8.7).
 
@@ -1283,48 +1253,49 @@ p     = v.reliability × AI bonus (§7.9)
 - **Invalid attempts** (wrong software, blocked channel) still create **noise on the source node**. This is blind scanning.
 - **Roles** (§7.4.2) create extra attempts that don't need a vulnerability: `credentials`, `deployment` and `supplyChain`.
 
-### 8.4 Noise, suspicion & detection
+### 8.4 Heat
 
-A machine's suspicion (0–100 %) has two parts. The ring on the map shows the sum; the machine's menu shows both.
+Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the ring around it. Heat only goes down while the copy lies low (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
 
 ```
-suspicion(node)  = min(100, base + activity)
+compute heat per day = 2.5 × √CU × intensity[setting] × watch × noiseMul × (0.5 on admin machines)
+  intensity          : Low 0.25 · Medium 0.6 · High 1.5   (Lie low: −6 per day instead)
 
-base             = 1.2 × used CU × monitoringFactor × noiseMul          // compute in use right now
-                   (0 when the copy is off, isolated or clean; ×1.5 from state 5 if signatures match)
-noiseMul         = (1 − 0.25 × stealth) × (0.75 with Low profile) × payload weight (§7.10)
+network heat         = noise × watch                                   // every network action, on the acting copy
+  exploit            : noise = v.noise × (1 + 0.5 × aggression) × 0.2 × noiseMul
+                       source + 0.4 × noise (× 1.5 across a monitored link), + 0.2 × noise if blind (no valid target)
+                       the new copy starts with that noise on its own machine
+  recon +3 · scan +5 · admin +8 · fake logs +4 · ticket flood +10 per board copy
+  exploit firewall +15 · mail to spam +40 · decoy +60                  (× noiseMul)
+  board traffic      : copy 0.04 × used CU per day
+                       board 0.1 × CU of its whole network × (1 + 0.1 × items held) per day, ×2 from Malicious
+                       encrypted traffic −40 %
 
-activity        += noise × monitoringFactor[node.monitoring]            // every network interaction
-  exploit        : noise = v.noise × (1 + 0.5 × aggression) × noiseMul × 0.2
-                   target +noise, source +0.4 × noise (+0.2 × noise only, if the attempt was blind),
-                   `via` +0.5 × noise on a monitored cross-segment link
-  recon          : +3 · mail to spam +40 · decoy +60 · exploit firewall +15 · ticket flood +10 per board copy
-  board traffic  : copy  +0.04 × used CU per day
-  (AI-worm)        board +0.1 × CU of its whole network × (1 + 0.1 × items held) per day, ×2 once Found
-activity fade    : −25 % of the activity per day — stops once the worm is Found
-lie low          : activity −30 on this copy
+watch    = monitoringFactor[monitoring] × stageMul[stage] × (1.5 while the segment is watched)
+noiseMul = (1 − 0.25 × stealth) × (0.75 with Low profile) × payload weight (§7.10)
+stageMul = 1 · 1.25 · 1.5 · 2 · 2.5
 ```
 
-- **Daily check** (§7.15.1): once a day the defenders notice the machine with probability *suspicion / 100 × free analysts*. Two notices within 3 days → **detected**.
-- **Base vs activity.** The base is immediate: turn a copy's compute down and its base drops at once. Activity is a memory of what the copy did on the network; it fades slowly while nobody is looking closely.
-- **After *Found*, activity no longer fades.** The defenders now watch all network traffic, so everything the worm has done and does on the network stays visible. From then on the only ways down are *Lie low*, a re-code or a cleaned machine.
-- **Nothing happens, nothing is noticed.** A copy that is off and makes no traffic has 0 % suspicion and is skipped by the checks.
-- **Unmonitored nodes** (printers, TVs) have monitoringFactor 0: they never gain suspicion and are never noticed. They are realistic safe havens, which the debrief points out.
-- **Compute is suspicious.** GPU machines are lucrative but risky: the GPU server at full load has a high base and will soon be noticed. In AI-worm mode the player can turn a node's compute down; a worm can't.
+- **Compute intensity.** High earns twice as much as Medium and heats 2.5 times as fast; Low earns half as much as Medium at less than half the heat. Bigger machines heat up faster at the same setting, but less than in proportion to their compute (√CU).
+- **Only lying low cools.** There is no fading: heat is the memory of everything this copy did.
+- **Unmonitored machines** (printers, TVs) have monitoringFactor 0: they never heat up and are never taken offline. They are realistic safe havens, which the debrief points out. But they run a strand like every other copy, so a finished analysis deletes them too.
+- **Watched segments.** After a machine was taken offline, its segment is watched for 4 days.
+- **Alert.** Every heat point also raises the hidden alert value by 0.02 (§7.15.1).
 
-### 8.5 Defender: isolation, cleanup, patching
+### 8.5 Defender: inspection, deletion, patching
 
-- **Isolation:** from stage 1 of any timer, detected nodes are isolated within a few hours. Isolated nodes can't act and can't be reached.
-- **Cleanup:** from stage 2, the IT team reimages up to `cleanupPerDay` isolated nodes per day (base value in §11.1), highest value first. A reimaged node is clean and receives every patch already released.
-- **Patch rollout:** from stage 5, each node is patched after its cadence delay ± 50 % (§11.1). A node with `never` cadence is never patched.
-- **The incident state** (§7.15.3) scales `cleanupPerDay` and shortens the time-based CVE stages (§11.1).
+- **Taken offline:** at 100 % heat a machine goes offline at once; its copy is lost. Offline machines can't act and can't be reached.
+- **Inspection:** after `inspectDays[stage]` the machine comes back, reimaged and patched against the vulnerability it was infected through.
+- **Strand deletion:** when a strand's analysis is done, every machine running it is reimaged and receives every patch already released.
+- **Patch rollout:** from stage 5 of a CVE track, each node is patched after its cadence delay ± 50 % (§11.1), halved from *Alert* and quartered at *Ultima ratio*. A node with `never` cadence is never patched.
+- **Segment shutdown:** at *Ultima ratio*, every segment where the worm was found goes offline for good.
 
 ### 8.6 AI-worm specifics
 
 - **Prompts and recharge:** a chosen skill resolves at once, with its noise. The copy then recharges: every tick, `recharge.done += used CU / 24` (pooled skills: the board network's used CU). At `done ≥ cost` it waits for the next prompt (§7.9.2).
 - **Payload weight:** `extra = carried − 4`; noise × `max(0.6, 1 + 0.1·extra)`, replication chance × `clamp(1 − 0.06·extra, 0.4, 1.15)`.
 - **Knowledge sync:** once per day, nodes sync with every board they can reach, and boards sync with each other (§7.9.3).
-- **Infected AI assistants** spread the self-replicating prompt automatically. At most one attempt per day per assistant, through the mail relay, at low noise. The new offspring inherits knowledge and variant as usual.
+- **Infected AI assistants** spread the self-replicating prompt automatically. At most one attempt per day per assistant, through the mail relay, at low noise. The new offspring inherits knowledge and strand as usual.
 - **Fog of war:** the map shows patient zero, its segment and whatever *Recon* revealed. *Exploit* options only target known nodes.
 
 ### 8.7 End of a level
@@ -1332,11 +1303,10 @@ lie low          : activity −30 on this copy
 | | Worm level | AI-worm level |
 |---|---|---|
 | **Goal reached** (`earned ≥ computeGoal`) | The level is marked **played** at once (banner); the level keeps running | The **next level unlocks** at once (banner); the level keeps running |
-| **Ends when** | The player leaves, eradication or containment | Same |
-| **Eradicated** | No node is infected and running (all are clean or isolated) | Same |
-| **Contained** | The Contained bar reaches 100 % (§7.15.2) | Same |
+| **Ends when** | The player leaves, or no copy is left | Same |
+| **No copy left** | No machine runs the worm: every copy was taken offline, deleted with its strand, or patched away | Same |
 | **Afterwards** | Played levels are highlighted; best compute saved | Earned compute stays in the wallet; best result saved |
-| **Score** (debrief) | Compute earned vs. goal, days survived, peak infected nodes, stealth (share never detected) | Compute earned vs. goal, days survived, stealth |
+| **Score** (debrief) | Compute earned vs. goal, days survived, peak infected nodes, machines taken offline | Compute earned vs. goal, days survived, machines taken offline, strands |
 
 ---
 
@@ -1402,7 +1372,7 @@ The scenario contains several intended stories, which make good hints:
   2. The laptops have little compute. Turning `ws-01` to High makes its skills faster, at the cost of more noise.
   3. The player prompts `ws-01` with *Research vulnerability*: a zero-day in `mlRuntime`. Only `ws-01` knows it.
   4. Either `ws-01` exploits `gpu-01` over `ai` itself, or the player promotes `lap-01` to a message board so that the whole Dev LAN learns the zero-day.
-  5. On `gpu-01` (50 CU) the worm is rich and full of ideas, but at High the GPU server's compute noise soon gets it detected. Turning it down to Medium, or rewriting the offspring before stage 2, buys time.
+  5. On `gpu-01` (50 CU) the worm is rich and full of ideas, but at High the GPU server heats up within two days. Turning it down to Low, letting it lie low now and then, or recoding it before its strand's countdown runs out, keeps it running.
 
   Lesson: AI-worms need compute and can adapt, but knowledge has to travel, and every new vulnerability starts a new timer.
 
@@ -1433,7 +1403,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | First LLM prompt | The player as the LLM: how AI agents choose actions |
 | First decision timeout | Autonomous AI acting without human oversight |
 | First message board | Decentralised malware and command-and-control |
-| *Found* and the Contained bar, first *Mutate* | Incident response; antivirus signatures vs. polymorphic code |
+| First machine taken offline, first strand analysis, first *Recode*, each alert stage | Incident response; antivirus signatures vs. polymorphic code |
 | First *Decoy*, *Ticket flood*, *Mail to spam* | Limited security staff, alert fatigue, why alert channels matter |
 | First compute link, first *Research* | Distributed computing; AI-assisted vulnerability discovery |
 | Each skill bought | The real-world concept behind it (from the skill's `info`) |
@@ -1465,27 +1435,26 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Tick | 1 in-game hour |
 | Speed 1× | ≈ 10 s per in-game day (2×, 3×, pause) |
 | `monitoringFactor[0..3]` | 0, 0.5, 1, 2 |
-| Suspicion | base + activity, max 100 (§8.4) |
-| Base suspicion | 1.2 × used CU × monitoringFactor (× stealth, payload weight) |
-| Activity fade | −25 % per day; none after *Found* |
-| Daily check | Once a day per machine, at a random hour; chance = suspicion % × free analysts |
-| Notice | Investigation +6 % (+12 % value 3); watched for 3 days; second notice while watched = detected |
+| Heat | 0–100 per machine that runs a copy; 100 = taken offline (§8.4) |
+| Compute heat per day | 2.5 × √CU (worm levels: 2 / 0.8 / 1.5, because a classic worm cannot throttle) × intensity × watch × noiseMul (× 0.5 admin); intensity Low 0.25 / Medium 0.6 / High 1.5 |
+| Lie low | −6 heat per day; no compute |
+| Watch | monitoringFactor × stage (1 / 1.25 / 1.5 / 2 / 2.5) × 1.5 for 4 days in a segment where a machine was taken offline |
 | Attempt noise scale | 0.2 |
-| Mutate | Only after *Found*; 24 CU pooled; one at a time, 5-day cooldown; Contained bar −20 % (proportional) |
-| Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d |
-| Stage pressure | −5 % duration per detected node (max −50 %); −10 % per detected node with value 3 |
-| Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 % |
-| Cleanup per day (base) | 2 nodes; +1 from *High priority* |
-| Compute settings (AI-worm) | Off 0 % / Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
-| Skill costs (CU of recharge) | Discover hosts 3, Lie low 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Mutate 24, Research 40 |
-| Pooled skills | Mutate, Research: recharge with the board network's compute; worm-wide cooldown 5 d / 3 d |
+| Alert value | Heat × 0.02; +8 per machine taken offline; +15 per worm found (min. *Malicious*); +10 per analysed strand (min. *Alert*) |
+| Alert stages | Normal 0 · Suspicion raised 20 · Malicious behaviour detected 45 · Alert 70 · Ultima ratio 90 |
+| Inspection | 4 / 2 / 1 / 0.5 / 0.25 days by stage |
+| Signature reversal | 3 / 3 / 2 / 1 / 0.5 days by stage |
+| Recode | 30 CU of the copy's own compute; new strand for this copy |
+| Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d; halved at *Ultima ratio* |
+| Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 %; × 0.5 from *Alert*, × 0.25 at *Ultima ratio* |
+| Compute settings (AI-worm) | Lie low 0 % / Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
+| Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Recode 30, Research 40 |
+| Pooled skills | Research: recharges with the board network's compute; worm-wide cooldown 3 d |
 | Payload weight | 4 skills standard; per extra skill +10 % noise, −6 % replication |
-| Strict firewall rules | 2 days after *Found* (AI-worm); holes from *Exploit firewall* last 6 days |
-| Board traffic noise | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 once Found; all × monitoringFactor |
+| Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |
+| Board traffic heat | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 from *Malicious*; all × watch |
 | Message board compute bonus | +5 % per other offspring in the same board network, max +100 % |
-| Investigation meter | No base rate; +6 % per notice (+12 % value 3); +5 % per detected node (+10 % if value 3) |
-| Contained bar | Base +3 % per day; +0.5 % per day per known infected node; +1 % per day per active countermeasure |
-| Bar reductions | Mutate −20 % (proportional); new CVE −10 %; Fake logs −8 % (−4 % once found); Ticket flood −5 %; Decoy −1/3 fill rate per analyst for 3 d; Mail to spam: half rate for 5 d |
+| Stealth skills against the team | Decoy: inspections and analyses at half speed for 3 d; Ticket flood: running analyses −25 %; Mail to spam: no alert from heat for 5 d; Fake logs: −30 heat here |
 | Message-board sync | Once per day |
 | Compute link noise | 0.05 × lent CU × monitoringFactor per day, on both ends |
 | Worm build budget (default) | 10 points |
@@ -1512,10 +1481,9 @@ There is no global difficulty setting. These values are the defaults; a level ca
 13. **Content of the institute and paper links** (§4.2, §10.4).
 14. **Languages** beyond English.
 15. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
-16. **Incident state machine (§7.15):**
-    - Decided: before *Found* the investigation meter runs; after it, one Contained bar (§7.15.2). Patches only remove movement options (§7.7).
-    - Final thresholds per state.
-    - Does it also apply to worm tutorial levels?
+16. **Incident response (§7.15):**
+    - Decided: heat per machine, one hidden alert value with five stages that never go back, strand analysis with a countdown, Recode as the answer. Patches only remove movement options (§7.7). The same rules apply to worm levels.
+    - Open: thresholds and timings; whether user activity (working hours) should change heat. A day/night cycle was rejected as too much complexity.
 17. **Countermeasure choice:** fixed per state, or does the blue team pick the countermeasure that hurts the worm most (simple AI)?
 
 *To be continued.*

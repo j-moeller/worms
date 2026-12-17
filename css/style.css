@@ -4,7 +4,7 @@
   --text: #E8E6E3; --muted: #8B919C; --grey: #5B6270;
   --blood: #D7263D; --blood-light: #FF4D5E; --blood-dark: #7A0E1C;
   --poison: #4CE36B; --poison-dark: #1F6B30;
-  --danger: #FFC233; --ice: #4FC3F7;
+  --danger: #FFC233; --ice: #4FC3F7; --orange: #FF6B2C;
   --idea: #D58CFF; --idea-dark: #2A1533; --idea-line: #6E3F86; /* a copy waiting for a decision */
   --cap: var(--blood); --cap-light: var(--blood-light); --cap-dark: #3A0F16;
   --r: 12px;
@@ -144,6 +144,18 @@ p { margin: 0; }
 .legend { flex: 1; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 16px; font: 11px var(--mono); color: var(--muted); }
 .ctrl { display: flex; align-items: center; gap: 8px; }
 .day { font: 700 13px var(--mono); color: var(--muted); white-space: nowrap; }
+.worms { display: inline-flex; align-items: center; gap: 4px; font: 800 17px/1 var(--mono); color: var(--cap-light); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.worms svg { width: 20px; height: 20px; }
+/* strands under analysis, top right of the map: a countdown each */
+.strands { position: absolute; top: 4px; right: var(--sr); z-index: 1; display: grid; gap: 5px; pointer-events: none; }
+.game.with-panel .strands { right: calc(clamp(250px, 34vw, 350px) + 10px); }
+.strand { display: grid; grid-template-columns: auto 96px auto; align-items: center; gap: 7px; font: 700 11px var(--mono); background: rgba(10,11,13,.82); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+.strand .sn { color: var(--cap-light); }
+.strand .track { height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.strand .track i { display: block; height: 100%; background: var(--danger); transition: width .3s linear; }
+.strand.low .track i { background: var(--blood-light); }
+.strand b { display: inline-flex; align-items: center; gap: 2px; color: var(--text); font-variant-numeric: tabular-nums; }
+.strand b svg { width: 13px; height: 13px; color: var(--cap-light); }
 @media (max-width: 760px) { .legend { visibility: hidden; } }
 /* attack vectors: one colour per known vulnerability */
 .legend .types { display: contents; }
@@ -266,10 +278,8 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .bar i { display: block; height: 100%; border-radius: 8px; transition: width .3s linear; }
 .bar.cu i { background: var(--poison); }
 .prompt-box { display: grid; gap: 8px; }
-.bar.inv i { background: var(--danger); }
-.bar.susp { display: flex; } .bar.susp i { border-radius: 0; } .bar.susp i.b { background: #8B919C; } .bar.susp i.a:last-child { border-radius: 0 8px 8px 0; }
-.detect.bump .track i { animation: bump .6s ease-out; }
-@keyframes bump { 0% { filter: brightness(2.2); } 100% { filter: none; } } .bar.cont i { background: var(--blood); }
+.detect.bump .stages i.on, .detect.bump .state-chip { animation: bump .6s ease-out; }
+@keyframes bump { 0% { filter: brightness(2.2); } 100% { filter: none; } }
 .seg-ctl { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-ctl button { min-height: 44px; border: 0; background: var(--surface-2); font: 600 13px var(--mono); color: var(--muted); }
 .seg-ctl button + button { border-left: 1px solid var(--line); }
@@ -305,17 +315,22 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .steps i.on { background: var(--danger); } .steps i.on.last { background: var(--blood); }
 .cve .st { grid-column: 2; color: var(--muted); }
 
-/* detection level at the bottom */
+/* the defenders' alert stage at the bottom: its name, and the stages so far */
 .detect { display: flex; align-items: center; gap: 10px; padding: 6px var(--sr) max(8px, env(safe-area-inset-bottom)) var(--sl); cursor: pointer; min-height: 40px; }
 .detect .lbl { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); width: 92px; }
-.detect .track { flex: 1; height: 10px; border-radius: 10px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--line); }
-.detect .track i { display: block; height: 100%; width: 0; background: var(--danger); transition: width .3s linear; }
-.detect.found .track i { background: var(--blood); }
-.detect.found .lbl { color: var(--blood-light); }
-.detect .pct { font: 700 13px var(--mono); width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.detect .stages { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.detect .stages i { height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); transition: background .4s, border-color .4s; }
+.detect .stages i.on.g0 { background: var(--ice); border-color: var(--ice); }
+.detect .stages i.on.g1 { background: var(--danger); border-color: var(--danger); }
+.detect .stages i.on.g2 { background: var(--orange); border-color: var(--orange); }
+.detect .stages i.on.g3 { background: var(--blood); border-color: var(--blood); }
+.detect .stages i.on.g4 { background: #000; border-color: #fff; }
 .state-chip { display: inline-block; font: 600 11px var(--mono); letter-spacing: .04em; padding: 3px 7px; border-radius: 5px; background: var(--surface-2); white-space: nowrap; }
-.state-chip.s0 { color: var(--muted); } .state-chip.s1, .state-chip.s2 { color: var(--danger); }
-.state-chip.s3, .state-chip.s4, .state-chip.s5, .state-chip.s6, .state-chip.s7 { color: #fff; background: var(--blood); }
+.state-chip.s0 { color: #04212c; background: var(--ice); }
+.state-chip.s1 { color: #0A0B0D; background: var(--danger); }
+.state-chip.s2 { color: #0A0B0D; background: var(--orange); }
+.state-chip.s3 { color: #fff; background: var(--blood); }
+.state-chip.s4 { color: #fff; background: #000; box-shadow: inset 0 0 0 1px #fff; }
 
 /* drawers (menus, shop, confirmations) */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 20; display: flex; justify-content: flex-end; }

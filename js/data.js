@@ -75,19 +75,18 @@
     kitPrinter: { name: 'Printer exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot, an old hole in printers.' },
     kitTV: { name: 'Smart TV exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static, an old hole in smart TVs.' },
     kitRouter: { name: 'Router exploits', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass, an old hole in routers.' },
-    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 3, price: 0, info: 'Wipe recent traces: this copy\'s suspicion drops.' },
-    admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Full control of this machine: its computing draws half the suspicion.' },
-    fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, price: 400, info: 'On admin machines: cover your tracks, the detection bar drops.' },
-    decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, price: 400, info: 'Make this copy loud on purpose to tie up an analyst for 3 days.' },
-    ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Fake alerts: the defenders lose 5 % progress.' },
+    recode: { name: 'Recode', cls: 'stealth', kind: 'action', cost: 30, price: 0, info: 'Rewrite this copy into a new strand that a running analysis does not catch. Its offspring inherit it.' },
+    admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Full control of this machine: its computing makes half the heat.' },
+    fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, price: 400, info: 'On admin machines: cover your tracks, this machine cools down.' },
+    decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, price: 400, info: 'Make this copy loud on purpose: inspections and analyses slow down for 3 days.' },
+    ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Fake alerts: running analyses lose a quarter of their progress.' },
     mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
-    recode: { name: 'Mutate', cls: 'stealth', kind: 'action', cost: 24, price: 600, info: 'Once found: change the worm so virus scanners miss it again; the containment bar drops. Boards pool compute for it.' },
-    lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: 'Every copy draws 25 % less suspicion.' },
+    lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: 'Every copy heats up 25 % slower.' },
     recon: { name: 'Discover hosts', cls: 'recon', kind: 'action', cost: 3, price: 0, info: 'Reveals machines in this and linked segments.' },
     scan: { name: 'Discover vulnerabilities', cls: 'recon', kind: 'action', cost: 4, price: 0, info: 'Finds the holes on known machines in this and linked segments.' },
     research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a brand-new hole in software scanned nearby. Boards pool compute for it.' },
-    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, price: 0, info: 'Connected copies share findings, pool compute and earn more. Boards draw suspicion.' },
-    encrypt: { name: 'Encrypt traffic', cls: 'coord', kind: 'passive', cost: 0, price: 400, info: 'Message board traffic draws 40 % less suspicion.' },
+    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, price: 0, info: 'Connected copies share findings, pool compute and earn more. Boards heat up.' },
+    encrypt: { name: 'Encrypt traffic', cls: 'coord', kind: 'passive', cost: 0, price: 400, info: 'Message board traffic makes 40 % less heat.' },
     efficient: { name: 'Efficient scheduling', cls: 'coord', kind: 'passive', cost: 0, price: 500, info: '+25 % earned compute.' },
   };
   WG.SKILL_CLASSES = {
@@ -96,36 +95,40 @@
     recon: { name: 'Reconnaissance', info: 'Find machines and weaknesses' },
     coord: { name: 'Coordination', info: 'Copies working together' },
   };
-  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'lieLow', 'board'];
+  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'recode', 'board'];
   // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
   WG.SKILL_PARENT = {
     prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
-    lowProfile: 'lieLow', recode: 'lowProfile', admin: 'lieLow', fakeLogs: 'admin', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
+    lowProfile: 'recode', admin: 'recode', fakeLogs: 'admin', ticketFlood: 'recode', decoy: 'ticketFlood', mailSpam: 'recode',
     scan: 'recon', research: 'scan',
     efficient: 'board', encrypt: 'board',
   };
 
   WG.TUN = {
     tickMs: 10000 / 24, // 1 in-game day ≈ 10 s at 1×
-    monFactor: [0, 0.5, 1, 2],
+    monFactor: [0, 0.5, 1, 2], // how closely a machine type is monitored: heat × this
     noiseScale: 0.2, // global scale for attempt noise
-    activityFade: 0.25, // share of a machine's activity suspicion that fades per day (stops once the worm is found)
-    computeBase: 1.2, // base suspicion (%) per CU in use, × monitoring: computing is visible (CPU/GPU load)
-    // detection: a daily check per machine; suspicion = chance to be noticed (no base rate: quiet worms stay hidden)
-    noticeGain: 6, watchDays: 3, investigationPerDetect: 5, investigationPerDetectV3: 10,
+    // heat (§8.4): a bar per machine that runs the worm; full = taken offline. Only lying low cools it.
+    heatBase: 2.5, // compute heat per day = heatBase × √CU × intensity × watch (worm levels tune it down)
+    intensity: { off: 0, low: 0.25, medium: 0.6, high: 1.5 },
+    cool: 6, // heat lost per day while lying low
+    spawnHeat: 1, // a new copy starts with this × the break-in noise
+    watchDays: 4, watchMul: 1.5, // a segment is watched after a machine there was taken offline
     commNoise: 0.04, boardNoise: 0.1, // board traffic per CU of compute it carries
-    containedBase: 3, containedPerKnown: 0.5, containedPerCM: 1,
-    recodeDrop: 20, newCveDrop: 10, ticketFloodDrop: 5,
+    // alert (§7.15.1): a hidden value that only rises; stages at these values
+    alertAt: [0, 20, 45, 70, 90], stageMul: [1, 1.25, 1.5, 2, 2.5],
+    alertPerHeat: 0.02, alertOffline: 8, alertFound: 15, alertReversed: 10,
+    // inspection and strand analysis (§7.15.2), in days by stage
+    inspectDays: [4, 2, 1, 0.5, 0.25], reverseDays: [3, 3, 2, 1, 0.5],
+    slowDays: 3, ticketFloodSetback: 0.5, fakeLogsHeat: 30, // decoy, ticket flood (share of a phase), fake logs
     stageDays: { 2: 3, 3: 2, 4: 7, 5: 10 },
     patchDelay: { fast: 0, normal: 3, slow: 14, never: Infinity },
-    cleanupPerDay: 2,
-    settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 },
+    settingShare: { off: 0, low: 0.25, medium: 0.5, high: 1 }, // 'off' = Lie low
     // load: every skill a worm carries beyond the five it starts with makes it noisier and copies less reliably
-    loadBase: 5, fakeLogsDrop: 8, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
-    firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules after Found (AI-worm): board traffic stays inside a segment
-    recodeCooldownDays: 5, researchCooldownDays: 3, // one copy at a time, then a pause: pooled skills cannot run back to back
+    loadBase: 5, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
+    firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules from stage Malicious (AI-worm): board traffic stays inside a segment
+    researchCooldownDays: 3, // one copy at a time, then a pause: research cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,
-    containedRampPerDay: 0.15, // defenders escalate over time
     wormAttemptsPerDay: 3, // per aggression level + 1
   };
 
@@ -237,23 +240,23 @@
   /* ---------- levels ---------- */
   WG.LEVELS = [
     {
-      id: 'w1', mode: 'worm', index: 1, title: 'Nodes & software', scenario: 'office', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 150,
+      id: 'w1', mode: 'worm', index: 1, title: 'Nodes & software', scenario: 'office', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 150, tuning: { heatBase: 2 },
       teaches: 'A vulnerability only affects machines that run the vulnerable software. Look at each node\'s stack.',
       preset: { aggression: 1 },
     },
     {
-      id: 'w2', mode: 'worm', index: 2, title: 'Segments & pivots', scenario: 'dmz', zeroDay: 'v-postmortem', entry: ['mail-01'], goal: 250,
+      id: 'w2', mode: 'worm', index: 2, title: 'Segments & pivots', scenario: 'dmz', zeroDay: 'v-postmortem', entry: ['mail-01'], goal: 200, tuning: { heatBase: 0.8 },
       teaches: 'Firewalls only let some channels through, in one direction. A worm stuck in the DMZ needs a second exploit to pivot.',
       preset: { aggression: 1, stealth: 1, exploits: ['v-keymaster'], roles: ['domainControl'] },
     },
     {
-      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 1100,
+      id: 'w3', mode: 'worm', index: 3, title: 'Patches & forgotten devices', scenario: 'iot', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 500, tuning: { heatBase: 1.5 },
       teaches: 'PCs get patched quickly. Printers and smart TVs never do, and nobody monitors them.',
       preset: { aggression: 1, exploits: ['v-inkblot', 'v-static'] },
     },
     {
       id: 'a1', mode: 'aiWorm', index: 1, title: 'First thoughts', scenario: 'devteam', zeroDay: 'v-floodgate', entry: ['lap-01'], goal: 900,
-      teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more noise.',
+      teaches: 'Set how much compute each copy uses, and answer its decisions. More compute: more income, more ideas, more heat.',
     },
     {
       id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 850,
@@ -261,14 +264,13 @@
     },
     {
       id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 3500, firewallTip: true,
-      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, re-code when they close in. Once they find you, the firewall splits your boards.',
+      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, recode when they close in. Once they find you, the firewall splits your boards.',
     },
   ];
 
-  WG.STATES = ['unknown', 'weirdBehavior', 'suspicionRaised', 'found', 'highPriority', 'patched', 'contained'];
-  WG.STATE_NAMES = {
-    unknown: 'Unknown', weirdBehavior: 'Weird behaviour', suspicionRaised: 'Suspicion raised', found: 'Found',
-    highPriority: 'High priority', patched: 'Patches applied / worm detection', contained: 'Contained',
-  };
+  // alert stages (§7.15.1): the player only sees the name
+  WG.STAGES = ['normal', 'suspicious', 'malicious', 'alert', 'ultima'];
+  WG.STAGE_NAMES = ['Normal activity', 'Suspicion raised', 'Malicious behaviour detected', 'Alert', 'Ultima ratio'];
+  WG.STRAND_NAMES = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa', 'Lambda', 'Omega'];
   WG.CVE_STAGES = ['Unknown', 'Misbehaviour detected', 'Behaviour analysed', 'Disclosure started', 'CVE assigned', 'Patch released', 'Patch applied'];
 })(typeof window !== 'undefined' ? window : globalThis);

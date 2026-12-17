@@ -17,6 +17,7 @@
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
     exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    worm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15c1.6-3.4 3.8-3.4 5.4 0s3.8 3.4 5.4 0 3.2-4.6 5.4-4.6"/><circle cx="20.4" cy="8.6" r="1.9" fill="currentColor" stroke="none"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M5 12l5 5L20 7"/></svg>',
@@ -198,13 +199,13 @@
           <p><b class="poison">AI-Worm.</b> An AI-worm carries a language model. Every copy can think: look around, choose targets, hide, even find new vulnerabilities. In this mode you play that model, and thinking needs compute.</p>`);
         if (p === 'how') page('How to play', `
           <div class="legend-block">${legendHtml()}</div>
-          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its suspicion: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. It is the chance that the defenders notice something at their daily check of that machine. Computing adds a base that follows the compute in use; network activity (exploits, recon, board traffic, mail) adds more, which fades over time. Once they have found you, they watch all network traffic and activity no longer fades. A notice (<span class="danger">eye</span>) moves the detection bar; a machine noticed twice in a few days is detected. A quiet worm is never noticed.</p>
-          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Bottom: the defenders' <b>detection</b> level. Once they have found you, the bar shows how close they are to containing you. Tap it for details.</p>
+          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its heat: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. Computing heats a machine up, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the ring is full, the defenders take the machine offline and the copy on it is lost. Only <b>Lie low</b> cools a machine down. An <span class="danger">eye</span> marks a watched segment: it heats up faster.</p>
+          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Recode</b> turns a copy into a new strand. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a copy only uses the holes it knows itself; message boards share them between copies once a day.</p>
-          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (None, Low, Medium, High).</p>
+          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (Lie low, Low, Medium, High).</p>
           <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble. Tap it and pick any skill your worm has (for Exploit, then tap the target machine): it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge.</p>
-          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the five you start with makes your worm heavier: it raises suspicion sooner and copies itself less reliably.</p>
-          <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they find you, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
+          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the five you start with makes your worm heavier: it heats up sooner and copies itself less reliably.</p>
+          <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
       });
@@ -375,7 +376,7 @@
    * ===================================================================== */
   let G = null;
 
-  // suspicion colour: green → yellow → red
+  // heat colour: green → yellow → red
   function heatColor(p) {
     const lerp = (a, b, t) => Math.round(a + (b - a) * t);
     const mix = (c1, c2, t) => `rgb(${lerp(c1[0], c2[0], t)},${lerp(c1[1], c2[1], t)},${lerp(c1[2], c2[2], t)})`;
@@ -452,19 +453,20 @@
           </div>
           <div class="legend"><span class="types">${legendHtml(true)}</span><span class="cve-legend" id="cves" aria-label="Holes the worm knows: machines still open"></span></div>
           <div class="ctrl">
+            <span class="worms" id="worms" title="Copies running now">${I.worm}<b id="wcount">1</b></span>
             <span class="day" id="day">Day 1</span>
             <button class="icon-btn" id="leave" aria-label="Leave level">${I.exit}</button>
           </div>
         </header>
         <main class="stage">
           <div class="graph-wrap" id="graph-wrap"></div>
+          <div class="strands" id="strands"></div>
           <aside class="panel" id="panel" aria-live="polite" hidden></aside>
         </main>
         <footer class="detect" id="detect" role="button" tabindex="0" aria-label="Defenders: details">
-          <span class="lbl" id="det-lbl">Detection</span>
-          <span class="state-chip s0" id="det-state">Unknown</span>
-          <div class="track"><i id="det-fill"></i></div>
-          <span class="pct" id="det-pct">0 %</span>
+          <span class="lbl">Defenders</span>
+          <span class="state-chip s0" id="det-state">${esc(WG.STAGE_NAMES[0])}</span>
+          <div class="stages" id="det-stages">${WG.STAGES.map((_, i) => `<i class="g${i}${i ? '' : ' on'}"></i>`).join('')}</div>
         </footer>
       </div>`, () => {
       mountGraph();
@@ -583,7 +585,7 @@
 
   /* ---------- per-frame rendering ---------- */
   function snap(sim, n) {
-    return { inf: n.infection, active: sim.active(n), patched: n.patched.size, board: !!n.board, variant: n.variant, knows: n.knows ? n.knows.size : 0, susp: n.suspicion, act: n.activity, notices: n.notices, known: sim.isKnown(n) };
+    return { inf: n.infection, active: sim.active(n), patched: n.patched.size, board: !!n.board, strand: n.strand, knows: n.knows ? n.knows.size : 0, heat: n.heat, known: sim.isKnown(n) };
   }
 
   function render() {
@@ -595,22 +597,20 @@
     $('#goal-txt').textContent = sim.goalReached ? `goal reached · ${fmt(sim.compute.earned)} CU` : `${fmt(sim.compute.earned)} / ${fmt(sim.goal)} CU goal`;
     $('#goal').classList.toggle('done', sim.goalReached);
     if (sim.goalReached && !G.goalShown) { G.goalShown = true; $('.compute').classList.add('flash'); }
-    // top right
+    // top right: copies running now, and a countdown per strand the defenders analyse
     $('#day').textContent = `Day ${Math.floor(sim.day) + 1}`;
-    // bottom: detection level
-    const si = sim.stateIdx();
-    const chip = $('#det-state');
-    chip.className = 'state-chip s' + si;
-    chip.textContent = WG.STATE_NAMES[d.state];
-    $('#detect').classList.toggle('found', d.found);
-    $('#det-lbl').textContent = d.found ? 'Containment' : 'Detection';
-    const dv = d.found ? d.contained : d.investigation;
-    if (G.lastDv !== undefined && dv - G.lastDv >= 1 && !reduceMotion) { // a notice: the bar jumps
-      const el = $('#detect'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+    const act = sim.activeNodes();
+    $('#wcount').textContent = act.length;
+    renderStrands(sim, act);
+    // bottom: the alert stage, by name only (it never goes back)
+    if (G.lastStage !== d.stage) {
+      const chip = $('#det-state');
+      chip.className = 'state-chip s' + d.stage;
+      chip.textContent = WG.STAGE_NAMES[d.stage];
+      app.querySelectorAll('#det-stages i').forEach((el, i) => el.classList.toggle('on', i <= d.stage));
+      if (G.lastStage !== undefined && !reduceMotion) { const el = $('#detect'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      G.lastStage = d.stage;
     }
-    G.lastDv = dv;
-    $('#det-fill').style.width = Math.min(100, dv) + '%';
-    $('#det-pct').textContent = Math.floor(dv) + ' %';
 
     if (G.aim) { G.aimSet = aimTargets(G.aim.id, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
     const known = wormKnows(sim);
@@ -621,6 +621,23 @@
     renderBubbles();
     if (G.panel && performance.now() - G.panelAt > 250) renderPanel();
     if (!G.teachOpen && sim.cards.length) teachCard(sim.cards.shift());
+  }
+
+  /* a countdown per strand under analysis: when it runs out, every copy of that strand is deleted */
+  function renderStrands(sim, act) {
+    const rows = Object.entries(sim.def.analyses).map(([name, a]) => ({ name, left: sim.remaining(a), copies: act.filter((m) => m.strand === name).length }));
+    const el = $('#strands');
+    const key = rows.map((r) => r.name).join('|');
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.innerHTML = rows.map((r) => `<div class="strand"><span class="sn">${esc(r.name)}</span><div class="track"><i></i></div><b>${I.worm}<span class="sc"></span></b></div>`).join('');
+    }
+    rows.forEach((r, i) => {
+      const row = el.children[i];
+      row.querySelector('i').style.width = (r.left * 100).toFixed(1) + '%';
+      row.querySelector('.sc').textContent = r.copies;
+      row.classList.toggle('low', r.left < 0.2);
+    });
   }
 
   /* ---------- attack vectors: one colour per vulnerability the worm knows ----------
@@ -674,9 +691,9 @@
 
   function nodeState(sim, n) {
     if (!vKnown(sim, n)) return 'unknown';
-    if (vActive(sim, n)) return n.infection === 'detected' ? 'captured detected' : 'captured';
+    if (vActive(sim, n)) return 'captured';
     if (sim.active(n)) return 'clean'; // the worm is still on its way
-    if (n.infection === 'isolated') return 'isolated';
+    if (n.infection === 'isolated' || !n.online) return 'isolated'; // taken offline for inspection, or shut down
     return 'clean';
   }
 
@@ -686,9 +703,9 @@
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
       const sel = G.panel && G.panel.mode === 'node' && G.panel.id === n.id;
-      const s = st === 'unknown' ? 0 : Math.min(100, n.suspicion);
+      const s = st === 'unknown' || !sim.active(n) ? 0 : Math.min(100, n.heat);
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
-      const watched = n.infection === 'infected' && n.watchedUntil > sim.tick ? ' watched' : '';
+      const watched = sim.active(n) && sim.watched(n) ? ' watched' : '';
       const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : n.id === G.aim.id ? ' aim-src' : '') : '';
       const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${aim}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
@@ -699,7 +716,7 @@
       const h = (bottom - top + 2) * frac;
       rect.setAttribute('y', (bottom + 1 - h).toFixed(1));
       rect.setAttribute('height', h.toFixed(1));
-      // suspicion arc
+      // heat arc
       const arc = g.querySelector('.arc'), C = +arc.dataset.c;
       arc.setAttribute('stroke-dasharray', `${((s / 100) * C).toFixed(1)} ${C}`);
       arc.style.stroke = heatColor(s);
@@ -937,15 +954,13 @@
     for (const n of Object.values(sim.nodes)) {
       const p = G.prev[n.id], c = snap(sim, n);
       if (c.known) {
-        if (p.inf === 'infected' && c.inf === 'detected') pop(n.id, 'detect');
         if (p.inf !== 'isolated' && c.inf === 'isolated') pop(n.id, 'isolate');
         if (p.inf !== 'clean' && c.inf === 'clean') pop(n.id, 'clean');
         if (c.patched > p.patched && p.known) pop(n.id, 'patch');
         if (!p.board && c.board && c.active) pop(n.id, 'board');
-        if (c.active && p.active && p.variant && c.variant !== p.variant) pop(n.id, 'recode');
+        if (c.active && p.active && p.strand && c.strand !== p.strand) pop(n.id, 'recode');
         if (c.active && p.active && c.knows > p.knows) pop(n.id, 'learn');
-        if (c.active && p.act - c.act >= 20) pop(n.id, 'hush');
-        if (c.notices > p.notices && c.inf !== 'detected') pop(n.id, 'notice');
+        if (c.active && p.heat - c.heat >= 20) pop(n.id, 'hush');
       }
       G.prev[n.id] = c;
     }
@@ -1247,15 +1262,16 @@
     const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
     const prompt = G.isAI && active && !n.cool ? `<div class="prompt-box">${promptOptions(sim, n)}</div>` : '';
     // compute power: AI copies can be throttled; a classic worm is locked at full power
-    const levels = [['off', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].filter(([k]) => k in T.settingShare);
+    const levels = [['off', 'Lie low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].filter(([k]) => k in T.settingShare);
     const current = G.isAI ? n.setting : 'high';
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>` : '';
     return `<div class="phead"><h3>${shapeIcon(gn.icon, st.startsWith('captured') ? 'cap' : 'grey', 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
-      <p class="sub">${esc(n.t.name)}</p>
+      <p class="sub">${esc(n.t.name)}${active && n.strand ? ` · ${esc(n.strand)}` : ''}</p>
       ${prompt}
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         ${active ? `<div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>` : ''}</div>
+      ${active ? `<div class="meter"><div class="mrow"><span>Heat</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>` : ''}
       ${computeCtl}`;
   }
 
@@ -1264,10 +1280,7 @@
     const cms = sim.activeCMs();
     const timers = Object.values(sim.timers);
     return `<div class="phead"><h3>Defenders</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
-      <p><span class="state-chip s${sim.stateIdx()}">${esc(WG.STATE_NAMES[d.state])}</span></p>
-      <div class="meter"><div class="mrow"><span>Investigation</span><span class="mono">${Math.floor(d.investigation)} %</span></div><div class="bar inv"><i style="width:${d.investigation}%"></i></div></div>
-      <div class="meter"><div class="mrow"><span>Contained</span><span class="mono">${d.found ? Math.floor(d.contained) + ' %' : '–'}</span></div><div class="bar cont"><i style="width:${d.found ? d.contained : 0}%"></i></div></div>
-      <p class="small muted">${d.found ? 'They found the worm. When Contained reaches 100 %, the round ends.' : 'Once a day the team looks at every machine. A machine\'s suspicion is the chance they notice something; every notice moves this meter. A quiet worm is never noticed. At 100 % they have found you.'}</p>
+      <p><span class="state-chip s${d.stage}">${esc(sim.stageName())}</span></p>
       ${cms.length ? `<div class="small muted">Countermeasures</div><div class="stack">${cms.map((c) => `<span class="chip ice-chip">${esc(c)}</span>`).join('')}</div>` : ''}
       <div class="small muted">Vulnerabilities in use</div>
       ${timers.length ? timers.map((t) => {
@@ -1317,7 +1330,7 @@
       P.worm[L.id] = pr;
     }
     save();
-    const outcomeText = { contained: 'The security team contained the worm.', eradicated: 'Every copy was found and removed.', left: 'You left the level.' }[sim.outcome];
+    const outcomeText = { eradicated: 'Every copy was found and removed.', left: 'You left the level.' }[sim.outcome];
     const h = sim.history.concat([{ day: sim.day, infected: sim.activeNodes().length, earned: sim.compute.earned }]);
     const maxD = Math.max(1, h[h.length - 1].day), maxI = Math.max(1, ...h.map((x) => x.infected)), maxE = Math.max(sim.goal, ...h.map((x) => x.earned));
     const X = (dd) => 4 + (dd / maxD) * 352, Y = (v, m) => 112 - (v / m) * 100;
@@ -1340,8 +1353,8 @@
               <div class="stat"><b class="${sim.goalReached ? 'poison' : ''}">${fmt(earned)}<span class="muted" style="font-size:13px"> / ${fmt(sim.goal)}</span></b><span>compute earned</span></div>
               <div class="stat"><b>${sim.stats.peakInfected}/${Object.keys(sim.nodes).length}</b><span>most machines at once</span></div>
               <div class="stat"><b>${sim.stats.everInfected.size}</b><span>machines ever infected</span></div>
-              <div class="stat"><b>${sim.stats.everDetected.size}</b><span>detections</span></div>
-              ${isAI ? `<div class="stat"><b>${sim.stats.decisions}</b><span>prompts answered</span></div><div class="stat"><b>${sim.stats.variants} · ${sim.stats.researched}</b><span>variants · own zero-days</span></div>` : ''}
+              <div class="stat"><b>${sim.stats.everOffline.size}</b><span>taken offline</span></div>
+              ${isAI ? `<div class="stat"><b>${sim.stats.decisions}</b><span>prompts answered</span></div><div class="stat"><b>${sim.stats.strands} · ${sim.stats.researched}</b><span>strands · own zero-days</span></div>` : ''}
             </div>
             <div class="row"><button class="btn" id="again">Play again</button><button class="btn primary" id="next">Levels</button></div>
           </div>

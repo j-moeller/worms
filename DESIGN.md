@@ -1318,6 +1318,7 @@ p     = v.reliability × AI bonus (§7.9)
   - `local`: same segment first;
   - `hubs`: servers first.
 - **AI-worm:** an *Exploit* decision targets one known, scanned node (picked on the map), using a vulnerability that the thinking offspring knows. Nodes with *Spread on its own* scan like a worm (`random`, aggression 1) with what they know.
+- **Sure first hit (cheat, 0.9):** the player's first *Exploit* or *Trick AI assistant* attempt in a level always infects (p = 1). Later attempts roll as usual.
 - **Invalid attempts** (wrong software, blocked channel) still create **noise on the source node**. This is blind scanning.
 - **Roles** (§7.4.2) create extra attempts that don't need a vulnerability: `credentials`, `deployment` and `supplyChain`.
 

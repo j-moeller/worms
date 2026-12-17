@@ -105,7 +105,7 @@
       // AI-worm state
       // copies form clusters (§7.9.6): each cluster either waits for a prompt (cool null) or recharges after one skill
       this.ai = this.mode === 'aiWorm' ? { known: new Set(), scanned: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastResearch: -99,
-        clusters: {}, clusterOf: {}, clusterSeq: 0 } : null;
+        clusters: {}, clusterOf: {}, clusterSeq: 0, attacked: false } : null;
 
       // patient zero
       const pz = this.nodes[level.entry[0]];
@@ -231,13 +231,14 @@
       this.timers[vid] = { vuln: vid, stage: 0, next: this.def.found ? this.tick + 72 : Infinity };
     }
 
-    attempt(S, T2, vid, bonus = 0) {
+    attempt(S, T2, vid, bonus = 0, sure = false) {
       const v = this.vulns[vid];
       const noise = v.noise * (1 + 0.5 * (this.malware.aggression || 0)) * this.noiseMul() * this.T.noiseScale;
       if (!this.canExploit(S, T2, vid)) { this.heat(S, noise * 0.2); return false; } // blind scanning: a little heat on the source
       const l = this.viaLink(S, T2);
       this.heat(S, noise * 0.4 * (l && l.monitored ? 1.5 : 1)); // crossing a monitored link is louder
-      if (this.rng() < Math.min(0.98, (v.rel + bonus) * this.loadRel)) { this.infect(T2, S, vid); this.heat(T2, noise * this.T.spawnHeat); return true; }
+      const roll = this.rng();
+      if (sure || roll < Math.min(0.98, (v.rel + bonus) * this.loadRel)) { this.infect(T2, S, vid); this.heat(T2, noise * this.T.spawnHeat); return true; }
       return false;
     }
 
@@ -783,7 +784,9 @@
         case 'exploit': case 'prompt': {
           const t = this.nodes[o.target];
           if (t.infection !== 'clean' || !this.canExploit(n, t, o.vuln)) { this.event(`${n.id}: ${t.id} is no longer a target.`, 'ai'); return 'gone'; }
-          if (this.attempt(n, t, o.vuln, 0.2)) return 'infected';
+          const first = !this.ai.attacked; // cheat: the player's first attack in a level never fails
+          this.ai.attacked = true;
+          if (this.attempt(n, t, o.vuln, 0.2, first)) return 'infected';
           this.event(`${n.id} failed to infect ${t.id}.`, 'ai');
           return 'failed';
         }

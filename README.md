@@ -43,7 +43,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   Board traffic is drawn on the map (green packets, more with more compute). Two days after the alert reaches *Malicious behaviour detected*, strict firewall rules block board traffic between segments
   (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   reconnaissance in two steps: *Discover hosts* (fog of war), then *Discover vulnerabilities* (holes on known machines nearby; exploits need it).
-  *Exploit* and *Trick AI assistant* are one button each: then tap the target on the map (viable machines ringed, the rest grey; a tap elsewhere cancels).
+  *Exploit* and *Trick AI assistant* are one button each: then tap the target on the map (viable machines ringed, the rest grey; a tap elsewhere cancels). The first such attack in a level never fails.
   Message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, tricking AI assistants via mail,
   decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, *Mutate* (two new strands for a cluster), research of new zero-days.
 - **Heat** per machine that runs the worm: compute (intensity of the setting, machine size), network activity (exploits, recon, mail, board traffic)

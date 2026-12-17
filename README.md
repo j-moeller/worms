@@ -39,17 +39,17 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   **Clusters** (DESIGN.md §7.9.6): copies that reach a message board form a cluster with it (boards that reach each other merge); a copy without a board is a cluster of one.
   Each cluster has one compute setting (Low/Medium/High), pooled compute and one LLM prompt: the player picks any skill the worm has (one that can happen at several places: then the place on the map),
   which takes effect at once; then the cluster recharges (gathers the skill's cost from its pool) before its next prompt. Every skill needs a minimum cluster capacity (compute of its members).
-  *Lie low* works per machine, at any time: for 4 days it gives no compute and cools down; a board that lies low breaks its cluster up. *Recode* gives the whole cluster a new strand. Owning more than the six start skills makes the worm louder and less reliable at copying itself.
+  *Lie low* works per machine, at any time: for 4 days it gives no compute and cools down; a board that lies low breaks its cluster up. *Mutate* splits the whole cluster into two new strands (half of its copies each); tap a strand's countdown to see its copies. Owning more than the six start skills makes the worm louder and less reliable at copying itself.
   Board traffic is drawn on the map (green packets, more with more compute). Two days after the alert reaches *Malicious behaviour detected*, strict firewall rules block board traffic between segments
   (blue packets stop at the router, routers show a shield); the attack skill *Exploit firewall* opens a hole for 6 days.
   reconnaissance in two steps: *Discover hosts* (fog of war), then *Discover vulnerabilities* (holes on known machines nearby; exploits need it).
   *Exploit* and *Trick AI assistant* are one button each: then tap the target on the map (viable machines ringed, the rest grey; a tap elsewhere cancels).
   Message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, tricking AI assistants via mail,
-  decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, *Recode* (a new strand for one copy), research of new zero-days.
+  decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, *Mutate* (two new strands for a cluster), research of new zero-days.
 - **Heat** per machine that runs the worm: compute (intensity of the setting, machine size), network activity (exploits, recon, mail, board traffic)
   and how closely it is watched (machine type, alert stage, a watched segment) fill it. Only the *Lie low* action cools it. A full bar takes the machine
   offline for inspection: the copy is lost, and the defenders start to analyse its **strand**. When that countdown runs out, every copy of the
-  strand is deleted. *Recode* turns a copy into a new strand before that. Worm levels have one strand and their own, gentler heat scale.
+  strand is deleted. *Mutate* splits a cluster into two new strands before that, so one analysis only catches half of it. Worm levels have one strand and their own, gentler heat scale.
 - An **alert value** only rises (heat, machines taken offline, worms found, strands analysed) and sets five stages: Normal activity,
   Suspicion raised, Malicious behaviour detected (CVE timers start, firewall), Alert (non-essential hops, mail server offline, password reset,
   faster patches), Ultima ratio (segments where the worm was found shut down). CVE timers per vulnerability with patch rollout by cadence; n-days.
@@ -65,7 +65,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - The **fill** of a machine is the share of its own capacity the worm uses (a server at Medium is fuller in CU than a router at Medium, but both are half filled; empty while the copy lies low).
 - The **ring** around a machine is its heat, growing from green through yellow to red. Copies in a watched segment wear a small eye badge (4 days after a machine there was taken offline). Machines taken offline are drawn in blue with a dashed ring.
 - Top left: **⚡ compute** connected right now (CU per day) and progress towards the goal. Top right: the number of copies running, and a countdown per strand under analysis (name, time left, copies of that strand). Bottom: the defenders' **alert stage** by name and colour (blue, yellow, orange, red, black), and the alert value as one continuous bar with a vertical marker at each stage. Tap it for details (stage, countermeasures, vulnerability stages).
-- No log: small icons rise from machines and fade (infected, taken offline, cleaned, patched, message board, recoded, learned an exploit, cooled down).
+- No log: small icons rise from machines and fade (infected, taken offline, cleaned, patched, message board, mutated, learned an exploit, cooled down).
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
 - Tap a machine: its menu opens on the right. Top: icon, name and type. AI-Worm: if its cluster waits for a prompt, the prompt's skills come next; then *Cluster · copies · capacity* and the cluster's selector (Low / Medium / High); then this machine's **compute power** (bar: share of its capacity in use), its **heat** and the **Lie low** button. While the menu is open, the machine's cluster stays bright and the rest of the map dims; machines that lie low wear a moon badge. Worm mode: compute power, heat and the selector locked at High, because a classic worm cannot throttle itself.
 - A tap outside the menu (or Escape) closes it. Menus never open on their own, also not after a prompt or when a machine is taken over.
@@ -74,7 +74,6 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 ## Not yet / simplified
 
-- *Mutate* splitting a cluster into two new strands (DESIGN.md §7.9.6) is not built yet; *Recode* gives the whole cluster one new strand.
 - Compute links between edge devices (§7.9.4) are not implemented.
 - Worm target strategy is always `random`; patient zero is fixed per level.
 - Level content is a first draft; the worm levels will be redesigned (DESIGN.md §12).

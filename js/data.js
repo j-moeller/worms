@@ -76,7 +76,7 @@
     kitTV: { name: 'Smart TV exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static, an old hole in smart TVs.' },
     kitRouter: { name: 'Router exploits', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass, an old hole in routers.' },
     lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 0, price: 0, info: 'Stop this machine computing for a few days: it cools down, and gives its cluster no compute until it is done.' },
-    recode: { name: 'Recode', cls: 'stealth', kind: 'action', cost: 30, min: 24, price: 0, info: 'Rewrite the whole cluster into a new strand that a running analysis does not catch. New copies inherit it.' },
+    mutate: { name: 'Mutate', cls: 'stealth', kind: 'action', cost: 30, min: 24, price: 0, info: 'Rewrite the cluster into two new strands, half of its copies each: an analysis only catches the copies of its own strand. New copies inherit their parent\'s strand. Costs more the bigger the cluster.' },
     admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, min: 8, price: 300, info: 'Full control of this machine: its computing makes half the heat.' },
     fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, min: 12, price: 400, info: 'On admin machines: cover your tracks, this machine cools down.' },
     decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, min: 8, price: 400, info: 'Make this copy loud on purpose: inspections and analyses slow down for 3 days.' },
@@ -96,11 +96,11 @@
     recon: { name: 'Reconnaissance', info: 'Find machines and weaknesses' },
     coord: { name: 'Coordination', info: 'Copies working together' },
   };
-  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'lieLow', 'recode', 'board'];
+  WG.START_SKILLS = ['exploit', 'recon', 'scan', 'lieLow', 'mutate', 'board'];
   // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
   WG.SKILL_PARENT = {
     prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
-    recode: 'lieLow', lowProfile: 'recode', admin: 'lieLow', fakeLogs: 'admin', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
+    mutate: 'lieLow', lowProfile: 'mutate', admin: 'lieLow', fakeLogs: 'admin', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
     scan: 'recon', research: 'scan',
     efficient: 'board', encrypt: 'board',
   };
@@ -128,6 +128,7 @@
     // load: every skill a worm carries beyond the six it starts with makes it noisier and copies less reliably
     loadBase: 6, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
     firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules from stage Malicious (AI-worm): board traffic stays inside a segment
+    mutatePerCopy: 5, // Mutate costs its base cost plus this per copy in the cluster (§7.9.6)
     researchCooldownDays: 3, // one copy at a time, then a pause: research cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,
     wormAttemptsPerDay: 3, // per aggression level + 1
@@ -265,7 +266,7 @@
     },
     {
       id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 3500, firewallTip: true,
-      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, recode when they close in. Once they find you, the firewall splits your boards.',
+      teaches: 'The GPU server is the prize. Research a new zero-day, spread it through message boards, mutate when they close in. Once they find you, the firewall splits your boards.',
     },
   ];
 

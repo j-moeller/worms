@@ -1,7 +1,7 @@
 # Design Document — Educational Worm Game (working title TBD)
 
 > **Status:** Draft 0.9 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.9: clusters** (§7.9.6). *Built in the prototype, except Mutate's split into two strands (Recode still gives the whole cluster one new strand).*
+> **New in 0.9: clusters** (§7.9.6). *Built in the prototype.*
 > - The player no longer manages single copies but **clusters**: all copies that can reach a message board. A copy without a board is a cluster of one.
 > - Each cluster has **one prompt**, **one compute setting** and **pooled compute**. Every skill needs a **minimum capacity**: enough compute in the cluster.
 > - A single machine can only **lie low**. A board that lies low stops relaying, so its cluster breaks up until it is done.
@@ -282,7 +282,7 @@ The **Skills** screen (brain icon; on the start screen and the AI-Worm level sel
 | Class | Tree |
 |---|---|
 | Attack | Exploit → Trick AI assistant, Steal passwords, Spread on its own, Printer exploits → Smart TV exploits, Router exploits → Exploit firewall |
-| Stealth | Lie low → Recode → Low profile; Lie low → Become admin → Fake logs; Lie low → Ticket flood → Decoy; Lie low → Mail to spam |
+| Stealth | Lie low → Mutate → Low profile; Lie low → Become admin → Fake logs; Lie low → Ticket flood → Decoy; Lie low → Mail to spam |
 | Reconnaissance | Discover hosts → Discover vulnerabilities → Research vulnerability |
 | Coordination | Message board → Efficient scheduling, Encrypt traffic |
 
@@ -355,7 +355,7 @@ No heat breakdown, software list, network details or explanatory text; holes are
 │ │ ● Exploit             ⚡6 ≈1.2 d│  one button; then pick the target
 │ │   2 machines                   │  on the map (viable ones ringed)
 │ ◌ STEALTH                        │
-│ │ Recode               ⚡30 ≈15 d│
+│ │ Mutate               ⚡65 ≈ 3 d│
 │ │ Mail to spam (mail server)    │  greyed out, with the reason
 │ ⌕ RECONNAISSANCE                 │
 │ │ Research in mlRuntime ⚡40 pool │
@@ -372,7 +372,7 @@ No heat breakdown, software list, network details or explanatory text; holes are
 |---|---|---|
 | Role in the game | **Tutorial** for the platform: one level per network concept | **Campaign** with progression |
 | Level access | All levels playable from the start; reaching a level's compute goal marks it as played (highlighted) | Sequential; reaching a level's compute goal unlocks the next |
-| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **the prompts of its LLMs**: every copy asks what to do next and runs the chosen skill (exploit a neighbour, share findings, recode …) |
+| How it spreads | **Automatically**, by exploiting reachable vulnerable services | By **the prompts of its LLMs**: every copy asks what to do next and runs the chosen skill (exploit a neighbour, share findings, mutate …) |
 | Behaviour | **Fixed at creation (static)** | **Adaptive:** decides per infected node |
 | Knows the network? | No; it scans blindly | Partly: each copy knows what it inherited or learned; message boards share findings |
 | Reacts to defence? | No | Yes: re-codes itself, lowers its compute, lies low, researches new vulnerabilities |
@@ -396,12 +396,12 @@ No heat breakdown, software list, network details or explanatory text; holes are
 - **Core loop:**
   1. **Set compute per node** (Low, Medium, High). More compute means more income and faster skills, but the machine heats up faster. Only the *Lie low* action cools it down. This is the stealth-vs-compute trade-off.
   2. **Answer LLM prompts.**
-     - Every copy without a task waits for a prompt (a bubble that fades into a brain badge). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote the node to a message board, or recode the copy into a new strand.
+     - Every copy without a task waits for a prompt (a bubble that fades into a brain badge). The player may pick **any skill the worm carries**: for example, exploit a neighbour, promote a node to a message board, or mutate the cluster into two new strands.
      - The skill takes effect **at once**. Then the copy **recharges**: it gathers the skill's **cost in compute** before it can be prompted again. Bigger effects cost more. A GPU server on High recharges in hours, a printer on Low takes days.
      - An unanswered copy keeps earning; nothing is chosen for it.
 - **Decentralised knowledge:** what one offspring finds, e.g. a new vulnerability, only it and its future children know. To reach the rest of the worm, the finding has to travel through **message boards**: nodes that were promoted to share findings (§7.9.3).
 - **The clock:** every machine has a **heat** bar; a full one is taken offline. Each machine taken offline starts the analysis of the worm's **strand** on it, and when the analysis is done every copy of that strand is deleted (§7.15).
-  - An expensive **recode** moves a copy to a new strand in time; **new CVEs** the worm discovers open new paths.
+  - An expensive **Mutate** splits a cluster into two new strands in time; **new CVEs** the worm discovers open new paths.
   - The company's **alert stage** only rises, and every stage hits harder.
   - **Patches** take away the CVEs the worm uses to move (§7.7).
 - **Compute is the currency.**
@@ -659,7 +659,7 @@ Computing power is a fundamental mechanic. It stands for **GPU capacity in reali
 - **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces at full power. In AI-worm mode each node produces what its compute setting uses (§7.9.1). The rate is shown in the top bar.
 - **Earned compute:** every in-game day, the rate is added to the compute **earned** in this run. Earned compute is measured against the level's **compute goal** (§7.12) in both modes.
 
-**Compute only goes up.** Earned compute is never lost: not through recodes, machines taken offline or deleted strands. The only way to spend it is buying skills and tools in the AI-worm shop.
+**Compute only goes up.** Earned compute is never lost: not through mutations, machines taken offline or deleted strands. The only way to spend it is buying skills and tools in the AI-worm shop.
 
 How compute is used in each mode:
 
@@ -757,7 +757,7 @@ interface VulnTimer {
 Notes:
 
 - **Durations of time-based stages** come from the tunables (a level may override them). At *Ultima ratio* external researchers halve them, and patch rollouts are faster from *Alert* (§7.15.1).
-- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. The *malware* is fought through strand analysis (§7.15.2). An AI-worm can **recode** copies into new strands, **but nothing undoes a patch.** That is the key learning moment.
+- **Vulnerability and malware are different things.** Stages 3–6 concern the *vulnerability*, which only the vendor's patch fixes. The *malware* is fought through strand analysis (§7.15.2). An AI-worm can **mutate** clusters into new strands, **but nothing undoes a patch.** That is the key learning moment.
 - **Patching doesn't clean an infection.** It prevents re-infection. Exception: malware without `persistence` is wiped by the reboot that comes with a patch.
 - **N-day timers** start directly at stage 6.
 - **UI:** one compact row per active vulnerability with six stage pips. The current stage is yellow, and a fill shows progress towards the next one. Tapping a row opens the explanation.
@@ -849,8 +849,8 @@ This is the stealth-vs-compute trade-off. Low earns the least per day but the mo
 - **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it, which fades into a brain badge. There is no timer: an unanswered copy keeps earning compute and simply waits.
 - **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Trick AI assistant are one button each (greyed out without a viable machine). Choosing one closes the menu and switches the map to target picking: machines with a discovered hole this copy can use get a ring, all others turn grey. Tapping a ringed machine runs the skill there with the most reliable hole; a tap anywhere else, or Escape, cancels.
 - **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Discover hosts reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
-- **Cost = impact.** Cheap, small effects (Discover hosts: 3) recharge quickly; big ones (Recode: 30, Research: 40) keep the copy busy for a long time. *Lie low* is the exception: its cost is 4 days, not compute. That is the price of a strong move, and the reason to put strong skills on strong machines.
-- **Pooled skills.** After Research the copy recharges with the compute of its whole board network. On top of that, it has a worm-wide cooldown (§11.1), so a large worm cannot fire it back to back. Recode is not pooled: the copy pays for it with its own compute.
+- **Cost = impact.** Cheap, small effects (Discover hosts: 3) recharge quickly; big ones (Mutate: 30 + 5 per copy, Research: 40) keep the copy busy for a long time. *Lie low* is the exception: its cost is 4 days, not compute. That is the price of a strong move, and the reason to put strong skills on strong machines.
+- **Pooled skills.** After Research the copy recharges with the compute of its whole board network. On top of that, it has a worm-wide cooldown (§11.1), so a large worm cannot fire it back to back.
 - Recharging does **not** reduce earned compute: the copy uses its compute twice, as income and as thinking time.
 - **Payload weight.** Every carried skill beyond the six start skills (§11.1) makes every copy heavier: **+10 % noise** and **−6 % replication chance** per extra skill (fewer skills: the opposite, within limits). The choice of loadout is a real trade-off.
 
@@ -891,9 +891,9 @@ Edge devices such as printers, routers and smart TVs have little or no computing
   - pooling many-to-one vs. one-to-one;
   - limits on latency or distance.
 
-#### 7.9.5 Strands & Recode
+#### 7.9.5 Strands & Recode (0.8; replaced by Mutate)
 
-> **0.9 (planned):** Recode becomes **Mutate**, which acts on the whole cluster and splits it into two new strands (§7.9.6).
+> **0.9:** Recode became **Mutate**, which acts on the whole cluster and splits it into two new strands (§7.9.6). This section describes the 0.8 rule.
 
 - **Strands:** every copy belongs to a strand of the worm, inherited from its parent. The first strand is *Alpha*; new ones are named Beta, Gamma, … A classic worm has only one strand.
 - **Analysis:** when a machine is taken offline, the security team analyses the strand of the copy that ran on it. When the analysis is done, **every copy of that strand is deleted** from the network (§7.15.2).
@@ -906,9 +906,9 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 #### 7.9.6 Clusters (0.9)
 
-> Replaces per-copy control: the compute setting per node (§7.9.1), one prompt per copy (§7.9.2) and the daily board sync (§7.9.3); Mutate will replace Recode (§7.9.5). Compute links (§7.9.4) may no longer be needed.
+> Replaces per-copy control: the compute setting per node (§7.9.1), one prompt per copy (§7.9.2) and the daily board sync (§7.9.3); Mutate replaces Recode (§7.9.5). Compute links (§7.9.4) may no longer be needed.
 >
-> **Prototype status:** everything below is built except Mutate's split into two strands. Until then *Recode* gives the whole cluster **one** new strand (start skill, cost 30, minimum capacity 24).
+> **Prototype status:** built.
 
 **What a cluster is**
 - All copies that can reach a message board form a **cluster** with it, under the normal reachability rules (§8.2). Boards that can reach each other join their clusters into one. (The prototype already computes these groups as board networks.)
@@ -940,9 +940,9 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 **Strands and Mutate** (replaces Recode, §7.9.5)
 - A cluster's **set** is the strands its members carry. Each machine runs one strand.
-- **Mutate** (start skill) gives the whole cluster **two new strands**, divided evenly over its members (a cluster of one gets one new strand). The old strands are gone from the cluster. Cost: 30 CU + 5 CU per member, from the pool; minimum capacity 24 CU (enough for one segment of level 1 after the firewall splits clusters).
+- **Mutate** (start skill) gives the whole cluster **two new strands**, divided evenly over its members (a cluster of one gets one new strand). Members are dealt out alternately from the biggest machine down, so both halves have about the same compute. The old strands are gone from the cluster. Cost: 30 CU + 5 CU per member, from the pool; minimum capacity 24 CU (enough for one segment of level 1 after the firewall splits clusters).
 - A machine taken offline reveals only the strand on it. Its analysis deletes only that strand's copies, so the other half of the cluster survives without any action. A new copy inherits the strand of the member that infected it.
-- Tapping a strand's countdown highlights its copies; the cluster menu lists its strands with their number of copies.
+- Tapping a strand's countdown highlights its copies and dims the rest (tap it again, or anywhere else, to clear); the cluster menu lists its strands with their number of copies (*Strands · Beta 4 · Gamma 3*).
 
 **Not in 0.9:** passive skills, e.g. a copy that deletes itself when its machine is taken offline so that no analysis starts, come later (§12).
 
@@ -955,7 +955,7 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 **Skills are what the LLM prompts offer.**
 
-- The AI-worm starts the campaign with six skills (Exploit, Discover hosts, Discover vulnerabilities, Lie low, Recode, Message board).
+- The AI-worm starts the campaign with six skills (Exploit, Discover hosts, Discover vulnerabilities, Lie low, Mutate, Message board).
 - More skills are bought on the **Skills** screen with compute from the wallet. Every purchase is permanent for the campaign.
 - Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond the six start skills weighs on the worm (§7.9.2).
 
@@ -964,7 +964,7 @@ Every skill belongs to one **class**:
 | Class | What it is for | Skills |
 |---|---|---|
 | **Attack** | Spread to new machines | Exploit, Trick AI assistant, Steal passwords, Spread on its own, Exploit firewall, exploit kits |
-| **Stealth** | Stay hidden, slow the defenders | Lie low, Recode, Decoy, Ticket flood, Mail to spam, Low profile, Become admin, Fake logs |
+| **Stealth** | Stay hidden, slow the defenders | Lie low, Mutate, Decoy, Ticket flood, Mail to spam, Low profile, Become admin, Fake logs |
 | **Reconnaissance** | Find machines and weaknesses | Discover hosts, Discover vulnerabilities, Research vulnerability |
 | **Coordination** | Copies working together | Message board, Efficient scheduling, Encrypt traffic |
 
@@ -993,7 +993,7 @@ interface Skill {
 }
 ```
 
-**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Trick AI assistant 8, Steal passwords 14, Spread on its own 16, Decoy 8, Become admin 10, Ticket flood 10, Mail to spam 12, Fake logs 12, Recode 30, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
+**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Trick AI assistant 8, Steal passwords 14, Spread on its own 16, Decoy 8, Become admin 10, Ticket flood 10, Mail to spam 12, Fake logs 12, Mutate 30 + 5 per copy, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
 
 | Skill | Kind | Price (CU) | Offered when | Effect | Teaches |
 |---|---|---|---|---|---|
@@ -1001,7 +1001,7 @@ interface Skill {
 | Discover hosts | action | start | Unknown nodes in its own or linked segments | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
 | Discover vulnerabilities | action | start | Known clean nodes in its own or linked segments that are not scanned yet | Shows the holes on known nodes in its own and linked segments (dots on the map); Exploit and Trick AI assistant only target scanned nodes. +5 heat | Vulnerability scanning |
 | Lie low | action | start | The machine has at least 5 heat | For 4 days: no compute, no other skill, −8 heat per day (§7.9.1) | Going quiet; the price of staying hidden |
-| Recode | action | start | Always | This copy becomes a new strand; its offspring inherit it. Run cost 30, from its own compute (§7.9.5) | Signatures vs. polymorphic code; the cost of adaptation |
+| Mutate | action | start | Minimum capacity 24 CU | The cluster is rewritten into two new strands, half of its copies each; new copies inherit their parent's strand. Run cost 30 + 5 per copy, from the cluster's pool (§7.9.6) | Signatures vs. polymorphic code; the cost of adaptation |
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Spread on its own | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
 | Trick AI assistant | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
@@ -1233,8 +1233,8 @@ interface InfoCard {
   2. The team reverses the strand's signature (`reverseDays`: 3 / 3 / 2 / 1 / 0.5 days by stage).
   - Both parts speed up when the stage rises in the meantime; the bar shows them as one countdown.
   - **When the countdown runs out, every copy of that strand is deleted from the network:** the machines are reimaged, with every patch released so far. The strand stays known.
-- **Ways to fight back:** *Lie low* keeps machines below 100 % (§7.9.1); *Recode* moves copies to a new strand before the countdown runs out (§7.9.5); *Decoy* and *Ticket flood* slow the team down (§7.10).
-- **Worm mode:** the classic worm has one strand and cannot recode. The first machine taken offline starts the countdown for the whole worm.
+- **Ways to fight back:** *Lie low* keeps machines below 100 % (§7.9.1); *Mutate* splits a cluster into two new strands, so an analysis only catches one half (§7.9.6); *Decoy* and *Ticket flood* slow the team down (§7.10).
+- **Worm mode:** the classic worm has one strand and cannot mutate. The first machine taken offline starts the countdown for the whole worm.
 
 #### 7.15.3 Countermeasures (catalog)
 
@@ -1439,7 +1439,7 @@ The scenario contains several intended stories, which make good hints:
   2. The laptops have little compute. Turning `ws-01` to High makes its skills faster, at the cost of more noise.
   3. The player prompts `ws-01` with *Research vulnerability*: a zero-day in `mlRuntime`. Only `ws-01` knows it.
   4. Either `ws-01` exploits `gpu-01` over `ai` itself, or the player promotes `lap-01` to a message board so that the whole Dev LAN learns the zero-day.
-  5. On `gpu-01` (50 CU) the worm is rich and full of ideas, but at High the GPU server heats up within two days. Turning it down to Low, letting it lie low now and then, or recoding it before its strand's countdown runs out, keeps it running.
+  5. On `gpu-01` (50 CU) the worm is rich and full of ideas, but at High the GPU server heats up within two days. Turning it down to Low, letting it lie low now and then, or mutating its cluster before its strand's countdown runs out, keeps it running.
 
   Lesson: AI-worms need compute and can adapt, but knowledge has to travel, and every new vulnerability starts a new timer.
 
@@ -1470,7 +1470,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | First LLM prompt | The player as the LLM: how AI agents choose actions |
 | First decision timeout | Autonomous AI acting without human oversight |
 | First message board | Decentralised malware and command-and-control |
-| First machine taken offline, first strand analysis, first *Recode*, each alert stage | Incident response; antivirus signatures vs. polymorphic code |
+| First machine taken offline, first strand analysis, first *Mutate*, each alert stage | Incident response; antivirus signatures vs. polymorphic code |
 | First *Decoy*, *Ticket flood*, *Mail to spam* | Limited security staff, alert fatigue, why alert channels matter |
 | First compute link, first *Research* | Distributed computing; AI-assisted vulnerability discovery |
 | Each skill bought | The real-world concept behind it (from the skill's `info`) |
@@ -1511,14 +1511,13 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Alert stages | Normal 0 · Suspicion raised 20 · Malicious behaviour detected 45 · Alert 70 · Ultima ratio 90 |
 | Inspection | 4 / 2 / 1 / 0.5 / 0.25 days by stage |
 | Signature reversal | 3 / 3 / 2 / 1 / 0.5 days by stage |
-| Recode | 30 CU of the copy's own compute; new strand for this copy |
 | Stage delays (2 → 3 → 4 → 5) | 3 d, 2 d, 7 d, 10 d; halved at *Ultima ratio* |
 | Patch delay after release: fast / normal / slow / never | 0 d (workaround already applied) / 3 d / 14 d / ∞, each ± 50 %; × 0.5 from *Alert*, × 0.25 at *Ultima ratio* |
 | Compute settings (AI-worm) | Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
-| Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Recode 30, Research 40 |
+| Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Mutate 30 + 5 per copy, Research 40 |
 | Pooled skills | Research: recharges with the board network's compute; worm-wide cooldown 3 d |
 | Minimum capacity (0.9) | CU of cluster members not lying low: 0 Exploit, Discover hosts, Discover vulnerabilities, Message board · 8 Trick AI assistant, Spread on its own, Become admin, Decoy · 12 Fake logs · 16 Steal passwords, Mail to spam, Exploit firewall · 24 Ticket flood, Mutate · 48 Research |
-| Mutate (0.9, planned) | 30 CU + 5 CU per member, from the cluster's pool; two new strands, divided evenly over the members |
+| Mutate (0.9) | 30 CU + 5 CU per member, from the cluster's pool; two new strands, divided evenly over the members |
 | Payload weight | 6 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |
 | Board traffic heat | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 from *Malicious*; all × watch |
@@ -1551,7 +1550,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 14. **Languages** beyond English.
 15. **Tech stack:** not decided. Constraints: static hosting, no backend, progress in local storage, smooth on low-end phones with ≤ 50 nodes on screen.
 16. **Incident response (§7.15):**
-    - Decided: heat per machine, one hidden alert value with five stages that never go back, strand analysis with a countdown, Recode as the answer. Patches only remove movement options (§7.7). The same rules apply to worm levels.
+    - Decided: heat per machine, one hidden alert value with five stages that never go back, strand analysis with a countdown, Mutate as the answer (Recode in 0.8). Patches only remove movement options (§7.7). The same rules apply to worm levels.
     - Open: thresholds and timings; whether user activity (working hours) should change heat. A day/night cycle was rejected as too much complexity.
 17. **Countermeasure choice:** fixed per state, or does the blue team pick the countermeasure that hurts the worm most (simple AI)?
 18. **Clusters (§7.9.6):**
@@ -1559,6 +1558,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
     - Should Discover hosts and Discover vulnerabilities act from every member at once?
     - Behaviour detection as a late stage rule: e.g. at *Ultima ratio* one analysis deletes every strand of the family?
     - Minimum capacities and Mutate's cost need balancing.
+    - Lie low at any time makes heat easy to manage: a careful player never has a machine taken offline, so analyses (and Mutate) rarely come into play. A cooldown before the same machine can lie low again was tried in the balance bot: level 2 then collapses (0/30). Needs a decision and tuning.
 19. **Passive skills (later):** skills that change how a copy behaves on its own. First candidate, *Kill worm*: a copy deletes itself when its machine is taken offline, so no analysis starts. It stops working from *Alert* (the team then collects samples while the machine is still running). Its cost would be its price plus the payload weight. A button instead of a passive was rejected: players would wait for 99 % heat and tap at the last second.
 
 *To be continued.*

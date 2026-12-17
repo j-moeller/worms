@@ -44,7 +44,7 @@
     admin: '<path d="M4.5 17L3 7.5l5 3.8L12 5l4 6.3 5-3.8-1.5 9.5zM4.5 20.5h15"/>',
     fakeLogs: '<path d="M13 3H6.5A1.5 1.5 0 005 4.5v15A1.5 1.5 0 006.5 21H11M8.5 8h6M8.5 12h4"/><path d="M19 11l2 2-7 7h-2v-2z"/>',
     lowProfile: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 10a3 3 0 010 4"/>',
-    recode: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/>',
+    mutate: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/>',
     ticketFlood: '<rect x="8" y="3" width="13" height="9" rx="1.5"/><rect x="5.5" y="7" width="13" height="9" rx="1.5" fill="var(--sk-bg)"/><rect x="3" y="11" width="13" height="9" rx="1.5" fill="var(--sk-bg)"/>',
     decoy: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/>',
     mailSpam: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 8.5l9 6 9-6M4 20.5L20 3.5"/>',
@@ -65,7 +65,7 @@
     clean: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M-5 0l3.5 3.5L5.5-4" stroke-width="2.4"/>' },
     patch: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0-6l6 2.5v3.5c0 3.5-2.6 5.6-6 6.5-3.4-.9-6-3-6-6.5v-3.5z"/>' },
     board: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0 6V-1M-4.5-5.5a6.5 6.5 0 000 9M4.5-5.5a6.5 6.5 0 010 9"/><circle cx="0" cy="-1" r="1.6" fill="#0A0B0D" stroke="none"/>' },
-    recode: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
+    mutate: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
     learn: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
     hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
     notice: { bg: '#FFC233', fg: '#0A0B0D', d: '<path d="M-6.5 0C-4.6-3.4-2.4-4.6 0-4.6S4.6-3.4 6.5 0C4.6 3.4 2.4 4.6 0 4.6S-4.6 3.4-6.5 0z"/><circle r="1.8" fill="#0A0B0D" stroke="none"/>' },
@@ -200,7 +200,7 @@
         if (p === 'how') page('How to play', `
           <div class="legend-block">${legendHtml()}</div>
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its heat: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. Computing heats a machine up, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the ring is full, the defenders take the machine offline and the copy on it is lost. Only <b>Lie low</b> cools a machine down. An <span class="danger">eye</span> marks a watched segment: it heats up faster.</p>
-          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Recode</b> turns a cluster into a new strand. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
+          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Mutate</b> splits a cluster into two new strands: an analysis then only catches one half. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a cluster only uses the holes it knows itself.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> copies that reach a message board form a <b>cluster</b>: they share what they know and their compute, and you set one compute level for all of them (Low, Medium, High). A copy without a board is a cluster of one. <b>Lie low</b> works per machine; a board that lies low breaks its cluster up until it is done.</p>
           <p><b class="idea">Prompts.</b> A cluster that is waiting for you shows a bubble at its board for a moment, then a small brain badge. Tap any of its machines and pick any skill your worm has (if it can happen at several places, then tap the place on the map): it happens right away. Then the cluster recharges: it gathers the skill's cost from its compute before its next prompt; then the bubble comes back. Big skills need more compute in the cluster and recharge longer.</p>
@@ -501,10 +501,15 @@
         if (!e.target.closest('[data-bubble], button, #detect')) e.stopPropagation();
       }, true);
       $('#game').addEventListener('click', (e) => {
-        if (!G || !G.panel) return;
+        if (!G) return;
+        const st = e.target.closest('[data-strand]');
+        if (st) { G.strandView = G.strandView === st.dataset.strand ? null : st.dataset.strand; if (G.strandView && G.panel) closePanel(); render(); return; }
+        if (G.strandView && !e.target.closest('#panel')) { G.strandView = null; render(); }
+        if (!G.panel) return;
         if (e.target.closest('#panel, [data-node], [data-bubble], #detect, button')) return;
         closePanel();
       });
+      $('#game').addEventListener('keydown', (e) => { const st = e.target.closest && e.target.closest('[data-strand]'); if (st && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); st.click(); } });
       const onEsc = (e) => {
         if (e.key !== 'Escape' || !G || drawer || G.teachOpen) return;
         if (G.aim) cancelAim(); else if (G.panel) closePanel();
@@ -633,14 +638,16 @@
     const key = rows.map((r) => r.name).join('|');
     if (el.dataset.key !== key) {
       el.dataset.key = key;
-      el.innerHTML = rows.map((r) => `<div class="strand"><span class="sn">${esc(r.name)}</span><div class="track"><i></i></div><b>${I.worm}<span class="sc"></span></b></div>`).join('');
+      el.innerHTML = rows.map((r) => `<div class="strand" data-strand="${esc(r.name)}" role="button" tabindex="0" aria-label="Show the copies of strand ${esc(r.name)}"><span class="sn">${esc(r.name)}</span><div class="track"><i></i></div><b>${I.worm}<span class="sc"></span></b></div>`).join('');
     }
     rows.forEach((r, i) => {
       const row = el.children[i];
       row.querySelector('i').style.width = (r.left * 100).toFixed(1) + '%';
       row.querySelector('.sc').textContent = r.copies;
       row.classList.toggle('low', r.left < 0.2);
+      row.classList.toggle('on', G.strandView === r.name);
     });
+    if (G.strandView && !rows.some((r) => r.name === G.strandView)) G.strandView = null; // its analysis is over
   }
 
   /* ---------- attack vectors: one colour per vulnerability the worm knows ----------
@@ -705,7 +712,8 @@
     // the open machine's cluster: its members stand out, the rest of the map dims
     const pn = G.panel && G.panel.mode === 'node' && sim.ai ? sim.nodes[G.panel.id] : null;
     const view = pn && sim.active(pn) && !G.aim ? sim.ai.clusterOf[pn.id] : null;
-    $('#game').classList.toggle('clview', !!view);
+    const sv = G.strandView && !G.aim ? G.strandView : null;
+    $('#game').classList.toggle('clview', !!(view || sv));
     for (const g of app.querySelectorAll('#graph [data-node]')) {
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
@@ -715,7 +723,7 @@
       const watched = sim.active(n) && sim.watched(n) ? ' watched' : '';
       const waits = sim.ai && sim.active(n) && waitsBadge(n) ? ' waits' : '';
       const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : sim.ai.clusterOf[n.id] === G.aim.cid ? ' aim-src' : '') : '';
-      const clm = view && sim.active(n) && sim.ai.clusterOf[n.id] === view ? ' clm' : '';
+      const clm = sim.active(n) && (sv ? n.strand === sv : view && sim.ai.clusterOf[n.id] === view) ? ' clm' : '';
       const low = sim.ai && sim.active(n) && sim.lyingLow(n) ? ' low' : '';
       const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
@@ -968,7 +976,7 @@
         if (p.inf !== 'clean' && c.inf === 'clean') pop(n.id, 'clean');
         if (c.patched > p.patched && p.known) pop(n.id, 'patch');
         if (!p.board && c.board && c.active) pop(n.id, 'board');
-        if (c.active && p.active && p.strand && c.strand !== p.strand) pop(n.id, 'recode');
+        if (c.active && p.active && p.strand && c.strand !== p.strand) pop(n.id, 'mutate');
         if (c.active && p.active && c.knows > p.knows) pop(n.id, 'learn');
         if (c.active && p.heat - c.heat >= 20) pop(n.id, 'hush');
       }
@@ -1290,7 +1298,10 @@
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>` : '';
     const size = c ? sim.clusterNodes(c).length : 0;
-    const cluster = c ? `<div class="meter"><div class="mrow"><span>Cluster</span><span class="mono">${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU</span></div></div>${computeCtl}` : '';
+    const strands = {};
+    if (c) for (const m of sim.clusterNodes(c)) strands[m.strand] = (strands[m.strand] || 0) + 1;
+    const cluster = c ? `<div class="meter"><div class="mrow"><span>Cluster</span><span class="mono">${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU</span></div>
+      <div class="mrow"><span>Strands</span><span class="mono">${Object.entries(strands).map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</span></div></div>${computeCtl}` : '';
     const lowLeft = c && sim.lyingLow(n) ? Math.ceil((n.lowUntil - sim.tick) / 24) : 0;
     const why = c && sim.skills.has('lieLow') ? sim.canLieLow(n) : 'n/a';
     const lieLow = c && sim.skills.has('lieLow') ? `<button class="btn low-btn" data-lielow="${n.id}" ${why ? 'disabled' : ''}>${I.lieLow ? `<svg viewBox="0 0 24 24" aria-hidden="true">${I.lieLow}</svg>` : ''}Lie low<small>${lowLeft ? `${lowLeft} d left` : why ? esc(why) : `${T.lieLowDays} d`}</small></button>` : '';

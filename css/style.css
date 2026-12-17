@@ -156,6 +156,8 @@ p { margin: 0; }
 .strand.low .track i { background: var(--blood-light); }
 .strand b { display: inline-flex; align-items: center; gap: 2px; color: var(--text); font-variant-numeric: tabular-nums; }
 .strand b svg { width: 13px; height: 13px; color: var(--cap-light); }
+.strand { pointer-events: auto; cursor: pointer; }
+.strand.on { border-color: var(--cap-light); }
 @media (max-width: 760px) { .legend { visibility: hidden; } }
 /* attack vectors: one colour per known vulnerability */
 .cve-legend { display: contents; }

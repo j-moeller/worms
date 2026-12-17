@@ -388,7 +388,7 @@
       if (strand && !this.def.analyses[strand] && !this.def.reversed.has(strand)) {
         this.def.analyses[strand] = { phase: 'inspect', p: 0, seg: n.home };
         this.event(`The defenders started to analyse strand ${strand}.`, 'state');
-        this.card('found', 'Strand analysis', `The team analyses the worm it found on this machine. When the countdown top right runs out, every copy of strand ${strand} is deleted. Recode copies into a new strand before that.`);
+        this.card('found', 'Strand analysis', `The team analyses the worm it found on this machine. When the countdown top right runs out, every copy of strand ${strand} is deleted. Mutate the cluster before that.`);
       }
       this.raiseAlert(this.T.alertOffline);
     }
@@ -438,7 +438,7 @@
       const hit = this.activeNodes().filter((n) => n.strand === strand);
       for (const n of hit) this.reimage(n);
       this.event(`Strand ${strand} analysed: ${hit.length} cop${hit.length === 1 ? 'y' : 'ies'} deleted.`, 'defense');
-      this.card('reversed', 'Signature', 'The defenders now recognise this strand everywhere, and every copy of it is deleted at once. Copies that were recoded in time are not affected.');
+      this.card('reversed', 'Signature', 'The defenders now recognise this strand everywhere, and every copy of it is deleted at once. Copies that mutated in time are not affected.');
       this.raiseAlert(this.T.alertReversed, STAGE.alert);
     }
 
@@ -702,7 +702,7 @@
       offer('ticketFlood', whole(Object.keys(this.def.analyses).length), 'only while a strand is analysed');
       offer('mailSpam', this.def.spamUntil > this.tick ? [] : ms.filter((m) => m.role === 'mailHub'), this.def.spamUntil > this.tick ? 'already running' : 'only with the mail server in the cluster');
       offer('fwHole', !this.def.firewall ? [] : bySeg(coolest(ms).filter((m) => !this.hasHole(m))), !this.def.firewall ? 'only once the defenders tighten the firewall' : 'every segment here already has a hole', (m) => ({ at: m.id, seg: m.segs[0] }));
-      offer('recode', whole(true), '', () => ({ at: c.head, copies: this.clusterNodes(c).length }));
+      offer('mutate', whole(true), '', () => { const k = this.clusterNodes(c).length; return { at: c.head, copies: k, cost: WG.SKILLS.mutate.cost + this.T.mutatePerCopy * k }; });
       offer('recon', bySeg(coolest(ms).filter((m) => this.revealable(m.segs, true).some((t) => !this.isKnown(t)))), 'nothing new to find from here');
       offer('scan', bySeg(coolest(ms).filter((m) => this.revealable(m.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)))), 'nothing new to scan from here');
       if (has('research')) {
@@ -768,7 +768,7 @@
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
         case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${this.T.fwHoleDays} days` };
         case 'credentials': return { title: 'Steal passwords', sub: 'log in to other machines' };
-        case 'recode': return { title: 'Recode', sub: `new strand ${this.strandName(this.strandSeq)} · ${o.copies} cop${o.copies === 1 ? 'y' : 'ies'}` };
+        case 'mutate': return { title: 'Mutate', sub: o.copies > 1 ? `strands ${this.strandName(this.strandSeq)} + ${this.strandName(this.strandSeq + 1)} · ${o.copies} copies` : `new strand ${this.strandName(this.strandSeq)}` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
       }
       return { title: o.skill, sub: '' };
@@ -831,19 +831,20 @@
           this.card('fwHole', 'Firewalls are software too', 'Firewalls and routers run software with bugs and misconfigurations. A gap in the rules gives the worm its communication back, until the admins notice.');
           break;
         }
-        case 'recode': this.recode(c); break;
+        case 'mutate': this.mutate(c); break;
         case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
     }
 
-    /** the whole cluster becomes a new strand; new copies inherit it (§7.9.5) */
-    recode(c) {
-      const name = this.strandName(this.strandSeq++);
-      const ms = this.clusterNodes(c);
-      for (const m of ms) m.strand = name;
-      this.stats.strands++;
-      this.event(`${ms.length} cop${ms.length === 1 ? 'y' : 'ies'} recoded: strand ${name}.`, 'ai');
-      this.card('recode', 'Polymorphic code', 'Rewritten copies no longer match the signature the defenders are working on, and new copies inherit the new strand. It does not undo patches, and copies outside the cluster stay exposed.');
+    /** the cluster is rewritten into two new strands, half of its copies each (a lone copy: one); new copies
+     *  inherit their parent's strand (§7.9.6). Alternating by compute keeps both halves about as strong. */
+    mutate(c) {
+      const ms = this.clusterNodes(c).sort((x, y) => y.cu - x.cu || x.id.localeCompare(y.id));
+      const names = Array.from({ length: Math.min(2, ms.length) }, () => this.strandName(this.strandSeq++));
+      ms.forEach((m, i) => { m.strand = names[i % names.length]; });
+      this.stats.strands += names.length;
+      this.event(`${ms.length} cop${ms.length === 1 ? 'y' : 'ies'} mutated: strand${names.length > 1 ? 's' : ''} ${names.join(' and ')}.`, 'ai');
+      this.card('mutate', 'Polymorphic code', 'Every copy in the cluster now runs one of two new strands. An analysis only catches the copies of its own strand: the others keep running. Mutating does not undo patches, and copies outside the cluster stay exposed.');
     }
 
     research(n, software) {

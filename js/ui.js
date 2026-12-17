@@ -724,6 +724,7 @@
    * clean ("holds"). Discovery: radar rings; machines show what they are as the wave reaches
    * them. Scanning: probe dots travel to every machine; its holes appear when the probe lands. */
   const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const easeGentle = (t) => 1 - (1 - t) * (1 - t); // a steadier ease-out, for the radar
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const easeBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   function tween(ms, fn, ease = easeOut) {
@@ -743,12 +744,12 @@
   const vKnown = (sim, n) => sim.isKnown(n) && !(G.hold.known[n.id] > now());
   const vScanned = (sim, n) => sim.isScanned(n) && !(G.hold.scan[n.id] > now());
 
-  function fxRing(x, y, r0, r1, cls, ms, w = 3) {
+  function fxRing(x, y, r0, r1, cls, ms, w = 3, ease = easeOut) {
     const L = fxLayer();
     if (!L || reduceMotion) return;
     const c = svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: r0, class: 'tring ' + cls, 'stroke-width': w });
     L.appendChild(c);
-    tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }).then(() => c.remove());
+    tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }, ease).then(() => c.remove());
   }
   function fxSparks(x, y, count) {
     const L = fxLayer();
@@ -851,14 +852,14 @@
   function radarFx(src, ids) {
     const s = G.graph.byId[src];
     if (!s) return;
-    const r0 = WG.shapeOf(s.icon).r, t = now(), SWEEP = 1500;
+    const r0 = WG.shapeOf(s.icon).r, t = now(), SWEEP = 2600;
     const dist = (id) => { const g = G.graph.byId[id]; return g ? Math.hypot(g.x - s.x, g.y - s.y) : 0; };
     const far = Math.max(160, ...ids.map(dist)) + 60;
     fxRing(s.x, s.y, r0, r0 * 2.2, 'blood', 500, 4);
-    for (let i = 0; i < 3; i++) setTimeout(() => { if (G) fxRing(s.x, s.y, r0, far, 'radar', SWEEP, 3); }, i * 240);
+    for (let i = 0; i < 3; i++) setTimeout(() => { if (G) fxRing(s.x, s.y, r0, far, 'radar', SWEEP, 3, easeGentle); }, i * 420);
     for (const id of ids) {
       const x = Math.max(0, Math.min(0.999, (dist(id) - r0) / (far - r0)));
-      revealAt(id, t + (reduceMotion ? 0 : SWEEP * (1 - Math.cbrt(1 - x))));
+      revealAt(id, t + (reduceMotion ? 0 : SWEEP * (1 - Math.sqrt(1 - x))));
       G.knownSeen && G.knownSeen.add(id);
     }
   }

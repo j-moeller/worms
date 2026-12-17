@@ -514,8 +514,6 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tut-cu b { display: inline-block; min-width: 3ch; font: 800 22px/1 var(--mono); color: var(--poison); font-variant-numeric: tabular-nums; transform-origin: left center; }
 .tut-cu .track { grid-column: 1 / -1; display: block; width: 120px; height: 5px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
 .tut-cu .track i { display: block; height: 100%; width: 0; background: var(--poison); transition: width .3s ease-out; }
-.tut-ui > .tcoin { z-index: 1; position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--poison); color: #0A0B0D; pointer-events: none; box-shadow: 0 0 12px rgba(76,227,107,.8); }
-.tcoin svg { width: 13px; height: 13px; }
 /* short landscape phones: wider, flatter bubbles and a smaller action button */
 @media (max-height: 430px) {
   .tbub { max-width: min(440px, 64vw); padding: 10px 14px; gap: 6px; font-size: 14px; line-height: 1.4; }

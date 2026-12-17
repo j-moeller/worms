@@ -40,6 +40,7 @@
 
   const ease = {
     out: (t) => 1 - Math.pow(1 - t, 3),
+    gentle: (t) => 1 - (1 - t) * (1 - t), // a steadier ease-out, for the radar
     in: (t) => t * t * t,
     inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
     back: (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
@@ -114,7 +115,7 @@
     for (const n of NET) S.node[n.id] = Object.assign({ el: svg.querySelector(`[data-tn="${n.id}"]`), sh: WG.shapeOf(n.icon) }, n);
 
     const check = () => { if (!S.alive) throw CANCEL; };
-    // waits and tweens a tap outside the bubble can cut short (ambient ones, like compute coins, keep going)
+    // waits and tweens a tap outside the bubble can cut short (ambient ones, like compute, keep going)
     const waits = new Set(), tweens = new Set();
     S.wait = (ms, { ambient = false } = {}) => new Promise((r) => {
       const w = { r };
@@ -152,6 +153,7 @@
       if (root.getAnimations) {
         for (const a of root.getAnimations({ subtree: true })) {
           if (a.playState === 'finished' || !isFinite(a.effect.getComputedTiming().endTime)) continue;
+          if (a.effect.target && a.effect.target.closest('.tamb')) continue; // compute keeps its own pace
           try { a.finish(); } catch (e) { /* not finishable */ }
         }
       }
@@ -195,10 +197,10 @@
     };
 
     // effects on the map
-    S.ring = (x, y, r0, r1, cls, ms, w = 3) => {
+    S.ring = (x, y, r0, r1, cls, ms, w = 3, e = ease.out) => {
       const c = svgEl('circle', { cx: x, cy: y, r: r0, class: 'tring ' + cls, 'stroke-width': w });
       fx.appendChild(c);
-      return quiet(S.tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }, ease.out)
+      return quiet(S.tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }, e)
         .finally(() => c.remove()));
     };
     S.burst = (x, y, cls, count = 14) => {
@@ -433,8 +435,8 @@
     // compute: what it is all for
     await S.wait(300);
     const cu = await computeBar(S);
-    produce(S, cu, lap, 2400);
-    produce(S, cu, srv, 650);
+    produce(S, cu, lap, 4, 2600); // as in the game: a server makes twice what a laptop makes
+    produce(S, cu, srv, 8, 2600);
     await S.wait(1200);
     b = await S.say(S.atEl(cu.el, 'bottom'), 'down', ['The goal of this game: Steal ', em('compute'), ' resources from the network.'], { clear: lap });
     await b.next(); await b.close();
@@ -596,12 +598,13 @@
   async function discover(S, lap) {
     const others = NET.slice(1).map((n) => S.node[n.id]);
     const far = Math.max(...others.map((n) => Math.hypot(n.x - lap.x, n.y - lap.y))) + 60;
-    const SWEEP = 1500;
-    for (let i = 0; i < 3; i++) quiet(S.wait(i * 240).then(() => S.ring(lap.x, lap.y, lap.sh.r, far, 'radar', SWEEP, 3)));
-    S.ring(lap.x, lap.y, lap.sh.r, lap.sh.r * 2.2, 'blood', 500, 4);
+    const SWEEP = 2600, r0 = lap.sh.r;
+    for (let i = 0; i < 3; i++) quiet(S.wait(i * 420).then(() => S.ring(lap.x, lap.y, r0, far, 'radar', SWEEP, 3, ease.gentle)));
+    S.ring(lap.x, lap.y, r0, r0 * 2.2, 'blood', 500, 4);
     await Promise.all(others.map(async (n) => {
-      const d = Math.hypot(n.x - lap.x, n.y - lap.y);
-      await S.wait(SWEEP * ease.out(d / far) * 0.55);
+      // the moment the first ring reaches the machine
+      const x = Math.min(0.999, (Math.hypot(n.x - lap.x, n.y - lap.y) - r0) / (far - r0));
+      await S.wait(SWEEP * (1 - Math.sqrt(1 - x)));
       await reveal(S, n);
     }));
     for (const ln of S.svg.querySelectorAll('[data-tl]')) ln.classList.remove('fog');
@@ -728,27 +731,23 @@
     S.relayout();
     return cu;
   }
-  // an infected machine sends compute to the bar, now and then
-  function produce(S, cu, n, every) {
+  // an infected machine produces compute now and then: a small "+n" rises above it and fades, as in the game
+  function produce(S, cu, n, amount, every) {
     (async () => {
       for (;;) {
-        await S.wait(every * (0.6 + Math.random() * 0.8), { ambient: true });
-        coin(S, cu, n);
+        await S.wait(every * (0.85 + Math.random() * 0.3), { ambient: true });
+        earn(S, cu, n, amount);
       }
     })().catch((e) => { if (e !== CANCEL) throw e; });
   }
-  function coin(S, cu, n) {
-    const o = S.root.getBoundingClientRect(), p = S.toScreen(n.x, n.y - n.sh.r), t = cu.el.querySelector('.ico').getBoundingClientRect();
-    const x0 = p.x, y0 = p.y, x1 = t.left + t.width / 2 - o.left, y1 = t.top + t.height / 2 - o.top;
-    const c = document.createElement('i');
-    c.className = 'tcoin';
-    c.innerHTML = ICO.bolt;
-    S.ui.appendChild(c);
-    quiet(S.tween(reduce ? 1 : 950, (u) => {
-      const lift = u < 0.25 ? u / 0.25 : 1, m = u < 0.25 ? 0 : ease.inOut((u - 0.25) / 0.75);
-      const x = x0 + (x1 - x0) * m, y = y0 - 26 * lift + (y1 - (y0 - 26)) * m;
-      c.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${(Math.min(1, u * 6) * (1 - 0.4 * m)).toFixed(2)})`;
-    }, (u) => u, { ambient: true }).then(() => { if (S.alive) cu.add(1); }).finally(() => c.remove()));
+  function earn(S, cu, n, amount) {
+    const outer = svgEl('g', { class: 'tamb', transform: `translate(${n.x} ${(n.y - n.sh.r - 16).toFixed(1)})` });
+    const inner = svgEl('g', { class: 'pop' + (reduce ? ' still' : '') });
+    inner.innerHTML = `<g class="pop-earn"><path transform="translate(-14 -7) scale(.6)" d="M13 2L4 14h7l-1 8 9-12h-7z"/><text x="0" y="4">+${amount}</text></g>`;
+    outer.appendChild(inner);
+    S.fx.appendChild(outer);
+    cu.add(amount);
+    setTimeout(() => outer.remove(), 2300);
   }
 
   WG.tutorial = { start };

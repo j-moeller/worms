@@ -663,7 +663,9 @@
     }
 
     /** every carried skill this cluster could run now, one entry per place, plus the ones it cannot (with the reason) */
-    options(c) {
+    /** the cluster's skills. With here (the machine whose menu is open), skills that act at one machine act
+     *  there, or say why they cannot; attacks list every target (the player picks one on the map) */
+    options(c, here) {
       const out = [];
       const has = (s) => this.skills.has(s);
       const cap = this.capacity(c), ms = this.awake(c), head = this.nodes[c.head];
@@ -694,24 +696,29 @@
       };
       const bySeg = (list) => { const seen = new Set(); return list.filter((m) => { const k = m.segs.join(); if (seen.has(k)) return false; seen.add(k); return true; }); };
       const coolest = (list) => list.slice().sort((x, y) => x.heat - y.heat);
+      // skills at one machine: the open machine (or, without one, the coolest member per segment)
+      const low = !!here && this.lyingLow(here);
+      const mine = here ? (low ? [] : [here]) : ms;
+      const spread = (list) => (here ? list : bySeg(coolest(list)));
+      const whyHere = (atHere, inCluster) => (low ? 'lying low' : here ? atHere : inCluster);
       offer('exploit', targets(false), 'no discovered hole this cluster can reach', ([id, b]) => ({ at: id, target: id, vuln: b.vuln, src: b.src }));
       offer('prompt', targets(true), 'no discovered AI assistant reachable by mail', ([id, b]) => ({ at: id, target: id, vuln: b.vuln, src: b.src }));
       offer('credentials', ms.filter((m) => m.role === 'domainControl' && !m.credentials), ms.some((m) => m.credentials) ? 'already stolen' : 'only with the directory server in the cluster');
-      offer('autonomous', ms.filter((m) => !m.autonomous), 'every copy already spreads on its own');
-      offer('admin', ms.filter((m) => !m.admin), 'already admin everywhere');
-      offer('fakeLogs', ms.filter((m) => m.admin && m.heat >= 5), ms.some((m) => m.admin) ? 'nothing to cover up' : 'only on admin machines');
-      offer('decoy', si < STAGE.suspicious ? [] : coolest(ms), 'only once the defenders are suspicious');
+      offer('autonomous', mine.filter((m) => !m.autonomous), whyHere('already spreads on its own', 'every copy already spreads on its own'));
+      offer('admin', mine.filter((m) => !m.admin), whyHere('already admin', 'already admin everywhere'));
+      offer('fakeLogs', mine.filter((m) => m.admin && m.heat >= 5), (here ? here.admin : ms.some((m) => m.admin)) ? whyHere('nothing to cover up', 'nothing to cover up') : whyHere('only on admin machines', 'only on admin machines'));
+      offer('decoy', si < STAGE.suspicious ? [] : coolest(mine), si < STAGE.suspicious ? 'only once the defenders are suspicious' : 'lying low');
       offer('ticketFlood', whole(Object.keys(this.def.analyses).length), 'only while a strand is analysed');
       offer('mailSpam', this.def.spamUntil > this.tick ? [] : ms.filter((m) => m.role === 'mailHub'), this.def.spamUntil > this.tick ? 'already running' : 'only with the mail server in the cluster');
-      offer('fwHole', !this.def.firewall ? [] : bySeg(coolest(ms).filter((m) => !this.hasHole(m))), !this.def.firewall ? 'only once the defenders tighten the firewall' : 'every segment here already has a hole', (m) => ({ at: m.id, seg: m.segs[0] }));
+      offer('fwHole', !this.def.firewall ? [] : spread(mine.filter((m) => !this.hasHole(m))), !this.def.firewall ? 'only once the defenders tighten the firewall' : whyHere('this segment already has a hole', 'every segment here already has a hole'), (m) => ({ at: m.id, seg: m.segs[0] }));
       offer('mutate', whole(true), '', () => { const k = this.clusterNodes(c).length; return { at: c.head, copies: k, cost: WG.SKILLS.mutate.cost + this.T.mutatePerCopy * k }; });
-      offer('recon', bySeg(coolest(ms).filter((m) => this.revealable(m.segs, true).some((t) => !this.isKnown(t)))), 'nothing new to find from here');
-      offer('scan', bySeg(coolest(ms).filter((m) => this.revealable(m.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)))), 'nothing new to scan from here');
+      offer('recon', spread(mine.filter((m) => this.revealable(m.segs, true).some((t) => !this.isKnown(t)))), whyHere('nothing new to find from here', 'nothing new to find from here'));
+      offer('scan', spread(mine.filter((m) => this.revealable(m.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)))), whyHere('nothing new to scan from here', 'nothing new to scan from here'));
       if (has('research')) {
         const sw = head && this.researchTarget(head), busy = this.pooledBusy();
         offer('research', sw && !busy ? [head] : [], busy ? busy.why : 'no unknown software in sight', () => ({ at: c.head, software: sw }));
       }
-      offer('board', ms.filter((m) => !m.board), 'already a message board');
+      offer('board', mine.filter((m) => !m.board), whyHere('already a message board', 'already a message board'));
       return out;
     }
 
@@ -770,7 +777,7 @@
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
         case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${this.T.fwHoleDays} days` };
         case 'credentials': return { title: 'Steal passwords', sub: 'log in to other machines' };
-        case 'mutate': return { title: 'Mutate', sub: o.copies > 1 ? `strands ${this.strandName(this.strandSeq)} + ${this.strandName(this.strandSeq + 1)} · ${o.copies} copies` : `new strand ${this.strandName(this.strandSeq)}` };
+        case 'mutate': return { title: 'Mutate', sub: o.copies > 1 ? `${this.strandName(this.strandSeq)} on ${Math.ceil(o.copies / 2)} machines · ${this.strandName(this.strandSeq + 1)} on ${Math.floor(o.copies / 2)}` : `new strand ${this.strandName(this.strandSeq)}` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
       }
       return { title: o.skill, sub: '' };

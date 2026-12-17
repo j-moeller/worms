@@ -203,7 +203,7 @@
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Mutate</b> splits a cluster into two new strands: an analysis then only catches one half. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a cluster only uses the holes it knows itself.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> copies that reach a message board form a <b>cluster</b>: they share what they know and their compute, and you set one compute level for all of them (Low, Medium, High). A copy without a board is a cluster of one. <b>Lie low</b> works per machine; a board that lies low breaks its cluster up until it is done.</p>
-          <p><b class="idea">Prompts.</b> A cluster that is waiting for you shows a bubble at its board for a moment, then a small brain badge. Tap any of its machines and pick any skill your worm has (if it can happen at several places, then tap the place on the map): it happens right away. Then the cluster recharges: it gathers the skill's cost from its compute before its next prompt; then the bubble comes back. Big skills need more compute in the cluster and recharge longer.</p>
+          <p><b class="idea">Prompts.</b> A cluster that is waiting for you shows a bubble at its board for a moment, then a small brain badge. Tap one of its machines and pick any skill your worm has: it happens right away, at that machine or for the whole cluster. An attack asks for its target: tap it on the map. Then the cluster recharges: it gathers the skill's cost from its compute before its next prompt; then the bubble comes back. Big skills need more compute in the cluster and recharge longer.</p>
           <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the six you start with makes your worm heavier: it heats up sooner and copies itself less reliably.</p>
           <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
@@ -1183,7 +1183,7 @@
     return outcome;
   }
 
-  /* a skill with several places (targets or members): pick the place on the map */
+  /* an attack (Exploit, Trick AI assistant): pick the target on the map, always, even if there is only one */
   function aimTargets(cid, skill) {
     const sim = G.sim, c = sim.ai.clusters[cid], out = new Map();
     if (!c || c.cool) return out;
@@ -1195,7 +1195,6 @@
     if (!c) return;
     const ts = aimTargets(c.id, skill);
     if (!ts.size) return;
-    if (ts.size === 1) { fire(c.id, [...ts.values()][0]); return; }
     closePanel();
     G.aim = { cid: c.id, skill };
     $('#game').classList.add('aiming');
@@ -1252,18 +1251,17 @@
   const optText = (sim, o) => (o.why ? { title: WG.SKILLS[o.skill].name, sub: o.why } : sim.describe(o));
 
   /* the LLM prompt: every skill the worm has, grouped by class, with its cost and the cluster's recharge time */
-  function promptOptions(sim, c) {
-    const opts = sim.options(c);
+  const AIMED = new Set(['exploit', 'prompt']);
+  function promptOptions(sim, c, here) {
+    const opts = sim.options(c, here); // skills at one machine act at this one
     G.promptOpts = opts;
     const rate = sim.pool(c);
-    // a skill with several places is one button; the place is picked on the map
+    // an attack is one button with all its targets; the target is picked on the map
     const items = [];
     opts.forEach((o, i) => {
-      if (o.why) { items.push([o, i]); return; }
-      const g = items.find(([x]) => x.skill === o.skill && !x.why);
-      if (!g) { items.push([o, i]); return; }
-      if (!g[0].aim) g[0] = Object.assign({}, g[0], { aim: o.skill, places: [g[0]] });
-      g[0].places.push(o);
+      if (o.why || !AIMED.has(o.skill)) { items.push([o, i]); return; }
+      const g = items.find(([x]) => x.aim === o.skill);
+      if (g) g[0].places.push(o); else items.push([Object.assign({}, o, { aim: o.skill, places: [o] }), i]);
     });
     return CLASS_ORDER.map((cl) => {
       const group = items.filter(([o]) => o.cls === cl);
@@ -1291,24 +1289,22 @@
     const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
     const c = G.isAI && active ? sim.clusterFor(n) : null;
     const waiting = c && !c.cool && sim.awake(c).length;
-    const prompt = waiting ? `<div class="prompt-box">${promptOptions(sim, c)}</div>` : '';
+    const prompt = waiting ? `<div class="prompt-box">${promptOptions(sim, c, n)}</div>` : '';
     // compute setting: one per cluster; a classic worm is locked at full power
     const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
     const current = c ? c.setting : 'high';
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>` : '';
     const size = c ? sim.clusterNodes(c).length : 0;
-    const strands = {};
-    if (c) for (const m of sim.clusterNodes(c)) strands[m.strand] = (strands[m.strand] || 0) + 1;
-    const cluster = c ? `<div class="meter"><div class="mrow"><span>Cluster</span><span class="mono">${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU</span></div>
-      <div class="mrow"><span>Strands</span><span class="mono">${Object.entries(strands).map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</span></div></div>${computeCtl}` : '';
+    const cluster = c ? `<div class="meter"><div class="mrow"><span>Cluster</span><span class="mono">${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU</span></div></div>${computeCtl}` : '';
     const lowLeft = c && sim.lyingLow(n) ? Math.ceil((n.lowUntil - sim.tick) / 24) : 0;
     const why = c && sim.skills.has('lieLow') ? sim.canLieLow(n) : 'n/a';
     const lieLow = c && sim.skills.has('lieLow') ? `<button class="btn low-btn" data-lielow="${n.id}" ${why ? 'disabled' : ''}>${I.lieLow ? `<svg viewBox="0 0 24 24" aria-hidden="true">${I.lieLow}</svg>` : ''}Lie low<small>${lowLeft ? `${lowLeft} d left` : why ? esc(why) : `${T.lieLowDays} d`}</small></button>` : '';
     return `<div class="phead"><h3>${shapeIcon(gn.icon, st.startsWith('captured') ? 'cap' : 'grey', 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
-      <p class="sub">${esc(n.t.name)}${active && n.strand ? ` · ${esc(n.strand)}` : ''}</p>
+      <p class="sub">${esc(n.t.name)}</p>
       ${prompt}
       ${cluster}
+      ${active && n.strand ? `<div class="meter"><div class="mrow"><span>Strand</span><span class="mono">${esc(n.strand)}</span></div></div>` : ''}
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         ${active ? `<div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>` : ''}</div>
       ${active ? `<div class="meter"><div class="mrow"><span>Heat</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>` : ''}

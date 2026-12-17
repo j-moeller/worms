@@ -353,19 +353,20 @@
     /** Board traffic makes heat, more the more compute it carries: copies send their share to the
      *  board, boards carry their whole network's traffic (more so the more they hold). */
     trafficNoise() {
-      const ai = this.ai, netCU = {}, enc = this.skills.has('encrypt') ? this.T.encryptNoise : 1;
+      const ai = this.ai, enc = this.skills.has('encrypt') ? this.T.encryptNoise : 1;
       for (const n of this.activeNodes()) {
         const b = ai.boardOf[n.id];
-        if (!b) continue;
-        const u = this.usedCU(n);
-        netCU[b] = (netCU[b] || 0) + u;
-        if (b !== n.id) this.heat(n, (this.T.commNoise * u * this.loadNoise * enc) / 24);
+        if (b && b !== n.id) this.heat(n, (this.T.commNoise * this.usedCU(n) * this.loadNoise * enc) / 24);
       }
+      // a cluster's board traffic is one load, shared equally by all its boards (§7.9.6)
       const found = this.def.stage >= STAGE.malicious ? 2 : 1;
-      for (const [id, cu] of Object.entries(netCU)) {
-        const b = this.nodes[id];
-        if (!this.active(b)) continue; // cleaned since the last sync
-        this.heat(b, (this.T.boardNoise * cu * (1 + 0.1 * b.knows.size) * found * this.loadNoise * enc) / 24);
+      for (const c of this.clusterList()) {
+        const boards = c.boards.map((id) => this.nodes[id]).filter((b) => this.active(b) && !this.lyingLow(b)); // cleaned since the last regroup
+        if (!boards.length) continue;
+        const cu = this.clusterNodes(c).reduce((s, m) => s + this.usedCU(m), 0);
+        const items = Math.max(...boards.map((b) => b.knows.size));
+        const load = this.T.boardNoise * cu * (1 + 0.1 * items) * found * this.loadNoise * enc;
+        for (const b of boards) this.heat(b, load / boards.length / 24);
       }
     }
 
@@ -882,7 +883,8 @@
       }
       const members = {};
       for (const n of this.activeNodes()) {
-        const bi = boards.findIndex((b) => b === n || this.canTalk(n, b));
+        let bi = boards.indexOf(n); // a board relays for itself
+        if (bi < 0) bi = boards.findIndex((b) => this.canTalk(n, b));
         if (bi < 0) {
           const cut = boards.find((b) => this.blocked(n, b));
           if (cut) ai.cutFrom[n.id] = cut.id;

@@ -866,14 +866,14 @@ This is the stealth-vs-compute trade-off. Low earns the least per day but the mo
   - Once per in-game day, every infected node that can reach a board **syncs** with it: it publishes what it knows and learns what the board knows. Any channel counts, under the normal reachability rules (§8.2).
   - Boards that can reach each other sync too.
 - **Risks:**
-  - **Being a board is risky in itself.** A board heats up every day, more so the more items (known exploits) it holds. A rich board is valuable and conspicuous (§8.4).
+  - **Being a board is risky in itself.** A board heats up every day, more so the more items (known exploits) it holds. A rich board is valuable and conspicuous (§8.4). Several boards in one cluster share this heat equally (§7.9.6).
   - Sync traffic adds noise on the board, and also at the `via` node for syncs across segments.
   - From *Malicious behaviour detected*, defenders recognise board traffic, and board heat doubles.
   - **Strict firewall rules:** two days after the alert reaches *Malicious behaviour detected*, the defenders block board traffic between segments (§7.15.3). A copy then only reaches boards in its own segment; board networks split up, and with them the compute bonus, the pooled compute for research, and the shared findings. Infecting machines across segments still works: the worm can still spread, it just cannot coordinate. *Exploit firewall* (§7.10) opens a hole for the copy's segment for 6 days.
 - **On the map:** every copy in a board network sends small green packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted green. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
   - Isolating a board cuts its part of the worm off from new findings and from the compute bonus.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
-- **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has grown too hot can lie low: it cools down slowly, but the traffic of its network keeps heating it. A *Demote board* option that wipes its contents is an open idea (§12).
+- **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous; a second board in it halves the heat per board. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has grown too hot can lie low: it cools down slowly, but the traffic of its network keeps heating it. A *Demote board* option that wipes its contents is an open idea (§12).
 - **Lesson:** decentralised malware (P2P botnets, dead drops) has no single point of failure, but coordination costs traffic, and both traffic and stored data can be detected.
 
 #### 7.9.4 Compute links (draft, idea in progress)
@@ -930,6 +930,7 @@ Edge devices such as printers, routers and smart TVs have little or no computing
   - with only one possible place the skill runs at once, without picking;
   - Mail to spam needs the mail server in the cluster, Steal passwords the AD server.
   - Heat lands on the member that acts. Research, Ticket flood and Mutate act for the whole cluster (Ticket flood heats every member).
+- **Board heat is shared.** A cluster's board traffic heats its boards as one load: the cluster's used CU × (1 + 0.1 per item it knows), divided equally among its boards that do not lie low (§8.4). Two boards each carry half; a cluster of one without a board has no board heat. Members still heat up with their own traffic to the board.
 - **Knowledge is shared at once** inside a cluster. A zero-day found with Research is known to the whole cluster; other clusters learn it when they merge with it. The parts of a split cluster keep what they knew.
 - When clusters merge, the larger cluster's prompt or recharge carries over. When one splits, every part keeps the recharge and gathers it with its own pool.
 
@@ -1335,7 +1336,8 @@ network heat         = noise × watch                                   // every
   recon +3 · scan +5 · admin +8 · fake logs +4 · ticket flood +10 per board copy
   exploit firewall +15 · mail to spam +40 · decoy +60                  (× noiseMul)
   board traffic      : copy 0.04 × used CU per day
-                       board 0.1 × CU of its whole network × (1 + 0.1 × items held) per day, ×2 from Malicious
+                       boards 0.1 × used CU of the cluster × (1 + 0.1 × items held) per day, ×2 from Malicious,
+                         split equally among the cluster's boards (§7.9.6)
                        encrypted traffic −40 %
 
 watch    = monitoringFactor[monitoring] × stageMul[stage] × (1.5 while the segment is watched)
@@ -1520,7 +1522,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Mutate (0.9) | 30 CU + 5 CU per member, from the cluster's pool; two new strands, divided evenly over the members |
 | Payload weight | 6 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |
-| Board traffic heat | Per day: copy 0.04 × its used CU; board 0.1 × its network's CU × (1 + 0.1 per item held), ×2 from *Malicious*; all × watch |
+| Board traffic heat | Per day: copy 0.04 × its used CU; boards 0.1 × their cluster's used CU × (1 + 0.1 per item held), ×2 from *Malicious*, split equally among the cluster's boards; all × watch |
 | Message board compute bonus | +5 % per other offspring in the same board network, max +100 % |
 | Stealth skills against the team | Decoy: inspections and analyses at half speed for 3 d; Ticket flood: running analyses −25 %; Mail to spam: no alert from heat for 5 d; Fake logs: −30 heat here |
 | Message-board sync | Once per day |

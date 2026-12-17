@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Node stats: suspicion, round 2</title>
+<style>
+  :root {
+    --bg: #0A0B0D; --surface: #121418; --surface-2: #1A1D23; --line: #2A2F38;
+    --text: #E8E6E3; --muted: #8B919C; --grey: #5B6270;
+    --blood: #D7263D; --blood-light: #FF4D5E; --poison: #4CE36B; --danger: #FFC233; --ice: #4FC3F7;
+    --orange: #FF6B2C; --idea: #D58CFF;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #050608; color: var(--text); font: 15px/1.45 var(--sans); padding: 20px; display: grid; gap: 20px; justify-content: center; }
+  .panel { width: 1600px; height: 900px; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 30px 34px; display: grid; grid-template-rows: auto 1fr; gap: 14px; overflow: hidden; }
+  header { display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
+  .num { font: 700 44px var(--mono); color: var(--grey); grid-row: span 2; }
+  h2 { font: 700 30px var(--sans); letter-spacing: -.01em; }
+  .idea { color: var(--muted); font-size: 17px; }
+  .body { display: grid; grid-template-columns: 1020px 1fr; gap: 28px; min-height: 0; }
+  .stage { width: 1020px; height: 714px; background: radial-gradient(ellipse at 50% 40%, #11141A, #0A0B0D 70%); border-radius: 14px; border: 1px solid #1C2027; }
+  aside { display: grid; align-content: start; gap: 10px; }
+  h3 { font: 700 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+  ul { list-style: none; padding: 0; display: grid; gap: 7px; }
+  .enc li { display: grid; grid-template-columns: 104px 1fr; gap: 10px; font-size: 14.5px; align-items: baseline; }
+  .enc b { font: 700 12.5px var(--mono); color: var(--text); text-transform: uppercase; letter-spacing: .04em; }
+  .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .sig li { padding-left: 22px; position: relative; font-size: 14.5px; }
+  .sig li::before { position: absolute; left: 0; top: 0; font: 700 15px var(--mono); }
+  .sig .pro::before { content: '+'; color: var(--poison); }
+  .sig .con::before { content: '−'; color: var(--blood-light); }
+  .sig .col::before { content: '●'; color: var(--idea); font-size: 11px; top: 3px; }
+  /* colour sheet */
+  .colours { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; align-content: start; }
+  .crow { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .chip { width: 64px; height: 46px; border-radius: 9px; }
+  .crow b { display: block; font-size: 16px; }
+  .crow span { color: var(--muted); font-size: 13.5px; }
+  .note { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 14.5px; }
+  .note b { color: var(--text); }
+  table { border-collapse: collapse; font: 13px var(--mono); width: 100%; }
+  td, th { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  svg text { font-family: var(--mono); }
+</style>
+</head>
+<body>
+<script src="../js/data.js"></script>
+<script src="../js/graph.js"></script>
+<script>
+(function () {
+  'use strict';
+  const C = { bg: '#0A0B0D', s1: '#121418', s2: '#1A1D23', line: '#2A2F38', text: '#E8E6E3', muted: '#8B919C', grey: '#5B6270',
+    blood: '#D7263D', bloodL: '#FF4D5E', capD: '#3A0F16', poison: '#4CE36B', danger: '#FFC233', ice: '#4FC3F7', orange: '#FF6B2C', idea: '#D58CFF', ideaD: '#2A1533' };
+  const S = 2.15;
+  /* the sample network: suspicion from calm (8 %) to critical (91 %); prompts wait at the boards of clusters A and C */
+  const N = [
+    { id: 'lap-01', icon: 'laptop', cu: 4, sus: 8, cl: 'A', x: 165, y: 255 },
+    { id: 'git-01', icon: 'server1', cu: 8, sus: 62, cl: 'A', board: true, prompt: true, x: 375, y: 165 },
+    { id: 'prn-01', icon: 'printer', cu: 1, sus: 76, cl: 'A', low: true, x: 255, y: 480 },
+    { id: 'rt-02', icon: 'router', cu: 2, sus: 35, cl: 'C', prompt: true, x: 545, y: 365 },
+    { id: 'gpu-01', icon: 'server3', cu: 32, sus: 91, cl: 'B', board: true, x: 765, y: 200 },
+    { id: 'db-01', icon: 'server2', cu: 16, sus: 48, cl: 'B', x: 860, y: 480 },
+    { id: 'pc-04', icon: 'laptop', cu: 4, clean: true, x: 560, y: 585 },
+  ];
+  const byId = Object.fromEntries(N.map((n) => [n.id, n]));
+  const EDGES = [['lap-01', 'git-01'], ['git-01', 'prn-01'], ['lap-01', 'prn-01'], ['gpu-01', 'db-01'], ['git-01', 'rt-02'], ['rt-02', 'gpu-01'], ['rt-02', 'pc-04'], ['pc-04', 'db-01']];
+  const sh = (n) => WG.shapeOf(n.icon);
+  const R = (n) => sh(n).r * S;
+  const f1 = (v) => (+v).toFixed(1);
+  let uid = 0;
+  function icon(n, o = {}) {
+    const s = sh(n), k = s.scale * S, id = 'cp' + ++uid, h = (s.bottom - s.top + 2) * (o.frac || 0);
+    return `<g transform="translate(${n.x} ${n.y}) scale(${f1(k)})"${o.op != null ? ` opacity="${o.op}"` : ''}>
+      <clipPath id="${id}"><path d="${s.sil}"/></clipPath><path d="${s.sil}" fill="${o.body}"/>
+      ${o.frac ? `<rect clip-path="url(#${id})" x="${-s.ext}" y="${f1(s.bottom + 1 - h)}" width="${2 * s.ext}" height="${f1(h)}" fill="${o.fill}"/>` : ''}
+      <path d="${s.line}" fill="none" stroke="${o.outline}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${s.detail}" fill="none" stroke="${o.detail}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  }
+  const infected = (n, o = {}) => icon(n, Object.assign({ body: C.capD, outline: C.bloodL, detail: 'rgba(255,255,255,.45)' }, o));
+  const clean = (n) => icon(n, { body: C.s2, outline: '#6A717D', detail: '#4F5663' });
+  function arc(cx, cy, r, a0, a1, color, w, extra = '') {
+    if (a1 - a0 >= 359.9) return `<circle cx="${cx}" cy="${cy}" r="${f1(r)}" fill="none" stroke="${color}" stroke-width="${w}" ${extra}/>`;
+    const p = (a) => [cx + r * Math.sin((a * Math.PI) / 180), cy - r * Math.cos((a * Math.PI) / 180)];
+    const [x0, y0] = p(a0), [x1, y1] = p(a1);
+    return `<path d="M${f1(x0)} ${f1(y0)}A${f1(r)} ${f1(r)} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" ${extra}/>`;
+  }
+  const GL = {
+    brain: { d: 'M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1', stroke: true },
+    moon: { d: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z' },
+  };
+  const glyph = (name, x, y, size, color, sw = 2.2) => { const g = GL[name]; return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(size / 24).toFixed(3)}) translate(-12 -12)"><path d="${g.d}" ${g.stroke ? `fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"` : `fill="${color}"`}/></g>`; };
+  const prompt = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${C.ideaD}" stroke="${C.idea}" stroke-width="2.4"/>${glyph('brain', x, y + 0.5, r * 1.25, C.idea, 2.6)}`;
+  const moon = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${C.bg}" stroke="${C.ice}" stroke-width="2"/>${glyph('moon', x, y, r * 1.2, C.ice)}`;
+  // a message board wears a small mast on its top left: part of the machine, not a badge
+  function mast(n) {
+    const s = sh(n), top = n.y + s.top * s.scale * S, x = n.x - R(n) * 0.78;
+    return `<line x1="${f1(x)}" y1="${f1(top)}" x2="${f1(x)}" y2="${f1(top - 15)}" stroke="${C.bloodL}" stroke-width="3" stroke-linecap="round"/><circle cx="${f1(x)}" cy="${f1(top - 18)}" r="3.6" fill="${C.bloodL}"/>`
+      + arc(x, top - 18, 8, -55, 55, C.bloodL, 2.2) + arc(x, top - 18, 13.5, -50, 50, C.bloodL, 2.2, 'opacity=".6"');
+  }
+  // suspicion colour: quiet grey → amber → orange. Never red: red means “yours”.
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  function ramp(stops, t) {
+    t = Math.max(0, Math.min(1, t));
+    for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const [t0, c0] = stops[i - 1], [t1, c1] = stops[i], u = (t - t0) / (t1 - t0), a = hex(c0), b = hex(c1); return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * u)).join(',')})`; }
+    return stops[stops.length - 1][1];
+  }
+  const SUS = [[0, '#7D8390'], [0.4, '#FFC233'], [1, '#FF6B2C']];
+  const sc = (n) => ramp(SUS, n.sus / 100);
+  const label = (n, dy) => `<text x="${n.x}" y="${f1(n.y + dy)}" text-anchor="middle" font-size="17" font-weight="600" fill="${n.clean ? C.grey : C.text}" stroke="${C.bg}" stroke-width="4" paint-order="stroke">${n.id}</text>`;
+  const truth = (n, dy) => `<text x="${n.x}" y="${f1(n.y + dy)}" text-anchor="middle" font-size="12.5" fill="#59606C" stroke="#0B0D10" stroke-width="4" paint-order="stroke">${n.clean ? 'clean' : `suspicion ${n.sus} %${n.low ? ' · lying low' : ''}`}</text>`;
+  const edges = () => EDGES.map(([a, b]) => { const p = byId[a], q = byId[b], same = !p.clean && !q.clean && p.cl === q.cl; return `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${same ? '#6A2530' : '#262A32'}" stroke-width="${same ? 3 : 2}" stroke-linecap="round"/>`; }).join('');
+
+  // every concept shares the same quiet status layer; only suspicion changes
+  function machine(n, c) {
+    const r = R(n), dy = c.dy || 30;
+    if (n.clean) return clean(n) + label(n, r + dy) + truth(n, r + dy + 18);
+    let s = c.under ? c.under(n) : '';
+    s += infected(n, Object.assign({ op: n.low ? 0.6 : 1 }, c.icon ? c.icon(n) : {}));
+    if (n.board) s += mast(n);
+    s += c.over ? c.over(n) : '';
+    if (n.prompt) s += prompt(n.x + r * 0.95, n.y - r * 0.95, 15);
+    if (n.low) s += moon(n.x - r * 0.95, n.y + r * 0.85, 13);
+    return s + label(n, r + dy) + truth(n, r + dy + 18);
+  }
+
+  const CONCEPTS = [
+    {
+      title: 'Stealth marks', idea: 'The language of stealth games: nothing while nobody cares, a “?” once they wonder, a “!” when they are about to act.',
+      over(n) {
+        const t = n.sus / 100, r = R(n), y = n.y - r - 16;
+        if (t < 0.4) return '';
+        const ch = t < 0.7 ? '?' : '!', col = sc(n);
+        return `<g opacity="${n.low ? 0.55 : 1}"><text x="${n.x}" y="${f1(y)}" text-anchor="middle" font-size="${t < 0.7 ? 34 : 40}" font-weight="900" fill="${col}" stroke="${C.bg}" stroke-width="6" paint-order="stroke" font-family="Inter, system-ui, sans-serif">${ch}</text></g>`;
+      },
+      enc: [['Suspicion', '<span class="sw" style="background:#FFC233"></span>Nothing below 40 % · <b style="color:#FFC233">?</b> from 40 % · <b style="color:#FF6B2C">!</b> from 70 %'], ['Always', 'Red icon = yours, shape = type, size = compute; purple brain where a cluster waits for a prompt'], ['If it applies', 'Mast on a message board, moon while lying low'], ['On tap', 'Exact %, setting, cluster']],
+      sig: [['pro', 'Everybody knows this from stealth games: “?” means someone noticed, “!” means act now.'], ['pro', 'Calm machines carry nothing: the map stays clean until something matters.'], ['con', 'Only three steps: 45 % and 65 % look the same; the menu has to carry the exact value.']],
+    },
+    {
+      title: 'Watching eye', idea: 'Suspicion is how hard the defenders look at a machine: an eye that opens. It also replaces today’s “watched segment” eye.',
+      over(n) {
+        const t = n.sus / 100, r = R(n), x = n.x, y = n.y - r - 20, col = sc(n);
+        if (t < 0.15) return '';
+        const h = 2 + 11 * t, ir = Math.min(h - 0.5, 6.5);
+        let s = `<g opacity="${n.low ? 0.55 : 1}"><path d="M${x - 19} ${y}Q${x} ${f1(y - 2 * h)} ${x + 19} ${y}Q${x} ${f1(y + 2 * h)} ${x - 19} ${y}Z" fill="${C.bg}" stroke="${col}" stroke-width="2.6" stroke-linejoin="round"/>`;
+        s += `<circle cx="${x}" cy="${y}" r="${f1(ir)}" fill="${col}"/><circle cx="${x}" cy="${y}" r="${f1(ir * 0.38)}" fill="${C.bg}"/>`;
+        if (t >= 0.85) s += `<circle cx="${x}" cy="${y}" r="26" fill="${col}" opacity=".16"/>`;
+        return s + '</g>';
+      },
+      enc: [['Suspicion', '<span class="sw" style="background:linear-gradient(90deg,#7D8390,#FFC233,#FF6B2C)"></span>An eye above the machine opens from a slit to wide; grey → amber → orange'], ['Always', 'Red icon = yours, shape = type, size = compute; purple brain for a waiting prompt'], ['If it applies', 'Mast on a board, moon while lying low'], ['On tap', 'Exact %, setting, cluster']],
+      sig: [['pro', 'The symbol is the mechanic: suspicion = how closely they are looking.'], ['pro', 'One glyph, continuous: 35 % and 62 % look different.'], ['con', 'Lid sizes are subtle at phone size; the colour does most of the work.']],
+    },
+    {
+      title: 'Closing in', idea: 'Four brackets close in on a machine as suspicion grows. At 100 % they lock on: the machine is taken offline.',
+      under(n) {
+        const t = n.sus / 100, r = R(n), col = sc(n);
+        if (t < 0.15) return '';
+        const d = r + 8 + (1 - t) * 30, L = 14;
+        const c = (sx, sy) => `<path d="M${f1(n.x + sx * d)} ${f1(n.y + sy * (d - L))}V${f1(n.y + sy * d)}H${f1(n.x + sx * (d - L))}" fill="none" stroke="${col}" stroke-width="${f1(2 + 2 * t)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        return `<g opacity="${f1((n.low ? 0.5 : 1) * (0.35 + 0.65 * t))}">${c(-1, -1)}${c(1, -1)}${c(1, 1)}${c(-1, 1)}</g>`;
+      },
+      dy: 34,
+      enc: [['Suspicion', '<span class="sw" style="background:linear-gradient(90deg,#7D8390,#FFC233,#FF6B2C)"></span>Corner brackets move in, thicken and turn orange'], ['Always', 'Red icon = yours, shape = type, size = compute; purple brain for a waiting prompt'], ['If it applies', 'Mast on a board, moon while lying low'], ['On tap', 'Exact %, setting, cluster']],
+      sig: [['pro', 'Reads as “they are zeroing in”: urgency without a number.'], ['pro', 'Frames the machine instead of covering it.'], ['con', 'Brackets look like a selection: the selected machine needs another style.']],
+    },
+    {
+      title: 'Spotlight', idea: 'Your machines sit in the dark. Suspicion puts them in a spotlight: the more suspicious, the brighter the light around them.',
+      under(n) {
+        const t = n.sus / 100, r = R(n), id = 'g' + ++uid, col = sc(n);
+        if (t < 0.1) return '';
+        return `<radialGradient id="${id}"><stop offset="0" stop-color="${col}" stop-opacity="${f1(0.15 + 0.55 * t)}"/><stop offset=".6" stop-color="${col}" stop-opacity="${f1(0.08 + 0.25 * t)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>
+          <circle cx="${n.x}" cy="${n.y}" r="${f1(r * (1.4 + 0.9 * t))}" fill="url(#${id})" opacity="${n.low ? 0.6 : 1}"/>`;
+      },
+      icon: (n) => ({ op: (n.low ? 0.6 : 1) * (0.55 + 0.45 * n.sus / 100) }),
+      enc: [['Suspicion', '<span class="sw" style="background:linear-gradient(90deg,#7D8390,#FFC233,#FF6B2C)"></span>A pool of light around the machine; calm machines stay dim'], ['Always', 'Red icon = yours, shape = type, size = compute; purple brain for a waiting prompt'], ['If it applies', 'Mast on a board, moon while lying low'], ['On tap', 'Exact %, setting, cluster']],
+      sig: [['pro', 'Strong and wordless: suspicious machines are literally in the spotlight, the eye goes there first.'], ['pro', 'No extra glyph at all.'], ['con', 'Brightness is hard to compare (50 % vs 60 %), and glow costs performance on phones.']],
+    },
+    {
+      title: 'One ring', idea: 'A single thin ring fills clockwise with suspicion. The compute setting moves into the menu, so this is the only ring.',
+      under(n) {
+        const t = n.sus / 100, r = R(n) + 12;
+        if (t < 0.05) return '';
+        return `<g opacity="${n.low ? 0.55 : 1}">${arc(n.x, n.y, r, 0, 360, '#1E2229', 4.5)}${arc(n.x, n.y, r, 0, t * 360, sc(n), 4.5)}</g>`;
+      },
+      dy: 36,
+      enc: [['Suspicion', '<span class="sw" style="background:linear-gradient(90deg,#7D8390,#FFC233,#FF6B2C)"></span>Thin ring, 0–100 %, grey → amber → orange'], ['Always', 'Red icon = yours, shape = type, size = compute; purple brain for a waiting prompt'], ['If it applies', 'Mast on a board, moon while lying low'], ['On tap', 'Exact %, setting, cluster']],
+      sig: [['pro', 'Precise and familiar: every value can be compared at a glance.'], ['pro', 'One element per machine.'], ['con', 'A ring reads as “progress”, not as “danger”: colour has to say it.']],
+    },
+    {
+      title: 'Rising tide', idea: 'Nothing outside the icon: it fills from the bottom with amber, then orange. The red outline still says “yours”.',
+      icon: (n) => ({ frac: n.sus / 100, fill: sc(n) }),
+      enc: [['Suspicion', '<span class="sw" style="background:linear-gradient(90deg,#FFC233,#FF6B2C)"></span>The icon fills up: amber → orange'], ['Always', 'Red outline = yours, shape = type, size = compute; purple brain for a waiting prompt'], ['If it applies', 'Mast on a board, moon while lying low'], ['On tap', 'Exact %, setting, cluster']],
+      sig: [['pro', 'The smallest footprint: nothing is added around the machine.'], ['pro', 'Continuous and easy to compare between big machines.'], ['con', 'Small icons (printers, routers) show little fill, and a full icon hides its details.']],
+    },
+  ];
+
+  function stage(c) { uid = 0; return `<svg class="stage" viewBox="0 0 1000 700">${`<g>${edges()}</g>`}${N.map((n) => machine(n, c)).join('')}</svg>`; }
+  const li = (rows) => rows.map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
+  const sig = (rows) => rows.map(([k, v]) => `<li class="${k}">${v}</li>`).join('');
+  let html = `<section class="panel" id="c00"><header><span class="num">00</span><h2>What the map shows</h2><p class="idea">Show what decides the next move; leave the rest to a tap. Heat is now <b>suspicion</b>: how close the defenders are to noticing a machine.</p></header>
+    <div class="body" style="grid-template-columns: 1fr 1fr"><div style="display:grid;gap:12px;align-content:start">
+      <div class="note"><h3 style="margin:0 0 8px">Always, at a glance</h3><b>Yours or not</b>: red icon or grey.<br><b>What it is</b>: icon shape; its size and stacked boxes say how much compute it has.<br><b>Suspicion</b>: the one stat that can cost you the machine. Every concept shows it differently.<br><b>A waiting prompt</b>: purple brain, at the cluster’s board. The only call to action.</div>
+      <div class="note"><h3 style="margin:0 0 8px">Only when it applies</h3><b>Lying low</b>: small moon, the machine dims.<br><b>Message board</b>: a small mast on the machine, part of the device instead of a badge.</div>
+      <div class="note"><h3 style="margin:0 0 8px">On tap</h3>Exact suspicion %, compute setting and CU, strand. Its <b>cluster</b> stays bright and the rest of the map dims (as today).</div>
+      <div class="note"><h3 style="margin:0 0 8px">Dropped from the map</h3>Setting ring, CU numbers, cluster letters and colours.</div></div>
+    <div style="display:grid;gap:12px;align-content:start">
+      <div class="crow"><div class="chip" style="background:linear-gradient(90deg,#7D8390,#FFC233,#FF6B2C)"></div><div><b>Suspicion · grey → amber → orange</b><span>Caution growing into alarm. Never red: red means “yours”, so a suspicious machine must not look “more infected”.</span></div></div>
+      <div class="crow"><div class="chip" style="background:#D7263D"></div><div><b>Red · yours</b><span>Only ownership. The links of one cluster are a darker red.</span></div></div>
+      <div class="crow"><div class="chip" style="background:#D58CFF"></div><div><b>Purple · the AI waits for you</b><span>Attention, not danger. One place per cluster.</span></div></div>
+      <div class="crow"><div class="chip" style="background:#4FC3F7"></div><div><b>Ice blue · lying low</b><span>Calm and frozen: the machine is hiding.</span></div></div>
+      <h3>The sample network (same in every concept)</h3>
+      <table><tr><th>Machine</th><th>Suspicion</th><th>Status</th><th>Cluster</th></tr>
+      ${N.filter((n) => !n.clean).map((n) => `<tr><td>${n.id}</td><td>${n.sus} %</td><td>${[n.prompt ? 'prompt' : '', n.board ? 'board' : '', n.low ? 'lying low' : ''].filter(Boolean).join(', ') || '—'}</td><td>${n.cl}</td></tr>`).join('')}</table></div></div></section>`;
+  CONCEPTS.forEach((c, i) => {
+    const k = String(i + 1).padStart(2, '0');
+    html += `<section class="panel" id="c${k}"><header><span class="num">${k}</span><h2>${c.title}</h2><p class="idea">${c.idea}</p></header>
+      <div class="body">${stage(c)}<aside><h3>Encoding</h3><ul class="enc">${li(c.enc)}</ul><h3>What it signals</h3><ul class="sig">${sig(c.sig)}</ul></aside></div></section>`;
+  });
+  document.body.insertAdjacentHTML('beforeend', html);
+})();
+</script>
+</body>
+</html>

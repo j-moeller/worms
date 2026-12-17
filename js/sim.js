@@ -385,8 +385,8 @@
       this.drop(n);
       n.infection = 'isolated'; n.inspect = 0;
       for (const m of Object.values(this.nodes)) if (m !== n && n.home && m.home === n.home) m.watchedUntil = this.tick + this.T.watchDays * 24;
-      this.event(`${n.id} got too hot: the defenders took it offline to inspect it.`, 'detect');
-      this.card('detect', 'Taken offline', 'This machine got too hot: the defenders shut it down to inspect it, and the copy on it is lost. Its segment is watched for a few days. Only lying low cools a machine down.');
+      this.event(`${n.id} drew too much suspicion: the defenders took it offline to inspect it.`, 'detect');
+      this.card('detect', 'Taken offline', 'This machine drew too much suspicion: the defenders shut it down to inspect it, and the copy on it is lost. Its segment is watched for a few days. Only lying low lowers suspicion.');
       if (strand && !this.def.analyses[strand] && !this.def.reversed.has(strand)) {
         this.def.analyses[strand] = { phase: 'inspect', p: 0, seg: n.home };
         this.event(`The defenders started to analyse strand ${strand}.`, 'state');
@@ -473,7 +473,7 @@
       if (i <= d.stage) return;
       d.stage = i;
       this.event(`Alert: ${WG.STAGE_NAMES[i]}.`, 'state');
-      if (i === STAGE.suspicious) this.card('weird', 'Suspicion raised', 'Users reported slow machines and odd traffic, and IT is looking into it. Machines heat up faster from now on. The alert never goes back down.');
+      if (i === STAGE.suspicious) this.card('weird', 'Suspicion raised', 'Users reported slow machines and odd traffic, and IT is looking into it. Machines draw suspicion faster from now on. The alert never goes back down.');
       if (i === STAGE.malicious) {
         d.found = true;
         d.firewallAt = this.tick + this.T.firewallDelayDays * 24;
@@ -770,8 +770,8 @@
         case 'scan': return { title: 'Discover vulnerabilities', sub: `from ${o.at}` };
         case 'board': return { title: 'Promote to message board', sub: `${o.at}` };
         case 'autonomous': return { title: 'Spread on its own', sub: `${o.at}, like a classic worm` };
-        case 'admin': return { title: 'Become admin', sub: `${o.at}: half the heat from computing` };
-        case 'fakeLogs': return { title: 'Fake logs', sub: `heat −${this.T.fakeLogsHeat} on ${o.at}` };
+        case 'admin': return { title: 'Become admin', sub: `${o.at}: half the suspicion from computing` };
+        case 'fakeLogs': return { title: 'Fake logs', sub: `suspicion −${this.T.fakeLogsHeat} on ${o.at}` };
         case 'decoy': return { title: 'Decoy', sub: `slow the defenders, sacrifice ${o.at}` };
         case 'ticketFlood': return { title: 'Ticket flood', sub: 'analyses set back' };
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };

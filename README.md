@@ -47,10 +47,10 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
   Every other skill happens at once, at the machine whose menu is open (e.g. *Message board*, *Discover vulnerabilities*) or for the whole cluster (*Mutate*, *Research*); a machine's menu shows its one strand.
   Message boards (knowledge sharing + compute bonus + board risk), autonomous spreading, tricking AI assistants via mail,
   decoy, ticket flood, mail to spam, become admin and fake logs, encrypted board traffic, stolen passwords, *Mutate* (two new strands for a cluster), research of new zero-days.
-- **Heat** per machine that runs the worm: compute (intensity of the setting, machine size), network activity (exploits, recon, mail, board traffic)
-  and how closely it is watched (machine type, alert stage, a watched segment) fill it. Only the *Lie low* action cools it. A full bar takes the machine
+- **Suspicion** per machine that runs the worm (called heat in the code and DESIGN.md): compute (intensity of the setting, machine size), network activity (exploits, recon, mail, board traffic)
+  and how closely it is watched (machine type, alert stage, a watched segment) fill it. Only the *Lie low* action lowers it. A full bar takes the machine
   offline for inspection: the copy is lost, and the defenders start to analyse its **strand**. When that countdown runs out, every copy of the
-  strand is deleted. *Mutate* splits a cluster into two new strands before that, so one analysis only catches half of it. Worm levels have one strand and their own, gentler heat scale.
+  strand is deleted. *Mutate* splits a cluster into two new strands before that, so one analysis only catches half of it. Worm levels have one strand and their own, gentler suspicion scale.
 - An **alert value** only rises (heat, machines taken offline, worms found, strands analysed) and sets five stages: Normal activity,
   Suspicion raised, Malicious behaviour detected (CVE timers start, firewall), Alert (non-essential hops, mail server offline, password reset,
   faster patches), Ultima ratio (segments where the worm was found shut down). CVE timers per vulnerability with patch rollout by cadence; n-days.

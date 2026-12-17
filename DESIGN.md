@@ -7,6 +7,7 @@
 > - A single machine can only **lie low**. A board that lies low stops relaying, so its cluster breaks up until it is done.
 > - **Mutate** (was Recode) gives the whole cluster **two new strands**, divided over its machines. One analysis can then only wipe out half of the cluster.
 > - Firewalls, closed hops and machines taken offline split clusters; several boards keep a cluster together.
+> - **Heat is called suspicion** in the game (menus, help, skill texts): how close the defenders are to noticing a machine. The rules are unchanged; this document and the code still call the value *heat* (§8.4).
 >
 > **In 0.8: heat, alert stages and strands** (§7.9.1, §7.9.5, §7.15, §8.4)
 > - **Heat per machine** replaces suspicion and the daily checks. Every machine that runs the worm has a heat bar. Compute, network activity and how closely the machine is watched fill it; only **Lie low** cools it, slowly. A full bar: the machine is **taken offline** for inspection, and the copy on it is lost.
@@ -1321,9 +1322,9 @@ p     = v.reliability × AI bonus (§7.9)
 - **Invalid attempts** (wrong software, blocked channel) still create **noise on the source node**. This is blind scanning.
 - **Roles** (§7.4.2) create extra attempts that don't need a vulnerability: `credentials`, `deployment` and `supplyChain`.
 
-### 8.4 Heat
+### 8.4 Heat (shown as *suspicion*)
 
-Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the red fill of its icon. Heat only goes down while the copy runs the *Lie low* action (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
+Players see this value as **suspicion**, never as heat (0.9). Every machine that runs a copy has a **heat** bar (0–100 %), drawn as the red fill of its icon. Heat only goes down while the copy runs the *Lie low* action (or with *Fake logs*). At 100 % the machine is taken offline (§7.15.2).
 
 ```
 compute heat per day = 2.5 × √CU × intensity[setting] × watch × noiseMul × (0.5 on admin machines)

@@ -206,6 +206,10 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd.waits .badge.brn { display: block; } .nd .badge.brn circle { fill: var(--idea-dark); stroke: var(--idea); stroke-width: 1.4; } .nd .badge.brn path { stroke: #D58CFF; stroke-width: 4.5; }
 .nd.admin .badge.adm { display: block; } .nd .badge.adm circle { fill: var(--cap-light); } .nd .badge.adm path { fill: #0A0B0D; stroke: none; }
 .nd.board .badge.brd { display: block; } .nd .badge.brd circle { fill: var(--cap-light); } .nd .badge.brd path { stroke: #0A0B0D; }
+.nd.low .badge.low { display: block; } .nd .badge.low circle { fill: var(--bg); stroke: var(--ice); stroke-width: 1.4; } .nd .badge.low path { fill: var(--ice); stroke: none; }
+/* clusters (§7.9.6): the open machine's cluster stands out, the rest of the map dims */
+.game.clview .nd:not(.clm):not(.sel) { opacity: .38; }
+.game.clview #bubbles .bubble:not(.open) { opacity: .5; }
 /* firewall: a shield on routers while the strict rules are up (dashed while a hole is open) */
 .nd.fw .badge.fwb { display: block; }
 .nd .badge.fwb circle { fill: var(--ice); }
@@ -288,6 +292,9 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .seg-ctl button[aria-pressed="true"] { background: var(--cap-light); color: #0A0B0D; }
 .seg-ctl.locked button { cursor: not-allowed; }
 .seg-ctl.locked button:not([aria-pressed="true"]) { opacity: .45; }
+.low-btn { width: 100%; justify-content: flex-start; }
+.low-btn svg { fill: var(--ice); stroke: none; }
+.low-btn small { margin-left: auto; color: var(--muted); font: 500 12px var(--mono); }
 .stack { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font: 11px var(--mono); padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); }
 .chip.vuln { border-color: var(--blood-dark); color: var(--blood-light); }

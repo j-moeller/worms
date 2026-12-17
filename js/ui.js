@@ -200,10 +200,10 @@
         if (p === 'how') page('How to play', `
           <div class="legend-block">${legendHtml()}</div>
           <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b>fill</b> of a machine shows how much of its compute your worm uses. The <b>ring</b> around a machine is its heat: <span class="poison">green</span>, <span class="danger">yellow</span>, <span class="blood">red</span>. Computing heats a machine up, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the ring is full, the defenders take the machine offline and the copy on it is lost. Only <b>Lie low</b> cools a machine down. An <span class="danger">eye</span> marks a watched segment: it heats up faster.</p>
-          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Recode</b> turns a copy into a new strand. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
-          <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a copy only uses the holes it knows itself; message boards share them between copies once a day.</p>
-          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> set each copy's compute there (Low, Medium, High).</p>
-          <p><b class="idea">Prompts.</b> A copy that is waiting for you shows a bubble for a moment, then a small brain badge. Tap it and pick any skill your worm has (for Exploit, then tap the target machine): it happens right away. Then the copy recharges: it gathers the skill's cost in compute (strong machines and high settings are faster) before its next prompt; then the bubble comes back. Big skills, long recharge.</p>
+          <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Recode</b> turns a cluster into a new strand. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
+          <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a cluster only uses the holes it knows itself.</p>
+          <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> copies that reach a message board form a <b>cluster</b>: they share what they know and their compute, and you set one compute level for all of them (Low, Medium, High). A copy without a board is a cluster of one. <b>Lie low</b> works per machine; a board that lies low breaks its cluster up until it is done.</p>
+          <p><b class="idea">Prompts.</b> A cluster that is waiting for you shows a bubble at its board for a moment, then a small brain badge. Tap any of its machines and pick any skill your worm has (if it can happen at several places, then tap the place on the map): it happens right away. Then the cluster recharges: it gathers the skill's cost from its compute before its next prompt; then the bubble comes back. Big skills need more compute in the cluster and recharge longer.</p>
           <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the six you start with makes your worm heavier: it heats up sooner and copies itself less reliably.</p>
           <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
@@ -427,6 +427,7 @@
         <g class="badge wat" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z"/></g>
         <g class="badge brn" transform="translate(${(sh.r * 0.85 + 15).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path transform="translate(-4.8 -4.6) scale(.4)" d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
         <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
+        <g class="badge low" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle r="7"/><path transform="translate(-5.4 -5.4) scale(.45)" d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></g>
         <g class="badge adm" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 3l-.8-5.2 2.6 1.9L0-4l2.2 3.7 2.6-1.9L4 3z"/></g>
         <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
         ${gn.isRouter ? `<g class="badge fwb" transform="translate(${(-sh.r * 0.95).toFixed(1)} ${(sh.r * 0.8).toFixed(1)})"><circle r="9"/><path d="M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z"/></g>` : ''}
@@ -486,7 +487,8 @@
       det.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'defense' }); } };
       const panel = $('#panel');
       on(panel, '[data-pclose]', 'click', () => closePanel());
-      on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node]; if (n && G.sim.active(n)) n.setting = b.dataset.set; renderPanel(true); });
+      on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node], c = n && G.sim.active(n) && G.sim.clusterFor(n); if (c) G.sim.setSetting(c.id, b.dataset.set); renderPanel(true); });
+      on(panel, '[data-lielow]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.lielow]; if (n && G.sim.lieLow(n)) { pop(n.id, 'hush'); renderPanel(true); } });
       on(panel, '[data-opt]', 'click', (b) => runSkill(+b.dataset.opt));
       on(panel, '[data-aim]', 'click', (b) => startAim(b.dataset.aim));
       panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
@@ -613,7 +615,7 @@
       G.lastStage = d.stage;
     }
 
-    if (G.aim) { G.aimSet = aimTargets(G.aim.id, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
+    if (G.aim) { G.aimSet = aimTargets(G.aim.cid, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
     const known = wormKnows(sim);
     watchFx(sim);
     renderCves(sim, known);
@@ -700,6 +702,10 @@
 
   function renderGraph(known) {
     const sim = G.sim;
+    // the open machine's cluster: its members stand out, the rest of the map dims
+    const pn = G.panel && G.panel.mode === 'node' && sim.ai ? sim.nodes[G.panel.id] : null;
+    const view = pn && sim.active(pn) && !G.aim ? sim.ai.clusterOf[pn.id] : null;
+    $('#game').classList.toggle('clview', !!view);
     for (const g of app.querySelectorAll('#graph [data-node]')) {
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
@@ -707,9 +713,11 @@
       const s = st === 'unknown' || !sim.active(n) ? 0 : Math.min(100, n.heat);
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = sim.active(n) && sim.watched(n) ? ' watched' : '';
-      const waits = sim.ai && sim.active(n) && !n.cool && waitsBadge(n) ? ' waits' : '';
-      const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : n.id === G.aim.id ? ' aim-src' : '') : '';
-      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}`;
+      const waits = sim.ai && sim.active(n) && waitsBadge(n) ? ' waits' : '';
+      const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : sim.ai.clusterOf[n.id] === G.aim.cid ? ' aim-src' : '') : '';
+      const clm = view && sim.active(n) && sim.ai.clusterOf[n.id] === view ? ' clm' : '';
+      const low = sim.ai && sim.active(n) && sim.lyingLow(n) ? ' low' : '';
+      const cls = `nd ${st}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // compute fill: share of this machine's own capacity in use
       const frac = st.startsWith('captured') && n.cu > 0 ? Math.min(1, sim.usedCU(n) / n.cu) : 0;
@@ -1145,37 +1153,43 @@
     return { bx: +bx.toFixed(1), by: +by.toFixed(1), tail };
   }
 
-  /* the player picked a skill: it takes effect right away, then the copy recharges */
+  /* the player picked a skill: it takes effect right away, then the cluster recharges */
+  const openCluster = () => (G && G.panel && G.panel.mode === 'node' && G.sim.ai ? G.sim.clusterFor(G.sim.nodes[G.panel.id]) : null);
   function runSkill(i) {
-    if (!G || !G.panel || G.panel.mode !== 'node') return;
-    const id = G.panel.id, o = G.promptOpts[i];
-    const n = G.sim.nodes[id];
-    if (!n || !G.sim.active(n) || n.cool) return;
-    const sim = G.sim, before = sim.ai && o ? { known: new Set(sim.ai.known), scanned: new Set(sim.ai.scanned) } : null;
-    const outcome = o && sim.assign(id, o);
-    if (!outcome) return;
+    const c = openCluster(), o = G && G.promptOpts[i];
+    if (!c || c.cool || !o) return;
+    fire(c.id, o);
+  }
+  function fire(cid, o) {
+    const sim = G.sim, before = { known: new Set(sim.ai.known), scanned: new Set(sim.ai.scanned) };
+    const src = o.src || o.at;
+    const outcome = sim.assign(cid, o);
+    if (!outcome) return null;
     closePanel();
-    if (outcome === 'failed' || outcome === 'gone') pop(id, 'fail');
-    if (o.skill === 'lieLow') pop(id, 'hush');
-    if (before && o.skill === 'recon') radarFx(id, [...sim.ai.known].filter((x) => !before.known.has(x)));
-    if (before && o.skill === 'scan') probeFx(id, [...sim.ai.scanned].filter((x) => !before.scanned.has(x) && x !== id));
+    if (outcome === 'failed' || outcome === 'gone') pop(src, 'fail');
+    if (outcome === 'infected' && o.target) G.playerCap = o.target; // your own pick: a stronger hit
+    if (outcome === 'failed' && o.target) missFx(src, o.target);
+    if (o.skill === 'recon') radarFx(src, [...sim.ai.known].filter((x) => !before.known.has(x)));
+    if (o.skill === 'scan') probeFx(src, [...sim.ai.scanned].filter((x) => !before.scanned.has(x) && x !== src));
     render(); // show the effect in this frame
+    return outcome;
   }
 
-  /* exploit and prompt: pick the target on the map */
-  const AIMED = new Set(['exploit', 'prompt']);
-  function aimTargets(id, skill) {
-    const sim = G.sim, n = sim.nodes[id], out = new Map();
-    if (!n || !sim.active(n) || n.cool) return out;
-    for (const o of sim.options(n)) if (o.skill === skill && o.target && !o.why) out.set(o.target, o);
+  /* a skill with several places (targets or members): pick the place on the map */
+  function aimTargets(cid, skill) {
+    const sim = G.sim, c = sim.ai.clusters[cid], out = new Map();
+    if (!c || c.cool) return out;
+    for (const o of sim.options(c)) if (o.skill === skill && o.at && !o.why) out.set(o.at, o);
     return out;
   }
   function startAim(skill) {
-    if (!G || !G.panel || G.panel.mode !== 'node') return;
-    const id = G.panel.id;
-    if (!aimTargets(id, skill).size) return;
+    const c = openCluster();
+    if (!c) return;
+    const ts = aimTargets(c.id, skill);
+    if (!ts.size) return;
+    if (ts.size === 1) { fire(c.id, [...ts.values()][0]); return; }
     closePanel();
-    G.aim = { id, skill };
+    G.aim = { cid: c.id, skill };
     $('#game').classList.add('aiming');
     render();
   }
@@ -1185,14 +1199,10 @@
     $('#game').classList.remove('aiming');
   }
   function aimAt(tid) {
-    const a = G.aim, o = aimTargets(a.id, a.skill).get(tid);
+    const a = G.aim, o = aimTargets(a.cid, a.skill).get(tid);
     if (!o) return; // a grey machine: keep picking
     cancelAim();
-    const outcome = G.sim.assign(a.id, o);
-    if (outcome === 'failed' || outcome === 'gone') pop(a.id, 'fail');
-    if (outcome === 'infected') G.playerCap = tid; // your own pick: a stronger hit
-    if (outcome === 'failed') missFx(a.id, tid);
-    render();
+    fire(a.cid, o);
   }
 
   /* ---------- right-side panel ---------- */
@@ -1224,7 +1234,7 @@
     G.panelKey = html;
     const el = $('#panel');
     const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
-    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.dataset.aim ? `[data-aim="${f.dataset.aim}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
+    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.dataset.aim ? `[data-aim="${f.dataset.aim}"]` : f.dataset.lielow ? '[data-lielow]' : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
     el.innerHTML = html;
     if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
   }
@@ -1233,34 +1243,36 @@
   // title and subtitle of a skill option (also for the ones the copy cannot run right now)
   const optText = (sim, o) => (o.why ? { title: WG.SKILLS[o.skill].name, sub: o.why } : sim.describe(o));
 
-  /* the LLM prompt: every skill the worm has, grouped by class, with its cost and this copy's recharge time */
-  function promptOptions(sim, n) {
-    const opts = sim.options(n);
+  /* the LLM prompt: every skill the worm has, grouped by class, with its cost and the cluster's recharge time */
+  function promptOptions(sim, c) {
+    const opts = sim.options(c);
     G.promptOpts = opts;
-    // exploit and prompt: one button each; the target is picked on the map
+    const rate = sim.pool(c);
+    // a skill with several places is one button; the place is picked on the map
     const items = [];
     opts.forEach((o, i) => {
-      if (!AIMED.has(o.skill) || o.why) { items.push([o, i]); return; }
-      const g = items.find(([x]) => x.aim === o.skill);
-      if (g) g[0].targets.push(o);
-      else items.push([Object.assign({}, o, { aim: o.skill, targets: [o] }), i]);
+      if (o.why) { items.push([o, i]); return; }
+      const g = items.find(([x]) => x.skill === o.skill && !x.why);
+      if (!g) { items.push([o, i]); return; }
+      if (!g[0].aim) g[0] = Object.assign({}, g[0], { aim: o.skill, places: [g[0]] });
+      g[0].places.push(o);
     });
-    return CLASS_ORDER.map((c) => {
-      const group = items.filter(([o]) => o.cls === c);
+    return CLASS_ORDER.map((cl) => {
+      const group = items.filter(([o]) => o.cls === cl);
       if (!group.length) return '';
-      return `<div class="opt-group"><div class="og-head">${clsIco(c)}${esc(WG.SKILL_CLASSES[c].name)}</div>${group.map(([o, i]) => {
-        const rate = sim.rechargeRate(n, o);
-        const vids = o.aim ? [...new Set(o.targets.map((x) => x.vuln))] : o.vuln && !o.why ? [o.vuln] : [];
-        const t = o.aim ? { title: WG.SKILLS[o.skill].name, sub: `${o.targets.length} machine${o.targets.length === 1 ? '' : 's'}` } : optText(sim, o);
+      return `<div class="opt-group"><div class="og-head">${clsIco(cl)}${esc(WG.SKILL_CLASSES[cl].name)}</div>${group.map(([o, i]) => {
+        const vids = o.aim ? [...new Set(o.places.map((x) => x.vuln).filter(Boolean))] : o.vuln && !o.why ? [o.vuln] : [];
+        const t = o.aim ? { title: WG.SKILLS[o.skill].name, sub: `${o.places.length} machine${o.places.length === 1 ? '' : 's'}` } : optText(sim, o);
         return `<button class="opt-btn ${o.why ? 'off' : ''}" ${o.aim ? `data-aim="${o.aim}"` : `data-opt="${i}"`} ${o.why ? 'disabled' : ''}>
           <span class="ob-main"><b>${vids.map((v) => pip(v)).join('')}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
-          ${o.why ? '' : o.skill === 'lieLow' ? `<span class="ob-cost"><b>${o.cost} d</b></span>` : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}${o.pooled ? ' · pooled' : ''}</small></span>`}
+          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}</small></span>`}
         </button>`;
       }).join('')}</div>`;
     }).join('');
   }
 
-  /* a machine: icon, name and type; the prompt if this copy waits for one; its compute power */
+  /* a machine: icon, name and type. AI-worm: its cluster (prompt, size, compute setting), then this machine
+   * (compute power, heat, Lie low). A classic worm: compute power and heat, locked at High. */
   function nodePanel(sim, n) {
     const gn = G.graph.byId[n.id];
     const close = `<button class="icon-btn" data-pclose aria-label="Close">${I.close}</button>`;
@@ -1269,19 +1281,27 @@
     const active = sim.active(n);
     const used = sim.usedCU(n);
     const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
-    const prompt = G.isAI && active && !n.cool ? `<div class="prompt-box">${promptOptions(sim, n)}</div>` : '';
-    // compute power: AI copies can be throttled; a classic worm is locked at full power
+    const c = G.isAI && active ? sim.clusterFor(n) : null;
+    const waiting = c && !c.cool && sim.awake(c).length;
+    const prompt = waiting ? `<div class="prompt-box">${promptOptions(sim, c)}</div>` : '';
+    // compute setting: one per cluster; a classic worm is locked at full power
     const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
-    const current = G.isAI ? n.setting : 'high';
+    const current = c ? c.setting : 'high';
     const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
       `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>` : '';
+    const size = c ? sim.clusterNodes(c).length : 0;
+    const cluster = c ? `<div class="meter"><div class="mrow"><span>Cluster</span><span class="mono">${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU</span></div></div>${computeCtl}` : '';
+    const lowLeft = c && sim.lyingLow(n) ? Math.ceil((n.lowUntil - sim.tick) / 24) : 0;
+    const why = c && sim.skills.has('lieLow') ? sim.canLieLow(n) : 'n/a';
+    const lieLow = c && sim.skills.has('lieLow') ? `<button class="btn low-btn" data-lielow="${n.id}" ${why ? 'disabled' : ''}>${I.lieLow ? `<svg viewBox="0 0 24 24" aria-hidden="true">${I.lieLow}</svg>` : ''}Lie low<small>${lowLeft ? `${lowLeft} d left` : why ? esc(why) : `${T.lieLowDays} d`}</small></button>` : '';
     return `<div class="phead"><h3>${shapeIcon(gn.icon, st.startsWith('captured') ? 'cap' : 'grey', 22)}<span class="mono">${esc(n.id)}</span></h3>${close}</div>
       <p class="sub">${esc(n.t.name)}${active && n.strand ? ` · ${esc(n.strand)}` : ''}</p>
       ${prompt}
+      ${cluster}
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         ${active ? `<div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>` : ''}</div>
       ${active ? `<div class="meter"><div class="mrow"><span>Heat</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>` : ''}
-      ${computeCtl}`;
+      ${c ? lieLow : computeCtl}`;
   }
 
   function defensePanel(sim) {

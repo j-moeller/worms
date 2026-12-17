@@ -75,7 +75,7 @@
           home: d.seg || null, // its own segment (none for routers between segments)
           infection: 'clean', heat: 0, inspect: 0, patched: new Set(), online: true, timesCleaned: 0,
           strand: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false, admin: false,
-          parent: null, infectedVia: null, acc: 0, patchAt: {}, cool: null,
+          parent: null, infectedVia: null, acc: 0, patchAt: {}, lowUntil: -1, // lying low until this tick (§7.9.6)
           watchedUntil: -1, // its segment is watched after a machine there was taken offline
         };
       }
@@ -103,13 +103,14 @@
       this.used = new Set();
 
       // AI-worm state
-      // each active copy is either waiting for a prompt (task null) or working on one skill (§7.9)
-      this.ai = this.mode === 'aiWorm' ? { known: new Set(), scanned: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastResearch: -99 } : null;
+      // copies form clusters (§7.9.6): each cluster either waits for a prompt (cool null) or recharges after one skill
+      this.ai = this.mode === 'aiWorm' ? { known: new Set(), scanned: new Set(), boardComp: {}, compSize: {}, boardOf: {}, cutFrom: {}, boardLinks: [], holes: {}, lastResearch: -99,
+        clusters: {}, clusterOf: {}, clusterSeq: 0 } : null;
 
       // patient zero
       const pz = this.nodes[level.entry[0]];
       this.infect(pz, null, level.zeroDay, true);
-      if (this.ai) { this.reveal(pz.segs, false); this.ai.scanned.add(pz.id); }
+      if (this.ai) { this.reveal(pz.segs, false); this.ai.scanned.add(pz.id); this.regroup(); }
       this.event(`Patient zero: ${pz.id} (${pz.t.name}) infected with ${this.vulns[level.zeroDay].name}.`, 'infect');
     }
 
@@ -132,8 +133,8 @@
       if (this.mode !== 'aiWorm') return n.cu;
       return this.lyingLow(n) ? 0 : n.cu * this.T.settingShare[n.setting];
     }
-    /** Lie low: an action that stops the copy's compute (and any other action) for a few days */
-    lyingLow(n) { return !!(n.cool && n.cool.skill === 'lieLow'); }
+    /** Lie low: this machine stops computing (and acting) for a few days (§7.9.6) */
+    lyingLow(n) { return n.lowUntil > this.tick; }
     linkBetween(s1, s2) {
       return this.links.find((l) => (l.a === s1 && l.b === s2) || (l.a === s2 && l.b === s1));
     }
@@ -213,8 +214,8 @@
       T2.heat = 0;
       T2.strand = parent ? parent.strand : this.strandName(0);
       T2.knows = parent && parent.knows ? new Set(parent.knows) : new Set(this.malware.exploits);
-      T2.setting = this.mode === 'worm' ? 'high' : 'medium'; // a classic worm always runs flat out
-      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.admin = false; T2.cool = null;
+      T2.setting = this.mode === 'worm' ? 'high' : parent && parent.setting ? parent.setting : 'medium'; // a classic worm always runs flat out
+      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.admin = false; T2.lowUntil = -1;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
       if (this.ai) { this.reveal(T2.segs, false); this.ai.scanned.add(T2.id); }
@@ -305,6 +306,7 @@
 
       this.defenders();
       this.cves();
+      if (this.ai) this.regroup(); // clusters follow every change: new copies, machines offline, boards lying low, firewall
 
       const stillActive = this.activeNodes().length;
       this.stats.peakInfected = Math.max(this.stats.peakInfected, stillActive);
@@ -345,7 +347,6 @@
           if (ts.length) this.attempt(n, this.rand(ts), vid);
         }
       }
-      if (this.ai) this.syncBoards();
     }
 
     /* ---------- defenders (§7.15) ---------- */
@@ -405,8 +406,8 @@
       if (this.ai && d.found && !d.firewall && this.tick >= d.firewallAt) {
         d.firewall = true;
         this.event('Countermeasure: strict firewall rules. Board traffic between segments is blocked.', 'defense');
-        this.card('firewall', 'Strict firewall rules', 'Once they know the worm is there, the defenders block all traffic between network segments that is not strictly needed. Copies can only reach message boards in their own segment: less shared compute, and findings stop spreading. The worm can still break in elsewhere, it just cannot coordinate.');
-        this.syncBoards();
+        this.card('firewall', 'Strict firewall rules', 'Once they know the worm is there, the defenders block all traffic between network segments that is not strictly needed. Copies can only reach message boards in their own segment: clusters split, less shared compute, and findings stop spreading. The worm can still break in elsewhere, it just cannot coordinate.');
+        this.regroup();
       }
       // strand analyses: find the worm on the machine, then reverse its signature
       const slow = d.slowUntil > this.tick ? 0.5 : 1;
@@ -492,7 +493,7 @@
     }
 
     /** the copy on this machine is gone (machine taken offline or reimaged) */
-    drop(n) { n.heat = 0; n.strand = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.admin = false; n.cool = null; }
+    drop(n) { n.heat = 0; n.strand = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.admin = false; n.lowUntil = -1; }
 
     reimage(n) {
       n.infection = 'clean'; this.drop(n);
@@ -577,87 +578,167 @@
     }
     isScanned(n) { return !this.ai || this.ai.scanned.has(n.id); }
 
-    /* ---------- prompts: act now, then recharge ----------
-     * A copy that is not recharging waits for a prompt. The player picks any carried skill
-     * (options()) and it takes effect at once. Then the copy recharges: it gathers the skill's cost
-     * in compute (its own, or its board network's for the big ones) before the next prompt. */
-    waiting() { return this.ai ? this.activeNodes().filter((n) => !n.cool) : []; }
+    /* ---------- clusters (§7.9.6) ----------
+     * Copies that reach a message board form a cluster with it; boards that reach each other join theirs.
+     * A copy that reaches no board is a cluster of one. The cluster thinks and pays: one prompt, one
+     * compute setting, one pool of compute. A single machine can only lie low. */
+    clusterFor(n) { return (this.ai && this.ai.clusters[this.ai.clusterOf[n.id]]) || null; }
+    clusterNodes(c) { return c.members.map((id) => this.nodes[id]).filter((m) => this.active(m)); }
+    /** members that can act: active and not lying low */
+    awake(c) { return this.clusterNodes(c).filter((m) => !this.lyingLow(m)); }
+    /** what a cluster can do: the compute (CU) of its members that do not lie low, whatever the setting */
+    capacity(c) { return this.awake(c).reduce((s, m) => s + m.cu, 0); }
+    /** what it recharges with per day: its members' used compute plus the board bonus */
+    pool(c) {
+      const ms = this.clusterNodes(c);
+      const bonus = Math.min(this.T.boardBonusMax, this.T.boardBonusPer * (ms.length - 1));
+      return ms.reduce((s, m) => s + this.usedCU(m), 0) * (1 + bonus);
+    }
+    clusterList() { return this.ai ? Object.values(this.ai.clusters) : []; }
 
-    /** every carried skill this copy could run now, plus the ones it cannot (with the reason) */
-    options(n) {
+    /** board networks, then clusters; called every tick and after every player action */
+    regroup() { this.syncBoards(); this.formClusters(); }
+
+    /** Every copy belongs to one cluster. A cluster keeps its identity (setting, prompt or recharge) through
+     *  changes: when clusters merge, the larger one's state stays; when one splits, every part keeps it. */
+    formClusters() {
+      const ai = this.ai, old = ai.clusters, oldOf = ai.clusterOf;
+      const groups = {};
+      for (const n of this.activeNodes()) {
+        const c = ai.boardComp[n.id];
+        const key = c !== undefined ? 'b' + c : 'n' + n.id;
+        (groups[key] = groups[key] || []).push(n);
+      }
+      const clusters = {}, clusterOf = {}, taken = new Set();
+      for (const ms of Object.values(groups).sort((x, y) => y.length - x.length)) {
+        const count = {};
+        for (const m of ms) { const o = oldOf[m.id]; if (o && old[o]) count[o] = (count[o] || 0) + 1; }
+        const prev = Object.keys(count).sort((x, y) => count[y] - count[x] || old[y].members.length - old[x].members.length)[0];
+        const p = prev ? old[prev] : null;
+        const id = prev && !taken.has(prev) ? prev : 'c' + ++ai.clusterSeq;
+        if (prev) taken.add(prev);
+        const boards = ms.filter((m) => m.board && !this.lyingLow(m)).map((m) => m.id);
+        const head = p && boards.includes(p.head) ? p.head : boards[0] || ms[0].id; // where its bubble sits
+        const setting = p ? p.setting : ms[0].setting;
+        const cool = p && p.cool ? (id === prev ? p.cool : Object.assign({}, p.cool)) : null;
+        clusters[id] = { id, members: ms.map((m) => m.id), boards, head, setting, cool };
+        for (const m of ms) { clusterOf[m.id] = id; m.setting = setting; }
+      }
+      ai.clusters = clusters; ai.clusterOf = clusterOf;
+    }
+
+    /** one compute setting per cluster */
+    setSetting(cid, setting) {
+      const c = this.ai && this.ai.clusters[cid];
+      if (!c || !this.T.settingShare[setting]) return;
+      c.setting = setting;
+      for (const m of this.clusterNodes(c)) m.setting = setting;
+    }
+
+    /** Lie low: only this machine, at any time; no compute and no skills here for a few days */
+    canLieLow(n) {
+      if (!this.ai || !this.skills.has('lieLow') || !this.active(n)) return 'not here';
+      if (this.lyingLow(n)) return 'lying low';
+      if (n.heat < 5) return 'no traces to hide';
+      return null;
+    }
+    lieLow(n) {
+      if (this.canLieLow(n)) return false;
+      n.lowUntil = this.tick + this.T.lieLowDays * 24;
+      this.stats.decisions++;
+      this.event(`${n.id} lies low for ${this.T.lieLowDays} days.`, 'ai');
+      this.regroup();
+      return true;
+    }
+
+    /* ---------- prompts: act now, then recharge ----------
+     * A cluster that is not recharging waits for a prompt. The player picks any carried skill (options())
+     * and it takes effect at once, at a place: a target, a member, or the whole cluster. Then the cluster
+     * recharges: it gathers the skill's cost from its pool before the next prompt. */
+    /** the machines where a waiting cluster shows its bubble */
+    waiting() {
+      return this.clusterList().filter((c) => !c.cool && this.awake(c).length).map((c) => this.nodes[c.head]).filter((n) => this.active(n));
+    }
+
+    /** every carried skill this cluster could run now, one entry per place, plus the ones it cannot (with the reason) */
+    options(c) {
       const out = [];
       const has = (s) => this.skills.has(s);
-      const add = (skill, extra = {}) => out.push(Object.assign({ skill, cls: WG.SKILLS[skill].cls, cost: WG.SKILLS[skill].cost, pooled: skill === 'research' }, extra));
+      const cap = this.capacity(c), ms = this.awake(c), head = this.nodes[c.head];
+      const add = (skill, extra = {}) => out.push(Object.assign({ skill, cls: WG.SKILLS[skill].cls, cost: WG.SKILLS[skill].cost, min: WG.SKILLS[skill].min || 0 }, extra));
+      // a skill with its places: none → why; too little compute in the cluster → why; else one entry per place
+      const offer = (skill, places, whyNone, mk = (m) => ({ at: m.id })) => {
+        if (!has(skill)) return;
+        if (!places.length) return add(skill, { why: whyNone });
+        const min = WG.SKILLS[skill].min || 0;
+        if (cap < min) return add(skill, { why: `needs ${min} CU in the cluster` });
+        for (const p of places) add(skill, mk(p));
+      };
+      const whole = (ok) => (ok && head && ms.length ? [head] : []);
       const si = this.def.stage;
       const known = Object.values(this.nodes).filter((t) => this.isKnown(t) && this.isScanned(t));
+      // exploit targets: the most reliable hole; among members that reach it, the coolest one acts
       const targets = (prompt) => {
         const best = {};
-        for (const vid of n.knows) {
+        for (const m of ms) for (const vid of m.knows) {
           if ((this.vulns[vid].vector === 'prompt') !== prompt) continue;
-          for (const t of known) if (this.canExploit(n, t, vid) && (!best[t.id] || this.vulns[vid].rel > this.vulns[best[t.id]].rel)) best[t.id] = vid;
+          for (const t of known) {
+            if (!this.canExploit(m, t, vid)) continue;
+            const b = best[t.id], r = this.vulns[vid].rel;
+            if (!b || r > this.vulns[b.vuln].rel || (r === this.vulns[b.vuln].rel && m.heat < this.nodes[b.src].heat)) best[t.id] = { vuln: vid, src: m.id };
+          }
         }
-        return Object.entries(best).sort((a, b) => this.nodes[b[0]].cu - this.nodes[a[0]].cu || a[0].localeCompare(b[0]));
+        return Object.entries(best).sort((x, y) => this.nodes[y[0]].cu - this.nodes[x[0]].cu || x[0].localeCompare(y[0]));
       };
-      if (has('exploit')) {
-        const ts = targets(false);
-        if (ts.length) for (const [id, vid] of ts) add('exploit', { target: id, vuln: vid });
-        else add('exploit', { why: 'no discovered hole this copy can reach' });
+      const bySeg = (list) => { const seen = new Set(); return list.filter((m) => { const k = m.segs.join(); if (seen.has(k)) return false; seen.add(k); return true; }); };
+      const coolest = (list) => list.slice().sort((x, y) => x.heat - y.heat);
+      offer('exploit', targets(false), 'no discovered hole this cluster can reach', ([id, b]) => ({ at: id, target: id, vuln: b.vuln, src: b.src }));
+      offer('prompt', targets(true), 'no discovered AI assistant reachable by mail', ([id, b]) => ({ at: id, target: id, vuln: b.vuln, src: b.src }));
+      offer('credentials', ms.filter((m) => m.role === 'domainControl' && !m.credentials), ms.some((m) => m.credentials) ? 'already stolen' : 'only with the directory server in the cluster');
+      offer('autonomous', ms.filter((m) => !m.autonomous), 'every copy already spreads on its own');
+      offer('admin', ms.filter((m) => !m.admin), 'already admin everywhere');
+      offer('fakeLogs', ms.filter((m) => m.admin && m.heat >= 5), ms.some((m) => m.admin) ? 'nothing to cover up' : 'only on admin machines');
+      offer('decoy', si < STAGE.suspicious ? [] : coolest(ms), 'only once the defenders are suspicious');
+      offer('ticketFlood', whole(Object.keys(this.def.analyses).length), 'only while a strand is analysed');
+      offer('mailSpam', this.def.spamUntil > this.tick ? [] : ms.filter((m) => m.role === 'mailHub'), this.def.spamUntil > this.tick ? 'already running' : 'only with the mail server in the cluster');
+      offer('fwHole', !this.def.firewall ? [] : bySeg(coolest(ms).filter((m) => !this.hasHole(m))), !this.def.firewall ? 'only once the defenders tighten the firewall' : 'every segment here already has a hole', (m) => ({ at: m.id, seg: m.segs[0] }));
+      offer('recode', whole(true), '', () => ({ at: c.head, copies: this.clusterNodes(c).length }));
+      offer('recon', bySeg(coolest(ms).filter((m) => this.revealable(m.segs, true).some((t) => !this.isKnown(t)))), 'nothing new to find from here');
+      offer('scan', bySeg(coolest(ms).filter((m) => this.revealable(m.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)))), 'nothing new to scan from here');
+      if (has('research')) {
+        const sw = head && this.researchTarget(head), busy = this.pooledBusy();
+        offer('research', sw && !busy ? [head] : [], busy ? busy.why : 'no unknown software in sight', () => ({ at: c.head, software: sw }));
       }
-      if (has('prompt')) {
-        const ts = targets(true);
-        if (ts.length) for (const [id, vid] of ts) add('prompt', { target: id, vuln: vid });
-        else add('prompt', { why: 'no discovered AI assistant reachable by mail' });
-      }
-      if (has('credentials')) add('credentials', n.role !== 'domainControl' ? { why: 'only on the directory server' } : n.credentials ? { why: 'already stolen' } : {});
-      if (has('autonomous')) add('autonomous', n.autonomous ? { why: 'already spreading on its own' } : {});
-      if (has('lieLow')) add('lieLow', n.heat < 5 ? { why: 'no traces to hide' } : { cost: this.T.lieLowDays });
-      if (has('admin')) add('admin', n.admin ? { why: 'already admin' } : {});
-      if (has('fakeLogs')) add('fakeLogs', !n.admin ? { why: 'only on admin machines' } : n.heat < 5 ? { why: 'nothing to cover up' } : {});
-      if (has('decoy')) add('decoy', si < STAGE.suspicious ? { why: 'only once the defenders are suspicious' } : {});
-      if (has('ticketFlood')) add('ticketFlood', !Object.keys(this.def.analyses).length ? { why: 'only while a strand is analysed' } : {});
-      if (has('mailSpam')) add('mailSpam', n.role !== 'mailHub' ? { why: 'only on the mail server' } : this.def.spamUntil > this.tick ? { why: 'already running' } : {});
-      if (has('fwHole')) add('fwHole', !this.def.firewall ? { why: 'only once the defenders tighten the firewall' } : this.hasHole(n) ? { why: 'this segment already has a hole' } : { seg: n.segs[0] });
-      if (has('recode')) add('recode');
-      if (has('recon')) add('recon', this.revealable(n.segs, true).every((t) => this.isKnown(t)) ? { why: 'nothing new to find from here' } : {});
-      if (has('scan')) add('scan', this.revealable(n.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)) ? {} : { why: 'nothing new to scan from here' });
-      if (has('research')) { const sw = this.researchTarget(n); add('research', !sw ? { why: 'no unknown software in sight' } : this.pooledBusy(n) || { software: sw }); }
-      if (has('board')) add('board', n.board ? { why: 'already a message board' } : {});
+      offer('board', ms.filter((m) => !m.board), 'already a message board');
       return out;
     }
 
-    /** research: a worm-wide pause after each, on top of the copy's own recharge */
+    /** research: a worm-wide pause after each, on top of the cluster's own recharge */
     pooledBusy() {
       const wait = this.T.researchCooldownDays - (this.day - this.ai.lastResearch);
       return wait > 0 ? { why: `ready again in ${Math.ceil(wait)} day${Math.ceil(wait) === 1 ? '' : 's'}` } : null;
     }
 
-    /** compute per day this copy recharges with after the skill */
-    rechargeRate(n, o) { return o.skill === 'lieLow' ? 1 : o.pooled ? this.poolCU(n) : this.usedCU(n); } // Lie low: its cost is days
-
     /** run a skill now; returns its outcome ('infected', 'failed', 'gone' for spreading, else 'done'), or null if refused */
-    assign(id, o) {
-      const n = this.nodes[id];
-      if (!n || !this.active(n) || n.cool || o.why) return null;
+    assign(cid, o) {
+      const c = this.ai && this.ai.clusters[cid];
+      if (!c || c.cool || !o || o.why) return null;
+      const n = this.nodes[o.src || o.at];
+      if (!n || !this.active(n) || this.lyingLow(n) || this.ai.clusterOf[n.id] !== cid) return null;
       this.stats.decisions++;
-      const outcome = this.execute(n, o) || 'done';
-      if (this.active(n) && o.cost > 0) n.cool = Object.assign({}, o, { done: 0 });
+      const outcome = this.execute(n, o, c) || 'done';
+      if (o.cost > 0) c.cool = { skill: o.skill, cost: o.cost, done: 0, at: o.at };
+      this.regroup();
       return outcome;
     }
 
+    /** clusters recharge from their pool; at done ≥ cost they wait for the next prompt */
     work() {
-      for (const n of this.activeNodes()) {
-        const c = n.cool;
-        if (!c) continue;
-        c.done += this.rechargeRate(n, c) / 24;
-        if (c.done >= c.cost) n.cool = null; // recharged: ready for the next prompt
+      for (const c of this.clusterList()) {
+        if (!c.cool) continue;
+        c.cool.done += this.pool(c) / 24;
+        if (c.cool.done >= c.cool.cost) c.cool = null;
       }
-    }
-
-    /** compute a node can bring to bear: its own, or its whole board network's */
-    poolCU(n) {
-      const c = this.ai.boardComp[n.id];
-      if (c === undefined) return this.usedCU(n);
-      return this.activeNodes().filter((m) => this.ai.boardComp[m.id] === c).reduce((s, m) => s + this.usedCU(m), 0);
     }
 
     researchTarget(n) {
@@ -676,26 +757,25 @@
       switch (o.skill) {
         case 'exploit': return { title: `Exploit ${o.target}`, sub: `with ${v.name} · ${this.nodes[o.target].t.name}` };
         case 'prompt': return { title: `Trick ${o.target}`, sub: `AI assistant · ${v.name}` };
-        case 'recon': return { title: 'Discover hosts', sub: 'reveal nearby segments' };
-        case 'scan': return { title: 'Discover vulnerabilities', sub: 'holes on known machines nearby' };
-        case 'board': return { title: 'Promote to message board', sub: 'share findings, more compute' };
-        case 'autonomous': return { title: 'Spread on its own', sub: 'like a classic worm' };
-        case 'lieLow': return { title: 'Lie low', sub: `no compute, heat −${this.T.cool} a day` };
-        case 'admin': return { title: 'Become admin', sub: 'half the heat from computing' };
-        case 'fakeLogs': return { title: 'Fake logs', sub: `heat −${this.T.fakeLogsHeat} here` };
-        case 'decoy': return { title: 'Decoy', sub: 'slow the defenders, sacrifice this node' };
+        case 'recon': return { title: 'Discover hosts', sub: `from ${o.at}` };
+        case 'scan': return { title: 'Discover vulnerabilities', sub: `from ${o.at}` };
+        case 'board': return { title: 'Promote to message board', sub: `${o.at}` };
+        case 'autonomous': return { title: 'Spread on its own', sub: `${o.at}, like a classic worm` };
+        case 'admin': return { title: 'Become admin', sub: `${o.at}: half the heat from computing` };
+        case 'fakeLogs': return { title: 'Fake logs', sub: `heat −${this.T.fakeLogsHeat} on ${o.at}` };
+        case 'decoy': return { title: 'Decoy', sub: `slow the defenders, sacrifice ${o.at}` };
         case 'ticketFlood': return { title: 'Ticket flood', sub: 'analyses set back' };
         case 'mailSpam': return { title: 'Mail to spam', sub: 'alerts in spam for 5 days' };
         case 'fwHole': return { title: 'Exploit firewall', sub: `${o.seg ? this.segs[o.seg].name : 'this segment'} reaches boards elsewhere for ${this.T.fwHoleDays} days` };
         case 'credentials': return { title: 'Steal passwords', sub: 'log in to other machines' };
-        case 'recode': return { title: 'Recode', sub: `new strand ${this.strandName(this.strandSeq)}` };
+        case 'recode': return { title: 'Recode', sub: `new strand ${this.strandName(this.strandSeq)} · ${o.copies} cop${o.copies === 1 ? 'y' : 'ies'}` };
         case 'research': return { title: 'Research vulnerability', sub: `in ${WG.SOFTWARE[o.software].name}` };
       }
       return { title: o.skill, sub: '' };
     }
 
-    /** a chosen skill takes effect */
-    execute(n, o) {
+    /** a chosen skill takes effect at machine n (the target's attacker, a member, or the cluster's head) */
+    execute(n, o, c) {
       if (!this.active(n)) return null;
       const k = this.noiseMul();
       switch (o.skill) {
@@ -714,7 +794,6 @@
           this.scan(n.segs); this.heat(n, 5 * k);
           this.event(`${n.id} scanned for holes.`, 'ai');
           break;
-        case 'lieLow': this.event(`${n.id} lies low for ${this.T.lieLowDays} days.`, 'ai'); break;
         case 'admin': n.admin = true; this.heat(n, 8 * k); this.event(`${n.id}: the worm is admin here now.`, 'ai'); break;
         case 'fakeLogs':
           if (!n.admin) break;
@@ -724,9 +803,9 @@
           break;
         case 'board':
           if (n.board) break;
-          n.board = true; this.syncBoards();
+          n.board = true;
           this.event(`${n.id} is now a message board.`, 'ai');
-          this.card('board', 'Message board', 'Copies that can reach a board share what they know and coordinate their work: +5 % compute per connected copy. But boards are conspicuous, more so the more they hold.');
+          this.card('board', 'Message board', 'Copies that can reach a board form a cluster: they share what they know and pool their compute, +5 % per connected copy. But boards are conspicuous, more so the more they hold.');
           break;
         case 'autonomous': n.autonomous = true; this.event(`${n.id} now spreads on its own.`, 'ai'); break;
         case 'decoy':
@@ -735,7 +814,7 @@
           break;
         case 'ticketFlood':
           for (const a of Object.values(this.def.analyses)) a.p = Math.max(0, a.p - this.T.ticketFloodSetback);
-          for (const m of this.activeNodes()) if (this.ai.boardComp[m.id] !== undefined) this.heat(m, 10 * k);
+          for (const m of this.clusterNodes(c)) this.heat(m, 10 * k);
           this.event('Fake alerts flood the helpdesk.', 'ai');
           this.card('tickets', 'Alert fatigue', 'Security teams drown in alerts. Fake ones hide the real ones, at least for a while.');
           break;
@@ -750,20 +829,21 @@
           this.heat(n, 15 * k);
           this.event(`${n.id} found a gap in the firewall: ${n.segs.map((x) => this.segs[x].name).join(', ')} can reach boards elsewhere for ${this.T.fwHoleDays} days.`, 'ai');
           this.card('fwHole', 'Firewalls are software too', 'Firewalls and routers run software with bugs and misconfigurations. A gap in the rules gives the worm its communication back, until the admins notice.');
-          this.syncBoards();
           break;
         }
-        case 'recode': this.recode(n); break;
+        case 'recode': this.recode(c); break;
         case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
     }
 
-    /** this copy becomes a new strand; its future offspring inherit it (§7.9.5) */
-    recode(n) {
-      n.strand = this.strandName(this.strandSeq++);
+    /** the whole cluster becomes a new strand; new copies inherit it (§7.9.5) */
+    recode(c) {
+      const name = this.strandName(this.strandSeq++);
+      const ms = this.clusterNodes(c);
+      for (const m of ms) m.strand = name;
       this.stats.strands++;
-      this.event(`${n.id} recoded itself: strand ${n.strand}.`, 'ai');
-      this.card('recode', 'Polymorphic code', 'A rewritten copy no longer matches the signature the defenders are working on, and its offspring inherit the new strand. It does not undo patches, and copies that were not rewritten stay exposed.');
+      this.event(`${ms.length} cop${ms.length === 1 ? 'y' : 'ies'} recoded: strand ${name}.`, 'ai');
+      this.card('recode', 'Polymorphic code', 'Rewritten copies no longer match the signature the defenders are working on, and new copies inherit the new strand. It does not undo patches, and copies outside the cluster stay exposed.');
     }
 
     research(n, software) {
@@ -772,8 +852,8 @@
       const kind = WG.SOFTWARE[software].kind;
       this.vulns[id] = { name, software, vector: kind === 'ai' ? 'prompt' : 'remote', rel: 0.65, noise: 3, origin: 'zeroDay' };
       n.knows.add(id);
-      this.event(`${n.id} found a new zero-day: ${name} in ${WG.SOFTWARE[software].name}. Only this copy knows it.`, 'ai');
-      this.card('research', 'A new zero-day', 'AI can help find vulnerabilities. A new one opens new paths, but only the copy that found it knows it, until a message board spreads the word.');
+      this.event(`${n.id} found a new zero-day: ${name} in ${WG.SOFTWARE[software].name}. Only this cluster knows it.`, 'ai');
+      this.card('research', 'A new zero-day', 'AI can help find vulnerabilities. A new one opens new paths, but only the cluster that found it knows it, until it joins up with other copies.');
     }
 
     /** a hole in the firewall lets this copy's segment talk across segments again */
@@ -789,7 +869,7 @@
     syncBoards() {
       const ai = this.ai;
       ai.boardComp = {}; ai.compSize = {}; ai.boardOf = {}; ai.cutFrom = {}; ai.boardLinks = [];
-      const boards = this.activeNodes().filter((n) => n.board);
+      const boards = this.activeNodes().filter((n) => n.board && !this.lyingLow(n)); // a board that lies low stops relaying
       if (!boards.length) return;
       const parent = boards.map((_, i) => i);
       const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));

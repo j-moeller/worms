@@ -1,7 +1,7 @@
 # Design Document — Educational Worm Game (working title TBD)
 
 > **Status:** Draft 0.9 · **Focus:** the data model (§7) and the rules that operate on it (§8).
-> **New in 0.9: clusters** (§7.9.6). *Designed, not in the prototype yet.*
+> **New in 0.9: clusters** (§7.9.6). *Built in the prototype, except Mutate's split into two strands (Recode still gives the whole cluster one new strand).*
 > - The player no longer manages single copies but **clusters**: all copies that can reach a message board. A copy without a board is a cluster of one.
 > - Each cluster has **one prompt**, **one compute setting** and **pooled compute**. Every skill needs a **minimum capacity**: enough compute in the cluster.
 > - A single machine can only **lie low**. A board that lies low stops relaying, so its cluster breaks up until it is done.
@@ -153,7 +153,9 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Watched | Infected colours | Eye badge while its segment is watched (§7.15.2) |
 | Taken offline (inspection) | `ice` outline | Greyed out; links greyed out |
 | Patched / immune (for the selected vulnerability) | `ice` | Shield badge |
-| Offline | Any state at 30 % opacity | Moon badge |
+| Offline (segment shut down) | Like *taken offline* | — |
+| Lying low (AI-worm) | Infected colours | Moon badge, lower left (§7.9.6) |
+| Cluster of the open machine (AI-worm) | Its members stay bright | The rest of the map dims while the machine's menu is open |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
 | Compute setting (AI-worm) | `blood` | Fill of the node: the share of its compute in use (Low / Medium / High; empty while it lies low) |
 | Waiting for a prompt (AI-worm) | `idea` | Thought bubble that fades away after a few seconds, then a brain badge next to the eye badge (§3.5) |
@@ -336,10 +338,10 @@ After INFECT:
 └──────────────────────────────────┘
 ```
 
-**Machine menu (prototype).** Tapping a machine, or a copy's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
-1. icon, name and type;
-2. the **LLM prompt**, if this copy waits for one (below);
-3. **compute power**: a bar for the share of the machine's capacity in use (full at High) and the Low / Medium / High selector (locked at High for a classic worm).
+**Machine menu (prototype).** Tapping a machine, or a cluster's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
+1. icon, name and type (and the copy's strand);
+2. AI-worm, the machine's **cluster** (§7.9.6): the **LLM prompt** if the cluster waits for one (below), then *Cluster · N copies · capacity CU* and the cluster's Low / Medium / High selector;
+3. the machine: **compute power** (a bar for the share of its capacity in use, full at High), **heat**, and the **Lie low** button (AI-worm). A classic worm shows the selector locked at High instead.
 
 No heat breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
 
@@ -790,7 +792,7 @@ interface MalwareBuild {
 
 ### 7.9 AI-worm: the player is the LLM
 
-> **0.9 (planned):** the player controls **clusters** instead of single copies (§7.9.6). §7.9.1–7.9.5 describe the prototype as built.
+> **0.9:** the player controls **clusters** instead of single copies (§7.9.6). Where §7.9.1–7.9.5 say otherwise (a setting per copy, a prompt per copy, the daily board sync), §7.9.6 applies.
 
 There is no central brain. Every infected node runs an **offspring**: a copy of the worm with its own LLM. The player controls all of them in two ways:
 
@@ -902,14 +904,16 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 - **Debrief:** the number of strands. A family tree coloured by strand is planned.
 - **Lesson:** polymorphic code beats signatures one at a time, but rewriting takes a lot of compute, and a new signature catches every copy that still runs the old code.
 
-#### 7.9.6 Clusters (planned for 0.9)
+#### 7.9.6 Clusters (0.9)
 
-> Designed, not built yet. Once built, it replaces per-copy control: the compute setting per node (§7.9.1), one prompt per copy (§7.9.2), the daily board sync (§7.9.3) and Recode (§7.9.5). Compute links (§7.9.4) may no longer be needed.
+> Replaces per-copy control: the compute setting per node (§7.9.1), one prompt per copy (§7.9.2) and the daily board sync (§7.9.3); Mutate will replace Recode (§7.9.5). Compute links (§7.9.4) may no longer be needed.
+>
+> **Prototype status:** everything below is built except Mutate's split into two strands. Until then *Recode* gives the whole cluster **one** new strand (start skill, cost 30, minimum capacity 24).
 
 **What a cluster is**
 - All copies that can reach a message board form a **cluster** with it, under the normal reachability rules (§8.2). Boards that can reach each other join their clusters into one. (The prototype already computes these groups as board networks.)
 - A copy that reaches no board is a **cluster of one**. The same rules apply to it, with its own small capacity.
-- Clusters change during play. A new copy joins the cluster it can reach. Clusters merge when a board comes within reach, and split when something cuts them apart:
+- Clusters change during play; the prototype recomputes them every tick. A new copy joins the cluster it can reach. Clusters merge when a board comes within reach, and split when something cuts them apart:
   - strict firewall rules (two days after *Malicious behaviour detected*) block board traffic between segments;
   - *Alert* closes non-essential hops; *Ultima ratio* shuts segments down;
   - a board is taken offline, or lies low (below).
@@ -922,14 +926,15 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 - **Capacity gates skills.** **Capacity** is the CU of all members that are not lying low, whatever the setting. Every skill has a **minimum capacity** (§11.1); below it the prompt greys the skill out: *needs 24 CU in the cluster*. Capacity decides what a cluster can do; the setting decides how fast and how hot.
 - **Skills that act at a place** ask for that place on the map, as Exploit does today:
   - the target for Exploit and Trick AI assistant (the member that can reach it with the least heat acts);
-  - a member for Discover hosts, Discover vulnerabilities, Message board, Become admin, Fake logs, Decoy, Exploit firewall and Spread on its own;
+  - a member for Discover hosts, Discover vulnerabilities, Message board, Become admin, Fake logs, Decoy, Exploit firewall and Spread on its own (Discover and Exploit firewall: one member per segment, the coolest);
+  - with only one possible place the skill runs at once, without picking;
   - Mail to spam needs the mail server in the cluster, Steal passwords the AD server.
-  - Heat lands on the member that acts. Research, Ticket flood and Mutate act for the whole cluster.
+  - Heat lands on the member that acts. Research, Ticket flood and Mutate act for the whole cluster (Ticket flood heats every member).
 - **Knowledge is shared at once** inside a cluster. A zero-day found with Research is known to the whole cluster; other clusters learn it when they merge with it. The parts of a split cluster keep what they knew.
 - When clusters merge, the larger cluster's prompt or recharge carries over. When one splits, every part keeps the recharge and gathers it with its own pool.
 
 **A single machine can only hide**
-- Tapping a machine also shows its heat and **Lie low**. Lie low needs no prompt and can start at any time (from 5 heat).
+- Tapping a machine also shows its heat and a **Lie low** button. Lie low needs no prompt and can start at any time (from 5 heat); while it runs, the button shows the days left and the machine wears a moon badge.
 - For 4 days the machine uses no compute and cools by 8 heat per day. Its CU leaves the pool and the capacity, which can push the cluster below a skill's minimum. Skills cannot pick it as their place.
 - **A board that lies low stops relaying.** No communication goes through it, so its cluster breaks up for those 4 days (members that reach another board join that one) and forms again afterwards.
 
@@ -1512,7 +1517,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Compute settings (AI-worm) | Low 25 % / Medium 50 % (default) / High 100 % of effective CU |
 | Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Recode 30, Research 40 |
 | Pooled skills | Research: recharges with the board network's compute; worm-wide cooldown 3 d |
-| Minimum capacity (0.9, planned) | CU of cluster members not lying low: 0 Exploit, Discover hosts, Discover vulnerabilities, Message board · 8 Trick AI assistant, Spread on its own, Become admin, Decoy · 12 Fake logs · 16 Steal passwords, Mail to spam, Exploit firewall · 24 Ticket flood, Mutate · 48 Research |
+| Minimum capacity (0.9) | CU of cluster members not lying low: 0 Exploit, Discover hosts, Discover vulnerabilities, Message board · 8 Trick AI assistant, Spread on its own, Become admin, Decoy · 12 Fake logs · 16 Steal passwords, Mail to spam, Exploit firewall · 24 Ticket flood, Mutate · 48 Research |
 | Mutate (0.9, planned) | 30 CU + 5 CU per member, from the cluster's pool; two new strands, divided evenly over the members |
 | Payload weight | 6 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |

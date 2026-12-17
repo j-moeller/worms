@@ -65,28 +65,28 @@
 
   // AI-worm skills (§7.10). price in ⚡ compute; 0 = starting pool.
   WG.SKILLS = {
-    // cls: attack | stealth | recon | coord. cost: compute (CU) a copy gathers to carry the skill out;
-    // higher impact = higher cost. Passives and exploit kits cost nothing to run but still add weight.
-    exploit: { name: 'Exploit', cls: 'attack', kind: 'action', cost: 6, price: 0, info: 'Use a known vulnerability to copy the worm to a neighbour.' },
-    prompt: { name: 'Trick AI assistant', cls: 'attack', kind: 'action', cost: 8, price: 400, info: 'Mail a trick message to an AI assistant. Fooled assistants pass it on.' },
-    credentials: { name: 'Steal passwords', cls: 'attack', kind: 'action', cost: 14, price: 600, info: 'On the directory server: log in to other machines instead of breaking in.' },
-    autonomous: { name: 'Spread on its own', cls: 'attack', kind: 'upgrade', cost: 16, price: 300, info: 'This copy spreads by itself, like a classic worm. Noisy.' },
-    fwHole: { name: 'Exploit firewall', cls: 'attack', kind: 'action', cost: 16, price: 500, info: 'Once the defenders tighten the firewall: punch a hole for this copy\'s segment so its copies reach message boards elsewhere again. The admins close it after 6 days.' },
+    // cls: attack | stealth | recon | coord. cost: compute (CU) a cluster gathers after the skill;
+    // higher impact = higher cost. min: the compute (CU) a cluster needs to use it at all (§7.9.6). Passives and exploit kits cost nothing to run but still add weight.
+    exploit: { name: 'Exploit', cls: 'attack', kind: 'action', cost: 6, min: 0, price: 0, info: 'Use a known vulnerability to copy the worm to a neighbour.' },
+    prompt: { name: 'Trick AI assistant', cls: 'attack', kind: 'action', cost: 8, min: 8, price: 400, info: 'Mail a trick message to an AI assistant. Fooled assistants pass it on.' },
+    credentials: { name: 'Steal passwords', cls: 'attack', kind: 'action', cost: 14, min: 16, price: 600, info: 'On the directory server: log in to other machines instead of breaking in.' },
+    autonomous: { name: 'Spread on its own', cls: 'attack', kind: 'upgrade', cost: 16, min: 8, price: 300, info: 'This copy spreads by itself, like a classic worm. Noisy.' },
+    fwHole: { name: 'Exploit firewall', cls: 'attack', kind: 'action', cost: 16, min: 16, price: 500, info: 'Once the defenders tighten the firewall: punch a hole for this copy\'s segment so its copies reach message boards elsewhere again. The admins close it after 6 days.' },
     kitPrinter: { name: 'Printer exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-inkblot', info: 'Every copy knows Inkblot, an old hole in printers.' },
     kitTV: { name: 'Smart TV exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static, an old hole in smart TVs.' },
     kitRouter: { name: 'Router exploits', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass, an old hole in routers.' },
-    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 0, price: 0, info: 'Stop computing for a few days: this copy cools down, and it cannot do anything else until it is done.' },
-    recode: { name: 'Recode', cls: 'stealth', kind: 'action', cost: 30, price: 0, info: 'Rewrite this copy into a new strand that a running analysis does not catch. Its offspring inherit it.' },
-    admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Full control of this machine: its computing makes half the heat.' },
-    fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, price: 400, info: 'On admin machines: cover your tracks, this machine cools down.' },
-    decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, price: 400, info: 'Make this copy loud on purpose: inspections and analyses slow down for 3 days.' },
-    ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, price: 300, info: 'Fake alerts: running analyses lose a quarter of their progress.' },
-    mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
+    lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 0, price: 0, info: 'Stop this machine computing for a few days: it cools down, and gives its cluster no compute until it is done.' },
+    recode: { name: 'Recode', cls: 'stealth', kind: 'action', cost: 30, min: 24, price: 0, info: 'Rewrite the whole cluster into a new strand that a running analysis does not catch. New copies inherit it.' },
+    admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, min: 8, price: 300, info: 'Full control of this machine: its computing makes half the heat.' },
+    fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, min: 12, price: 400, info: 'On admin machines: cover your tracks, this machine cools down.' },
+    decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, min: 8, price: 400, info: 'Make this copy loud on purpose: inspections and analyses slow down for 3 days.' },
+    ticketFlood: { name: 'Ticket flood', cls: 'stealth', kind: 'action', cost: 10, min: 24, price: 300, info: 'Fake alerts: running analyses lose a quarter of their progress.' },
+    mailSpam: { name: 'Mail to spam', cls: 'stealth', kind: 'action', cost: 12, min: 16, price: 500, info: 'On the mail server: security mails land in spam for 5 days.' },
     lowProfile: { name: 'Low profile', cls: 'stealth', kind: 'passive', cost: 0, price: 400, info: 'Every copy heats up 25 % slower.' },
-    recon: { name: 'Discover hosts', cls: 'recon', kind: 'action', cost: 3, price: 0, info: 'Reveals machines in this and linked segments.' },
-    scan: { name: 'Discover vulnerabilities', cls: 'recon', kind: 'action', cost: 4, price: 0, info: 'Finds the holes on known machines in this and linked segments.' },
-    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, price: 1500, info: 'Find a brand-new hole in software scanned nearby. Boards pool compute for it.' },
-    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, price: 0, info: 'Connected copies share findings, pool compute and earn more. Boards heat up.' },
+    recon: { name: 'Discover hosts', cls: 'recon', kind: 'action', cost: 3, min: 0, price: 0, info: 'Reveals machines in this and linked segments.' },
+    scan: { name: 'Discover vulnerabilities', cls: 'recon', kind: 'action', cost: 4, min: 0, price: 0, info: 'Finds the holes on known machines in this and linked segments.' },
+    research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, min: 48, price: 1500, info: 'Find a brand-new hole in software scanned nearby.' },
+    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, min: 0, price: 0, info: 'Copies that reach a board form a cluster: they share findings, pool compute and earn more. Boards heat up.' },
     encrypt: { name: 'Encrypt traffic', cls: 'coord', kind: 'passive', cost: 0, price: 400, info: 'Message board traffic makes 40 % less heat.' },
     efficient: { name: 'Efficient scheduling', cls: 'coord', kind: 'passive', cost: 0, price: 500, info: '+25 % earned compute.' },
   };

@@ -1,0 +1,35 @@
+/* Plan A: one colour, one meaning. Applies the rules DESIGN.md §3.2 already states, everywhere.
+ * Red = we spread · green = we compute · purple = waiting for you · yellow/orange = they suspect us · ice = they act. */
+
+/* suspicion is yellow everywhere (map fill and menu bar), never red or green */
+.nd .fill { fill: var(--danger); }
+#panel .bar:not(.cu) i { background: var(--danger) !important; }
+
+/* the compute setting is green everywhere (ring and selector) */
+.seg-ctl button[aria-pressed="true"] { background: var(--poison); color: #0A0B0D; }
+
+/* lie low is the worm pausing, not the defenders acting: grey moon, no ice */
+.nd .badge.low circle { stroke: var(--muted); }
+.nd .badge.low path, .opt-btn .moon { fill: var(--muted); }
+
+/* the worm's own badges on red machines: a dark disc with a red ring, so they do not melt into the machine */
+.nd .badge.brd circle, .nd .badge.adm circle { fill: var(--bg); stroke: var(--cap-light); stroke-width: 1.4; }
+.nd .badge.brd path { stroke: var(--cap-light); }
+.nd .badge.adm path { fill: var(--cap-light); }
+
+/* the alert: the bar takes the stage's colour; calm is grey; red stays the worm's */
+.state-chip.s0 { background: var(--surface-2); color: var(--muted); }
+.state-chip.s1 { background: var(--danger); color: #0A0B0D; }
+.state-chip.s2 { background: var(--orange); color: #0A0B0D; }
+.state-chip.s3 { background: var(--orange); color: #0A0B0D; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--orange); }
+.state-chip.s4 { background: #000; color: #fff; box-shadow: inset 0 0 0 1px #fff; }
+.detect:has(.s0) .abar i { background: var(--grey); }
+.detect:has(.s2) .abar i, .detect:has(.s3) .abar i { background: var(--orange); }
+.detect:has(.s4) .abar i { background: var(--text); }
+
+/* yellow and purple leave the UI chrome: focus ring and teaching cards are neutral, skill selection is white */
+:focus-visible { outline-color: var(--text); }
+.teach .inner { border-color: var(--line); }
+.teach .k { color: var(--muted); }
+.skills-screen h2 .ico { color: var(--muted); }
+.sk-node.sel { box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--text); }

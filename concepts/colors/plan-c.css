@@ -1,0 +1,35 @@
+/* Plan C: two sides. The worm's side keeps red (presence), green (compute) and purple (decisions).
+ * The defenders' side is one escalation: yellow = they suspect, orange = they know, ice = they act. */
+
+/* worm side: compute green everywhere; lie low grey; own badges as a red ring on a dark disc */
+.seg-ctl button[aria-pressed="true"] { background: var(--poison); color: #0A0B0D; }
+.nd .badge.low circle { stroke: var(--muted); }
+.nd .badge.low path, .opt-btn .moon { fill: var(--muted); }
+.nd .badge.brd circle, .nd .badge.adm circle { fill: var(--bg); stroke: var(--cap-light); stroke-width: 1.4; }
+.nd .badge.brd path { stroke: var(--cap-light); }
+.nd .badge.adm path { fill: var(--cap-light); }
+
+/* suspicion: yellow, orange from two thirds (map fill and menu bar; the render sets .sus-hi) */
+.nd .fill { fill: var(--danger); }
+.nd.sus-hi .fill { fill: var(--orange); }
+#panel .bar:not(.cu) i { background: var(--danger) !important; }
+#panel .bar.sus-hi:not(.cu) i { background: var(--orange) !important; }
+
+/* the alert follows the same escalation; the last two stages are the defenders acting: ice */
+.state-chip.s0 { background: var(--surface-2); color: var(--muted); }
+.state-chip.s1 { background: var(--danger); color: #0A0B0D; }
+.state-chip.s2 { background: var(--orange); color: #0A0B0D; }
+.state-chip.s3 { background: var(--ice); color: #04212c; }
+.state-chip.s4 { background: #04212c; color: var(--ice); box-shadow: inset 0 0 0 1.5px var(--ice); }
+.detect:has(.s0) .abar i { background: var(--grey); }
+.detect:has(.s2) .abar i { background: var(--orange); }
+.detect:has(.s3) .abar i, .detect:has(.s4) .abar i { background: var(--ice); }
+
+/* a strand analysis is the defenders acting: an ice countdown; the strand name stays neutral */
+.strand .sn { color: var(--text); }
+.strand .track i, .strand.low .track i { background: var(--ice); }
+.strand.low { border-color: var(--ice); }
+
+/* holes: orange now means "they know", so the hole colours start with teal (the render recolours hole 1) */
+.cpip { fill: #36D6B5 !important; }
+.pip:not(.patched) { background: #36D6B5 !important; }

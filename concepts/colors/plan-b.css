@@ -1,0 +1,41 @@
+/* Plan B: quiet map, loud signals. The network recedes into a few greys; colour is spent only where the player
+ * should look: filled = act now, outlined = a state, grey = structure. Includes Plan A's meaning fixes. */
+/* (loaded on top of plan-a.css) */
+
+/* structure: greys from the tokens only; links read above the segment boxes */
+.edge { stroke: var(--grey); stroke-opacity: .55; stroke-width: 1.6; }
+.edge.backbone { stroke: var(--grey); stroke-opacity: .8; stroke-width: 2.4; }
+.edge.hot { stroke: var(--cap); stroke-opacity: .75; }
+.edge.comm { stroke: var(--poison-dark); stroke-opacity: 1; }
+.seg-box { fill: none; stroke: var(--line); }
+.seg-label { fill: var(--grey); }
+.nd .outline { stroke: var(--grey); }
+.nd .detail { stroke: var(--line); }
+.nd .nlabel { fill: var(--grey); }
+.nd.unknown .fog-ring { fill: var(--bg); stroke: var(--grey); }
+.nd .unknown-mark { fill: var(--grey); }
+
+/* one badge style: dark disc, coloured ring and glyph. Only "act now" is filled: a waiting prompt, a detection */
+.nd .badge circle { fill: var(--bg); stroke-width: 1.5; }
+.nd .badge.fwb circle { fill: var(--bg); stroke: var(--ice); }
+.nd .badge.fwb path { fill: var(--ice); }
+.nd .badge.brn circle { fill: var(--idea); stroke: var(--bg); stroke-width: 2; }
+.nd .badge.brn path { stroke: var(--idea-dark); }
+
+/* the menu: neutral cards, one accent per row */
+.cls-btn.ready { background: var(--surface-2); border-color: var(--idea); }
+.opt-btn { background: var(--surface-2); }
+.seg-ctl button[aria-pressed="true"] { background: var(--poison-dark); color: var(--poison); box-shadow: inset 0 0 0 1px var(--poison); }
+
+/* the alert: calm is an outline; colour and fill grow with the stage */
+.state-chip.s0 { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.state-chip.s1 { background: transparent; color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.state-chip.s2 { background: var(--danger); color: #0A0B0D; box-shadow: none; }
+.state-chip.s3 { background: var(--orange); color: #0A0B0D; box-shadow: none; }
+.detect:has(.s0) .abar i { background: var(--grey); }
+.detect:has(.s1) .abar i, .detect:has(.s2) .abar i { background: var(--danger); }
+
+/* HUD: numbers carry the colour, words stay grey; red marks only the worm icon */
+.worms { color: var(--text); }
+.worms svg { color: var(--cap-light); }
+.strand .sn { color: var(--text); }

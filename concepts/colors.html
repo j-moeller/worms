@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wormlab: colour audit and three plans</title>
+<style>
+  :root {
+    --bg: #0A0B0D; --surface: #121418; --surface-2: #1A1D23; --line: #2A2F38;
+    --text: #E8E6E3; --muted: #8B919C; --grey: #5B6270;
+    --blood: #D7263D; --blood-light: #FF4D5E; --poison: #4CE36B; --danger: #FFC233; --ice: #4FC3F7; --orange: #FF6B2C; --idea: #D58CFF;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, system-ui, -apple-system, Segoe UI, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font: 700 28px var(--mono); margin: 0 0 6px; }
+  h2 { font: 700 20px var(--mono); margin: 48px 0 12px; }
+  h3 { font: 700 16px var(--mono); margin: 22px 0 8px; }
+  p { margin: 0 0 10px; max-width: 76ch; }
+  .muted { color: var(--muted); }
+  .rules { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; font-size: 14px; }
+  .rules span { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--c); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  td.sw { width: 150px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; font: 600 12px var(--mono); }
+  .chip i { width: 22px; height: 22px; border-radius: 6px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); flex: none; }
+  .bad { color: var(--text); }
+  td:nth-child(2) { color: var(--muted); }
+  ol { padding-left: 22px; margin: 0; } ol li { margin: 0 0 8px; max-width: 90ch; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border-radius: 12px; border: 1px solid var(--line); }
+  .plan { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 20px 22px 22px; margin-top: 22px; }
+  .plan h2 { margin-top: 0; }
+  .plan .idea { font-size: 16px; }
+  .plan ul { margin: 6px 0 0; padding-left: 20px; } .plan li { margin: 0 0 6px; max-width: 92ch; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; font-size: 14px; }
+  .meta div { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+  .meta b { display: block; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .rec { border-left: 3px solid var(--poison); padding: 4px 0 4px 14px; margin-top: 18px; }
+  code { font: 13px var(--mono); color: var(--text); background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Colours: where they are used, and three plans</h1>
+  <p class="muted">The palette stays as it is. The plans only change where each colour is used and how the colours contrast with each other. Every image is the real game with one plan's style rules on top (<code>concepts/colors/plan-*.css</code>), on the same frame: an AI-worm level at alert stage 2, five copies, one machine taken offline, one lying low, one watched.</p>
+  <div class="rules">
+    <span><i class="dot" style="--c:var(--blood-light)"></i>red: we spread</span>
+    <span><i class="dot" style="--c:var(--poison)"></i>green: we compute</span>
+    <span><i class="dot" style="--c:var(--idea)"></i>purple: a copy waits for you</span>
+    <span><i class="dot" style="--c:var(--danger)"></i>yellow: they are on to us</span>
+    <span><i class="dot" style="--c:var(--ice)"></i>ice blue: they fight back</span>
+    <span class="muted">(the legend in DESIGN.md §3.2)</span>
+  </div>
+
+  <h2>1 · Where each colour is used today</h2>
+  <table>
+    <tr><th>Colour</th><th>Used for (fits the legend)</th><th>Also used for (does not fit)</th></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:var(--blood)"></i>blood</span><br><span class="chip"><i style="--c:var(--blood-light)"></i>blood-light</span></td>
+      <td>machines running the worm, red links between them, copy count, capture effects, INFECT and primary buttons, logo, Tutorial pane, the target ring when picking</td>
+      <td class="bad">suspicion fill inside machines · Low/Medium/High selector · alert stage 3 "Alert" · strand countdown when low · board and admin badges (red on red machines)</td></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:var(--poison)"></i>poison</span></td>
+      <td>compute number and goal bar, compute ring, packets and busy links, compute bar in the menu, CU costs, wallet, owned skills, AI-Worm pane</td>
+      <td class="bad">the low end of the suspicion bar in the menu (green → yellow → red) · rising icons for "mutated", "learned", "cooled down"</td></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:var(--idea)"></i>idea</span></td>
+      <td>prompt bubble, brain badge, class buttons with something to run, skill buttons</td>
+      <td class="bad">Skills screen: heading icon and the selected skill's ring</td></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:var(--danger)"></i>danger</span><br><span class="chip"><i style="--c:var(--orange)"></i>orange</span></td>
+      <td>alert bar, stage 1–2 chips, watched eye, strand countdown, the middle of the suspicion bar</td>
+      <td class="bad">keyboard focus ring · LEARN cards (border and kicker) · goal-reached flash. Orange appears once (stage 2) and sits close to hole colour 1 (#FF9F45) on the map</td></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:var(--ice)"></i>ice</span></td>
+      <td>machines taken offline, firewall badge, blocked packets, countermeasures, patched/cleaned icons</td>
+      <td class="bad">"Normal activity" chip (the brightest fill at the start of a level) · Lie low moon on the map and in the menu · rising icon for a new message board</td></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:var(--grey)"></i>greys</span></td>
+      <td>7 tokens (bg, surface, surface-2, line, grey, muted, text)</td>
+      <td class="bad">14 more greys written as raw hex in the CSS · segment boxes (#3A404B) brighter than the links (#2A2F38) · tutorial links differ from game links</td></tr>
+    <tr><td class="sw"><span class="chip"><i style="--c:#FF9F45"></i>holes 1–7</span></td>
+      <td>only the dots of vulnerabilities, in the order the worm learns them</td>
+      <td class="muted">fine; hole 1 (orange) is easy to read as a warning</td></tr>
+  </table>
+
+  <h2>2 · What does not fit</h2>
+  <ol>
+    <li><b>Suspicion has three looks.</b> A red fill inside red machines (on the map you cannot see it: lap-03 at 84 % looks like lap-01 at 22 %), a green → yellow → red bar in the menu, and yellow in DESIGN.md.</li>
+    <li><b>The compute setting changes colour.</b> Green ring on the map, red selector in the menu.</li>
+    <li><b>Lie low wears the defenders' blue.</b> The worm hiding looks like the defenders acting.</li>
+    <li><b>The alert has two colours at once.</b> The chip changes with the stage, the bar is always yellow. The calm stage is a bright blue fill, and stage 3 borrows the worm's red.</li>
+    <li><b>Purple leaves the prompts.</b> On the Skills screen it marks the selection.</li>
+    <li><b>Yellow is used for things that are not danger.</b> Focus rings and teaching cards.</li>
+    <li><b>Six badge styles.</b> Red badges on red machines (board, admin) melt into the machine.</li>
+    <li><b>Greys out of order.</b> Segment boxes are louder than the links they contain; 14 raw greys.</li>
+    <li><b>Strand countdowns mix three colours.</b> Red name, yellow bar, red bar when low.</li>
+  </ol>
+  <figure><img src="colors/now.jpg" alt="The game today: map, machine menu, Stealth card and the five alert stages"></figure>
+
+  <div class="plan">
+    <h2>Plan A · One colour, one meaning</h2>
+    <p class="idea">Apply the legend everywhere, fix every point above that breaks it, change nothing else.</p>
+    <ul>
+      <li><b>Suspicion is yellow</b> everywhere: the fill rising inside the machine and the bar in the menu. On a dark-red machine a yellow fill is easy to read.</li>
+      <li><b>Compute is green</b> everywhere: the selector's chosen setting is green, like the ring.</li>
+      <li><b>Lie low is grey:</b> the worm pausing, not the defenders acting (moon on the map and in the Stealth card).</li>
+      <li><b>The worm's badges</b> (board, admin): a dark disc with a red ring instead of a red disc on a red machine.</li>
+      <li><b>Alert:</b> calm is grey; the bar takes the chip's colour; stage 3 is orange with a ring instead of red; stage 4 stays black and white.</li>
+      <li><b>Chrome is neutral:</b> focus ring white, LEARN cards grey-bordered, Skills selection white. Rising icons follow the legend: worm events red, compute green, defenders ice, Lie low grey.</li>
+    </ul>
+    <figure><img src="colors/a.jpg" alt="Plan A"></figure>
+    <div class="meta"><div><b>Effort</b>About 30 lines of CSS, the suspicion colour in ui.js, four icon colours.</div><div><b>You get</b>The same game without contradictions. Suspicion becomes visible on the map.</div><div><b>It does not</b>Calm the map down: the network still competes with the machines.</div></div>
+  </div>
+
+  <div class="plan">
+    <h2>Plan B · Quiet map, loud signals</h2>
+    <p class="idea">Plan A, plus a contrast order: <b>grey = structure, outline = a state, fill = act now.</b> Colour is spent only where the player should look.</p>
+    <ul>
+      <li><b>Structure recedes:</b> greys come only from the tokens; links read above the segment boxes (boxes lose their fill); clean machines and their names drop one step to grey. Tutorial and game share the same greys.</li>
+      <li><b>One badge style:</b> dark disc with a coloured ring and glyph. Only "act now" is filled: a waiting prompt (purple) and a detection (yellow).</li>
+      <li><b>Menu, one accent per row:</b> class buttons neutral, outlined purple when they have something to run; the compute setting a green tint; suspicion yellow.</li>
+      <li><b>Alert grows into colour:</b> calm is an outline, stage 1 a yellow outline, stage 2 yellow fill, stage 3 orange fill, stage 4 black and white.</li>
+      <li><b>HUD:</b> numbers carry the colour, words stay grey; the copy count is white next to a red worm icon; strand names are neutral.</li>
+    </ul>
+    <figure><img src="colors/b.jpg" alt="Plan B"></figure>
+    <div class="meta"><div><b>Effort</b>Plan A plus a grey pass through the CSS (raw greys → tokens) and the tutorial.</div><div><b>You get</b>A calmer, more finished look; the eye goes first to prompts, danger and the worm's machines.</div><div><b>It does not</b>Tell a story with the alert: stages are just "more".</div></div>
+  </div>
+
+  <div class="plan">
+    <h2>Plan C · Two sides</h2>
+    <p class="idea">Colour says whose side something is on. The worm: red (presence), green (compute), purple (decisions). The defenders: one escalation, <b>yellow = they suspect → orange = they know → ice = they act.</b></p>
+    <ul>
+      <li><b>Suspicion</b> is yellow, orange above two thirds (map fill and menu bar).</li>
+      <li><b>Alert</b> follows the same escalation: calm grey, 1 yellow, 2 orange, 3 ice, 4 dark with an ice ring. The bar takes the chip's colour.</li>
+      <li><b>Strand analysis</b> is the defenders acting: an ice countdown; the strand name stays neutral.</li>
+      <li><b>Worm side</b> as in Plan A: compute green everywhere, Lie low grey, the worm's badges as red rings.</li>
+      <li><b>Holes start with teal:</b> orange now means "they know", so the order of the hole colours changes (the colours stay).</li>
+    </ul>
+    <figure><img src="colors/c.jpg" alt="Plan C"></figure>
+    <div class="meta"><div><b>Effort</b>About the size of Plan A, plus the suspicion threshold and the hole order.</div><div><b>You get</b>The bottom bar tells the defenders' story; ice blue only ever means "they act now". Strongest for teaching.</div><div><b>It does not</b>Quiet the map; ice at stage 3–4 is cold rather than alarming.</div></div>
+  </div>
+
+  <div class="rec">
+    <p><b>Recommendation: Plan B.</b> It fixes every contradiction and gives the clearest hierarchy on a busy map. Its alert ramp is the one choice it shares with Plan C: if you prefer the "they act = ice" story for stages 3–4, Plan C's alert can replace Plan B's without touching the rest.</p>
+  </div>
+</main>
+</body>
+</html>

@@ -340,13 +340,16 @@ After INFECT:
 ```
 
 **Machine menu (prototype).** Tapping a machine, or a cluster's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
-1. icon, name and type (and the copy's strand);
-2. AI-worm, the machine's **cluster** (§7.9.6): the **LLM prompt** if the cluster waits for one (below), then *Cluster · N copies · capacity CU* and the cluster's Low / Medium / High selector;
-3. the machine: **compute power** (a bar for the share of its capacity in use, full at High), **heat**, and the **Lie low** button (AI-worm). A classic worm shows the selector locked at High instead.
+1. icon, name and type, and the **cluster** (§7.9.6): *N copies · capacity CU · strand* (a classic worm: its strand);
+2. AI-worm: four class buttons, 2 × 2: **Attack, Stealth, Recon, Coordination**. A class is purple while the cluster can run one of its skills now. A tap shows the class's **card** in place of the menu: Back at the top, then its actions (the LLM prompt, below). **Lie low** heads the Stealth card: it is a machine action and needs no prompt;
+3. **compute power** (a bar for the share of the machine's capacity in use, full at High) with the cluster's Low / Medium / High selector (a classic worm: locked at High);
+4. **suspicion** (§8.4).
+
+The compute ring (§3.3) shows only around the selected machine.
 
 No heat breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
 
-**LLM prompt (AI-worm, §7.9.2).** The prompt part of the machine menu:
+**LLM prompt (AI-worm, §7.9.2).** The prompt is split over the four class cards; while the cluster recharges (or lies low) the cards list its skills greyed. The earlier single-list draft:
 
 ```
 ┌──────────────────────────────────┐

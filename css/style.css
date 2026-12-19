@@ -81,8 +81,6 @@ p { margin: 0; }
 .level.played .badge { color: var(--poison); }
 .level.locked { opacity: .45; cursor: not-allowed; }
 .level.next .num { border-color: var(--poison); color: var(--poison); }
-.wallet { display: inline-flex; align-items: center; gap: 6px; font: 700 15px var(--mono); color: var(--poison); background: rgba(76,227,107,.08); border: 1px solid rgba(76,227,107,.3); border-radius: 999px; padding: 6px 12px; min-height: 36px; }
-.wallet svg { width: 14px; height: 14px; }
 
 .btn { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 0 16px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .btn svg { width: 16px; height: 16px; }
@@ -376,8 +374,6 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .skills-screen { gap: 10px; }
 .skills-screen h2 { display: flex; align-items: center; gap: 8px; }
 .skills-screen h2 .ico { width: 22px; height: 22px; color: var(--idea); }
-.wallet { display: inline-flex; align-items: center; gap: 4px; font: 700 15px var(--mono); color: var(--poison); white-space: nowrap; }
-.wallet svg { width: 16px; height: 16px; }
 /* class tabs */
 .sk-tabs { display: flex; gap: 6px; flex: none; border-bottom: 1px solid var(--line); }
 .sk-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 600; margin-bottom: -1px; }
@@ -414,6 +410,10 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .btn.buy:disabled { background: var(--surface-2); border-color: var(--line); color: var(--muted); }
 @media (max-height: 460px) { .sk-node { width: 50px; height: 50px; margin: -25px 0 0 -25px; } .sk-node svg { width: 24px; height: 24px; } .sk-tabs button { min-height: 38px; } }
 .chip.owned { border-color: var(--poison-dark); color: var(--poison); }
+/* Mutate: the skill tree over the level; the game waits meanwhile */
+.sk-pick { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
+.sk-cost { display: grid; gap: 2px; }
+.sk-cost small { color: var(--muted); font-size: 12px; }
 
 /* picking a target for Exploit / prompt: targets ring, everything else greys out */
 .game.aiming .nd:not(.aim):not(.aim-src) { opacity: .28; filter: grayscale(1); cursor: default; }

@@ -1,6 +1,8 @@
 # Design Document — Educational Worm Game (working title TBD)
 
 > **Status:** Draft 0.9 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **Mutate learns skills** (0.9, *built in the prototype*): there is no wallet and no shop any more. *Mutate* opens the skill tree: the cluster splits into two new strands as before, and the **whole worm** learns the picked skill at once. The cluster pays for it with its recharge: Mutate's cost plus a tenth of the skill's price. Compute no longer carries over between levels; learned skills do. The **Skills** screen between levels only shows what the worm has (§7.10).
+>
 > **New in 0.9: clusters** (§7.9.6). *Built in the prototype.*
 > - The player no longer manages single copies but **clusters**: all copies that can reach a message board. A copy without a board is a cluster of one.
 > - Each cluster has **one prompt**, **one compute setting** and **pooled compute**. Every skill needs a **minimum capacity**: enough compute in the cluster.
@@ -76,7 +78,7 @@ The player builds a **worm** or controls an **AI-worm**. The malware spreads thr
 The game has two modes:
 
 - **Worm:** a tutorial. Each level teaches one concept or component of a network.
-- **AI-Worm:** a campaign. The player is the LLM inside every copy of the worm: they set how much computing power each infected machine uses and make the worm's decisions. Computing power unlocks levels and buys new skills.
+- **AI-Worm:** a campaign. The player is the LLM inside every copy of the worm: they set how much computing power each infected machine uses and make the worm's decisions. Computing power unlocks levels; mutating clusters learn new skills.
 
 The genre is the only inspiration. The game has its own name, art, terminology and mechanics.
 
@@ -217,7 +219,7 @@ The start screen has **two large panes**, Worm and AI-Worm, stacked vertically s
 │ ║  AI-WORM                     ║ │  green accent (poison)
 │ ║  You are the LLM.            ║ │
 │ ║                              ║ │
-│ ║  Level 2 / 5      ⚡ 340 CU   ║ │  campaign progress and wallet
+│ ║  Level 2 / 5                 ║ │  campaign progress
 │ ╚══════════════════════════════╝ │
 └──────────────────────────────────┘
 ```
@@ -258,7 +260,7 @@ All worm levels are **playable from the start**. A level counts as **played**, a
 
 ### 4.4 AI-Worm level selection
 
-AI-worm levels are **sequential**. A level unlocks once the player has **earned enough compute in the previous level** (§7.12). The current wallet balance and the entry to the skills shop sit at the top.
+AI-worm levels are **sequential**. A level unlocks once the player has **earned enough compute in the previous level** (§7.12). The entry to the **Skills** screen sits at the top.
 
 ```
 ┌──────────────────────────────────┐
@@ -276,9 +278,10 @@ AI-worm levels are **sequential**. A level unlocks once the player has **earned 
 
 The **Skills** screen (brain icon; on the start screen and the AI-Worm level selection) is a **skill tree**:
 - One **tab** per class (§7.10): attack, stealth, reconnaissance, coordination.
-- Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be bought once that one is owned. Owned skills are solid green, buyable ones dashed, locked ones dim with a lock.
-- Tapping an icon shows its **title, description, price and Buy** (or *Owned*). Buy is disabled while the wallet is short or the skill is locked.
-- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the six start skills adds heat and lowers the replication chance, so buying is the trade-off.
+- Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be learned once that one is owned. Owned skills are solid green, learnable ones dashed, locked ones dim with a lock.
+- Between levels the screen only **shows** the worm's skills: nothing can be bought. Skills are learned in a level, by *Mutate*: it opens the same tree over the map (the game waits), and the picked skill joins the whole worm at once (§7.9.6).
+- Tapping an icon shows its **title and description** (and *Owned*). In the Mutate tree, a learnable skill also shows Mutate's cost with it and **Learn**.
+- There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the six start skills adds heat and lowers the replication chance, so learning is the trade-off.
 
 | Class | Tree |
 |---|---|
@@ -316,7 +319,7 @@ After INFECT:
 | 1 | **Build:** construct the worm within the level's budget and options (§7.8). Some early levels skip this step. | — (the player's skills are the "build", §7.10) |
 | 2 | **Patient zero:** choose the entry node among highlighted candidates, or the level fixes it. | Same |
 | 3 | **Play:** the worm runs on its own; the player watches. | **Play:** the player sets the compute of each infected node and answers the LLM prompts of its copies (§7.9). |
-| 4 | **Debrief** (§10.3). The level is highlighted if the compute goal was reached. | **Debrief.** Earned compute goes to the wallet, and the next level is unlocked if the goal was reached. |
+| 4 | **Debrief** (§10.3). The level is highlighted if the compute goal was reached. | **Debrief.** The next level is unlocked if the goal was reached. Skills learned in the level stay with the worm. |
 
 ### 4.6 Game screen (draft)
 
@@ -456,7 +459,7 @@ The data model has four layers. The two static layers are plain JSON, so new con
 | **Catalog** | Channels, software, node types, the vulnerability pool, response stages, AI-worm skills and info cards. Shared by all levels. | No |
 | **Levels** | Scenarios (company networks: segments, nodes, links) and level definitions (mode, order, starting zero-day, compute goal). | No |
 | **Run state** | Everything that changes during one level: infections, timers, compute, the defender and the event log. | Yes. It is serialisable, which allows pausing, resuming, replays and the debrief. |
-| **Player progress** | Played worm levels, unlocked AI-worm levels, the compute wallet, owned skills and settings. Both modes are open from the start. | Yes. Stored locally on the device (e.g. `localStorage`); no account. |
+| **Player progress** | Played worm levels, unlocked AI-worm levels, owned skills and settings. Both modes are open from the start. | Yes. Stored locally on the device (e.g. `localStorage`); no account. |
 
 The types below use TypeScript notation for precision. They describe the data and do not commit to an implementation. All IDs are strings.
 
@@ -663,14 +666,14 @@ Computing power is a fundamental mechanic. It stands for **GPU capacity in reali
 - **Compute rate:** the sum of CU over all infected, online, non-isolated nodes that are producing. In worm mode every infected node produces at full power. In AI-worm mode each node produces what its compute setting uses (§7.9.1). The rate is shown in the top bar.
 - **Earned compute:** every in-game day, the rate is added to the compute **earned** in this run. Earned compute is measured against the level's **compute goal** (§7.12) in both modes.
 
-**Compute only goes up.** Earned compute is never lost: not through mutations, machines taken offline or deleted strands. The only way to spend it is buying skills and tools in the AI-worm shop.
+**Compute only goes up.** Earned compute is never lost: not through mutations, machines taken offline or deleted strands. It counts towards the level's goal only and does not carry over to the next level.
 
 How compute is used in each mode:
 
 | | Worm | AI-Worm |
 |---|---|---|
 | What it means | The measure of success; not a currency | **The currency** |
-| Earning | Every in-game day, the compute rate is added to `earned` | Same, and it is also added to the wallet |
+| Earning | Every in-game day, the compute rate is added to `earned` | Same |
 | Spending | — (the worm can't think) | **Only skills and tools on the Skills screen** (§7.10). Running a skill uses a copy's compute as thinking time (§7.9.2), but it never reduces earned compute. |
 | Goal reached (`earned ≥ computeGoal`) | The level counts as **played** and is highlighted | The **next level unlocks**. Spending never reduces `earned`. |
 | Cost of using it | Producing compute makes noise: a GPU at full load is visible (§8.4) | Same; the compute setting per node controls it |
@@ -701,7 +704,7 @@ interface Vulnerability {
 - **Zero-day:** **discovered by us at the start of each level** (the level defines which one, §7.12), or researched by the AI-worm during a level. Nobody else knows about it, so its response timer starts at stage 0 (§7.7). A researched zero-day exists only within that level, and at first only the offspring that found it knows it (§7.9.3).
 - **N-day:** already public, with a CVE and a patch. At level start every node is already patched against it **except those that never patch** (and a random half of `slow` nodes). This teaches why old vulnerabilities still work on printers and TVs.
   - **Worm levels** offer n-days as cheap build options.
-  - **AI-worm levels:** the player buys them as **tools** in the shop (§7.10).
+  - **AI-worm levels:** the worm learns them as **tools** by mutating (§7.10).
 
 **Example vulnerability pool:**
 
@@ -837,7 +840,7 @@ Every infected node has a compute setting, changed in its machine menu. New offs
 
 - **Effective CU** = the node's own CU, plus CU it receives through compute links, minus CU it lends away (§7.9.4).
 - **Used CU** = effective CU × share. Used CU does three things:
-  - it **earns compute** (goal and wallet, §7.5);
+  - it **earns compute** (goal, §7.5);
   - it **recharges the copy** after a skill: this much CU per day goes towards the skill's cost (§7.9.2);
   - it **heats the machine** (§8.4).
 
@@ -944,7 +947,7 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 
 **Strands and Mutate** (replaces Recode, §7.9.5)
 - A cluster's **set** is the strands its members carry. Each machine runs one strand.
-- **Mutate** (start skill) gives the whole cluster **two new strands**, divided evenly over its members (a cluster of one gets one new strand). Members are dealt out alternately from the biggest machine down, so both halves have about the same compute. The old strands are gone from the cluster. Cost: 30 CU + 5 CU per member, from the pool; minimum capacity 24 CU (enough for one segment of level 1 after the firewall splits clusters).
+- **Mutate** (start skill) gives the whole cluster **two new strands**, divided evenly over its members (a cluster of one gets one new strand). Members are dealt out alternately from the biggest machine down, so both halves have about the same compute. The old strands are gone from the cluster. Mutate also **learns a skill** for the whole worm: it opens the skill tree, and the player picks one the worm does not have yet whose parent it has. Cost: 30 CU + 5 CU per member + a tenth of the skill's price, from the pool; minimum capacity 24 CU (enough for one segment of level 1 after the firewall splits clusters).
 - A machine taken offline reveals only the strand on it. Its analysis deletes only that strand's copies, so the other half of the cluster survives without any action. A new copy inherits the strand of the member that infected it.
 - Tapping a strand's countdown highlights its copies and dims the rest (tap it again, or anywhere else, to clear); a machine's menu shows its one strand (*Strand · Beta*), and the Mutate button says how many machines get each new strand (*Delta on 4 machines · Epsilon on 3*).
 
@@ -960,7 +963,7 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 **Skills are what the LLM prompts offer.**
 
 - The AI-worm starts the campaign with six skills (Exploit, Discover hosts, Discover vulnerabilities, Lie low, Mutate, Message board).
-- More skills are bought on the **Skills** screen with compute from the wallet. Every purchase is permanent for the campaign.
+- More skills are learned in a level, by *Mutate* (§7.9.6). Every learned skill is permanent for the campaign; the **Skills** screen between levels only shows them.
 - Before a level the player chooses which owned skills the worm **carries** (its payload). Only carried skills appear in prompts; each one beyond the six start skills weighs on the worm (§7.9.2).
 
 Every skill belongs to one **class**:
@@ -987,17 +990,17 @@ interface Skill {
   name: string;
   kind: 'action' | 'upgrade' | 'passive' | 'tool';
   cls: 'attack' | 'stealth' | 'recon' | 'coord';
-  price: number;                 // CU in the shop; 0 = in the starting pool
+  price: number;                 // size of the skill: Mutate's cost grows by a tenth of it; 0 = in the starting pool
   cost: number;                  // CU a copy recharges after using it (impact = difficulty); 0 for passives and tools
   requires?: SkillId[];          // prerequisites (small skill tree)
-  availableFrom?: number;        // AI-worm level index from which it appears in the shop
+  availableFrom?: number;        // AI-worm level index from which it appears in the skill tree
   condition?: string;            // when it can run (see table)
   effect: SkillEffect;           // see table
   info: string;                  // the real-world concept it teaches
 }
 ```
 
-**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Trick AI assistant 8, Steal passwords 14, Spread on its own 16, Decoy 8, Become admin 10, Ticket flood 10, Mail to spam 12, Fake logs 12, Mutate 30 + 5 per copy, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
+**Draft catalog** (prices are placeholders for balancing; the prototype's run costs are Exploit 6, Trick AI assistant 8, Steal passwords 14, Spread on its own 16, Decoy 8, Become admin 10, Ticket flood 10, Mail to spam 12, Fake logs 12, Mutate 30 + 5 per copy + a tenth of the learned skill's price, Discover hosts 3, Discover vulnerabilities 4, Research 40, Message board 8):
 
 | Skill | Kind | Price (CU) | Offered when | Effect | Teaches |
 |---|---|---|---|---|---|
@@ -1005,7 +1008,7 @@ interface Skill {
 | Discover hosts | action | start | Unknown nodes in its own or linked segments | Reveals nodes in its own and linked segments, with their stacks and the link rules | Reconnaissance |
 | Discover vulnerabilities | action | start | Known clean nodes in its own or linked segments that are not scanned yet | Shows the holes on known nodes in its own and linked segments (dots on the map); Exploit and Trick AI assistant only target scanned nodes. +5 heat | Vulnerability scanning |
 | Lie low | action | start | The machine has at least 5 heat | For 4 days: no compute, no other skill, −8 heat per day (§7.9.1) | Going quiet; the price of staying hidden |
-| Mutate | action | start | Minimum capacity 24 CU | The cluster is rewritten into two new strands, half of its copies each; new copies inherit their parent's strand. Run cost 30 + 5 per copy, from the cluster's pool (§7.9.6) | Signatures vs. polymorphic code; the cost of adaptation |
+| Mutate | action | start | Minimum capacity 24 CU | The cluster is rewritten into two new strands, half of its copies each; new copies inherit their parent's strand. The whole worm learns a skill from the tree. Run cost 30 + 5 per copy + a tenth of the skill's price, from the cluster's pool (§7.9.6) | Signatures vs. polymorphic code; the cost of adaptation |
 | Promote to message board | upgrade | start | Node is not a board | Node becomes a message board: compute bonus for connected offspring and shared findings (§7.9.3) | Decentralised command and control |
 | Spread on its own | upgrade | 30 | — | The node scans and exploits on its own, like a static worm (noisy) | The classic worm inside the AI-worm |
 | Trick AI assistant | action | 40 | A node with `aiAssistant` is reachable through the mail relay | Infects it; infected assistants keep spreading the prompt (§8.6) | Prompt injection, zero-click spreading through AI apps |
@@ -1058,14 +1061,13 @@ interface LevelDef {
   build?: { budget: number; options: BuildOption[] } | { fixed: MalwareBuild };
   nDays?: VulnId[];                  // offered as build options
   // AI-worm
-  shopUnlocks?: SkillId[];           // skills/tools that appear in the shop from here on
+  shopUnlocks?: SkillId[];           // skills/tools that appear in the skill tree from here on
 }
 
 interface PlayerProgress {           // stored locally, no account
   worm: Record<LevelId, { played: boolean; bestEarned: number }>;   // played = goal reached once
   aiWorm: {
     unlockedIndex: number;           // highest unlocked level
-    wallet: number;                  // CU available to spend
     skills: SkillId[];               // owned skills and tools (permanent)
     bestEarned: Record<LevelId, number>;
   };
@@ -1085,7 +1087,7 @@ Rules:
   - Only levels up to `unlockedIndex` can be played.
   - As soon as `earned ≥ computeGoal`, the next level is unlocked. This takes effect immediately and is saved at once. A banner announces it, and the player can **keep going** to earn more or leave the level.
   - Spending compute on actions or skills doesn't reduce progress towards the goal: earning and spending are counted separately.
-  - **All earned compute stays in the wallet**, even when the AI-worm is eradicated. A player who is stuck can replay, buy skills and try again. Compute only goes up, except through shop purchases (§7.5).
+  - **Learned skills stay**, even when the AI-worm is eradicated. Compute does not carry over between levels (§7.5).
 
 #### 7.12.1 Worm levels: one concept each (to be designed)
 
@@ -1170,7 +1172,7 @@ interface RunState {
 }
 ```
 
-The AI-worm wallet lives in `PlayerProgress` (§7.12). During a run, earnings and shop purchases update it directly.
+Owned skills live in `PlayerProgress` (§7.12). Skills learned by mutating join them at the end of a run.
 
 Node state machine:
 
@@ -1278,7 +1280,7 @@ interface IncidentRun {           // DefenderState (§7.13)
 
 ### 8.1 Tick order
 
-1. **Compute:** update the compute rate. On the hour that closes each day, add it to `earned` (both modes) and to the wallet (AI-worm only).
+1. **Compute:** update the compute rate. On the hour that closes each day, add it to `earned`.
 2. **Malware acts.**
    - Worm: automatic attempts per infected node (§8.3).
    - AI-worm: recharging copies gather compute towards the cost of their last skill and become ready for a prompt when it is reached (§7.9.2); run autonomous spreading; once per day, sync message boards (§7.9.3).
@@ -1378,7 +1380,7 @@ stageMul = 1 · 1.25 · 1.5 · 2 · 2.5
 | **Goal reached** (`earned ≥ computeGoal`) | The level is marked **played** at once (banner); the level keeps running | The **next level unlocks** at once (banner); the level keeps running |
 | **Ends when** | The player leaves, or no copy is left | Same |
 | **No copy left** | No machine runs the worm: every copy was taken offline, deleted with its strand, or patched away | Same |
-| **Afterwards** | Played levels are highlighted; best compute saved | Earned compute stays in the wallet; best result saved |
+| **Afterwards** | Played levels are highlighted; best compute saved | Learned skills stay with the worm; best result saved |
 | **Score** (debrief) | Compute earned vs. goal, days survived, peak infected nodes, machines taken offline | Compute earned vs. goal, days survived, machines taken offline, strands |
 
 ---
@@ -1479,7 +1481,7 @@ Short (≤ 60 words), plain-language cards. They pop up the first time something
 | First machine taken offline, first strand analysis, first *Mutate*, each alert stage | Incident response; antivirus signatures vs. polymorphic code |
 | First *Decoy*, *Ticket flood*, *Mail to spam* | Limited security staff, alert fatigue, why alert channels matter |
 | First compute link, first *Research* | Distributed computing; AI-assisted vulnerability discovery |
-| Each skill bought | The real-world concept behind it (from the skill's `info`) |
+| Each skill learned | The real-world concept behind it (from the skill's `info`) |
 
 ### 10.3 Debrief
 
@@ -1523,7 +1525,7 @@ There is no global difficulty setting. These values are the defaults; a level ca
 | Skill costs (CU of recharge) | Discover hosts 3, Discover vulnerabilities 4, Exploit 6, Trick AI assistant 8, Decoy 8, Message board 8, Ticket flood 10, Mail to spam 12, Become admin 10, Fake logs 12, Steal passwords 14, Spread on its own 16, Mutate 30 + 5 per copy, Research 40 |
 | Pooled skills | Research: recharges with the board network's compute; worm-wide cooldown 3 d |
 | Minimum capacity (0.9) | CU of cluster members not lying low: 0 Exploit, Discover hosts, Discover vulnerabilities, Message board · 8 Trick AI assistant, Spread on its own, Become admin, Decoy · 12 Fake logs · 16 Steal passwords, Mail to spam, Exploit firewall · 24 Ticket flood, Mutate · 48 Research |
-| Mutate (0.9) | 30 CU + 5 CU per member, from the cluster's pool; two new strands, divided evenly over the members |
+| Mutate (0.9) | 30 CU + 5 CU per member + 0.1 × the learned skill's price, from the cluster's pool; two new strands, divided evenly over the members; the whole worm learns the skill |
 | Payload weight | 6 skills standard; per extra skill +10 % noise, −6 % replication |
 | Strict firewall rules | 2 days after *Malicious behaviour detected* (AI-worm); holes from *Exploit firewall* last 6 days |
 | Board traffic heat | Per day: copy 0.04 × its used CU; boards 0.1 × their cluster's used CU × (1 + 0.1 per item held), ×2 from *Malicious*, split equally among the cluster's boards; all × watch |

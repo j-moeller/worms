@@ -52,13 +52,8 @@
         persistence: !!b.persistence,
       };
       // load: the more skills an AI-worm carries, the noisier it is and the less reliably it copies itself
-      this.loadNoise = 1; this.loadRel = 1;
-      if (this.mode === 'aiWorm') {
-        for (const id of this.skills) if (WG.SKILLS[id] && WG.SKILLS[id].vuln) this.malware.exploits.add(WG.SKILLS[id].vuln);
-        const extra = this.skills.size - this.T.loadBase;
-        this.loadNoise = Math.max(0.6, 1 + this.T.loadNoisePer * extra);
-        this.loadRel = Math.min(1.15, Math.max(0.4, 1 - this.T.loadRelPer * extra));
-      }
+      if (this.mode === 'aiWorm') for (const id of this.skills) if (WG.SKILLS[id] && WG.SKILLS[id].vuln) this.malware.exploits.add(WG.SKILLS[id].vuln);
+      this.applyLoad();
 
       // segments & links
       this.segs = Object.fromEntries(this.scn.segments.map((s) => [s.id, s]));
@@ -128,6 +123,34 @@
     strandName(i) { const L = WG.STRAND_NAMES; return L[i % L.length] + (i >= L.length ? ' ' + (Math.floor(i / L.length) + 1) : ''); }
     active(n) { return n.infection === 'infected' && n.online; }
     activeNodes() { return Object.values(this.nodes).filter((n) => this.active(n)); }
+    applyLoad() {
+      this.loadNoise = 1; this.loadRel = 1;
+      if (this.mode !== 'aiWorm') return;
+      const extra = this.skills.size - this.T.loadBase;
+      this.loadNoise = Math.max(0.6, 1 + this.T.loadNoisePer * extra);
+      this.loadRel = Math.min(1.15, Math.max(0.4, 1 - this.T.loadRelPer * extra));
+    }
+    /** Mutate adds a skill: one the worm does not have yet, whose parent in the tree it has */
+    canLearn(id) {
+      const x = WG.SKILLS[id], p = WG.SKILL_PARENT[id];
+      return !!x && !this.skills.has(id) && (!p || this.skills.has(p));
+    }
+    learnable() { return Object.keys(WG.SKILLS).filter((id) => this.canLearn(id)); }
+    /** Mutate's cost: its base, per copy in the cluster, and a share of the skill's price */
+    mutateCost(copies, id) {
+      return Math.round(WG.SKILLS.mutate.cost + this.T.mutatePerCopy * copies + this.T.mutatePrice * ((WG.SKILLS[id] && WG.SKILLS[id].price) || 0));
+    }
+    /** the whole worm gains a skill: a kit's hole goes to every copy, and the load grows */
+    learn(id) {
+      if (!this.canLearn(id)) return;
+      this.skills.add(id);
+      const v = WG.SKILLS[id].vuln;
+      if (v) {
+        this.malware.exploits.add(v);
+        for (const n of Object.values(this.nodes)) if (this.active(n) && n.knows) n.knows.add(v);
+      }
+      this.applyLoad();
+    }
     usedCU(n) {
       if (!this.active(n)) return 0;
       if (this.mode !== 'aiWorm') return n.cu;
@@ -711,7 +734,7 @@
       offer('ticketFlood', whole(Object.keys(this.def.analyses).length), 'only while a strand is analysed');
       offer('mailSpam', this.def.spamUntil > this.tick ? [] : ms.filter((m) => m.role === 'mailHub'), this.def.spamUntil > this.tick ? 'already running' : 'only with the mail server in the cluster');
       offer('fwHole', !this.def.firewall ? [] : spread(mine.filter((m) => !this.hasHole(m))), !this.def.firewall ? 'only once the defenders tighten the firewall' : whyHere('this segment already has a hole', 'every segment here already has a hole'), (m) => ({ at: m.id, seg: m.segs[0] }));
-      offer('mutate', whole(true), '', () => { const k = this.clusterNodes(c).length; return { at: c.head, copies: k, cost: WG.SKILLS.mutate.cost + this.T.mutatePerCopy * k }; });
+      offer('mutate', whole(this.learnable().length > 0), 'every skill learned', () => { const k = this.clusterNodes(c).length; return { at: c.head, copies: k, cost: WG.SKILLS.mutate.cost + this.T.mutatePerCopy * k }; });
       offer('recon', spread(mine.filter((m) => this.revealable(m.segs, true).some((t) => !this.isKnown(t)))), whyHere('nothing new to find from here', 'nothing new to find from here'));
       offer('scan', spread(mine.filter((m) => this.revealable(m.segs, true).some((t) => t.infection === 'clean' && this.isKnown(t) && !this.isScanned(t)))), whyHere('nothing new to scan from here', 'nothing new to scan from here'));
       if (has('research')) {
@@ -734,6 +757,10 @@
       if (!c || c.cool || !o || o.why) return null;
       const n = this.nodes[o.src || o.at];
       if (!n || !this.active(n) || this.lyingLow(n) || this.ai.clusterOf[n.id] !== cid) return null;
+      if (o.skill === 'mutate') { // Mutate picks a skill to learn; the skill adds to its cost
+        if (!this.canLearn(o.gain)) return null;
+        o = Object.assign({}, o, { cost: this.mutateCost(this.clusterNodes(c).length, o.gain) });
+      }
       this.stats.decisions++;
       const outcome = this.execute(n, o, c) || 'done';
       if (o.cost > 0) c.cool = { skill: o.skill, cost: o.cost, done: 0, at: o.at };
@@ -842,20 +869,21 @@
           this.card('fwHole', 'Firewalls are software too', 'Firewalls and routers run software with bugs and misconfigurations. A gap in the rules gives the worm its communication back, until the admins notice.');
           break;
         }
-        case 'mutate': this.mutate(c); break;
+        case 'mutate': this.mutate(c, o.gain); break;
         case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
     }
 
     /** the cluster is rewritten into two new strands, half of its copies each (a lone copy: one); new copies
      *  inherit their parent's strand (§7.9.6). Alternating by compute keeps both halves about as strong. */
-    mutate(c) {
+    mutate(c, gain) {
       const ms = this.clusterNodes(c).sort((x, y) => y.cu - x.cu || x.id.localeCompare(y.id));
       const names = Array.from({ length: Math.min(2, ms.length) }, () => this.strandName(this.strandSeq++));
       ms.forEach((m, i) => { m.strand = names[i % names.length]; });
       this.stats.strands += names.length;
-      this.event(`${ms.length} cop${ms.length === 1 ? 'y' : 'ies'} mutated: strand${names.length > 1 ? 's' : ''} ${names.join(' and ')}.`, 'ai');
-      this.card('mutate', 'Polymorphic code', 'Every copy in the cluster now runs one of two new strands. An analysis only catches the copies of its own strand: the others keep running. Mutating does not undo patches, and copies outside the cluster stay exposed.');
+      this.learn(gain);
+      this.event(`${ms.length} cop${ms.length === 1 ? 'y' : 'ies'} mutated: strand${names.length > 1 ? 's' : ''} ${names.join(' and ')}.${WG.SKILLS[gain] ? ` The worm learned ${WG.SKILLS[gain].name}.` : ''}`, 'ai');
+      this.card('mutate', 'Polymorphic code', 'Every copy in the cluster now runs one of two new strands, and the whole worm has the new skill. An analysis only catches the copies of its own strand: the others keep running. Mutating does not undo patches, and copies outside the cluster stay exposed.');
     }
 
     research(n, software) {

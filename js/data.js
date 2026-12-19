@@ -63,7 +63,7 @@
   // names for zero-days the AI-worm researches during a level
   WG.RESEARCH_NAMES = ['Nightshift', 'Hollowpoint', 'Glasshouse', 'Undertow', 'Sleeper', 'Rust Bell', 'Quiet Fox', 'Lantern'];
 
-  // AI-worm skills (§7.10). price in ⚡ compute; 0 = starting pool.
+  // AI-worm skills (§7.10). price: how big a skill is; Mutate's cost grows with it (TUN.mutatePrice). 0 = starting pool.
   WG.SKILLS = {
     // cls: attack | stealth | recon | coord. cost: compute (CU) a cluster gathers after the skill;
     // higher impact = higher cost. min: the compute (CU) a cluster needs to use it at all (§7.9.6). Passives and exploit kits cost nothing to run but still add weight.
@@ -76,7 +76,7 @@
     kitTV: { name: 'Smart TV exploits', cls: 'attack', kind: 'tool', cost: 0, price: 100, vuln: 'v-static', info: 'Every copy knows Static, an old hole in smart TVs.' },
     kitRouter: { name: 'Router exploits', cls: 'attack', kind: 'tool', cost: 0, price: 200, vuln: 'v-overpass', info: 'Every copy knows Overpass, an old hole in routers.' },
     lieLow: { name: 'Lie low', cls: 'stealth', kind: 'action', cost: 0, price: 0, info: 'Stop this machine computing for a few days: its suspicion drops, and it gives its cluster no compute until it is done.' },
-    mutate: { name: 'Mutate', cls: 'stealth', kind: 'action', cost: 30, min: 24, price: 0, info: 'Rewrite the cluster into two new strands, half of its copies each: an analysis only catches the copies of its own strand. New copies inherit their parent\'s strand. Costs more the bigger the cluster.' },
+    mutate: { name: 'Mutate', cls: 'stealth', kind: 'action', cost: 30, min: 24, price: 0, info: 'Rewrite the cluster into two new strands, half of its copies each, and learn a new skill from the skill tree for the whole worm. An analysis only catches the copies of its own strand. New copies inherit their parent\'s strand. Costs more the bigger the cluster and the bigger the skill.' },
     admin: { name: 'Become admin', cls: 'stealth', kind: 'action', cost: 10, min: 8, price: 300, info: 'Full control of this machine: its computing raises half the suspicion.' },
     fakeLogs: { name: 'Fake logs', cls: 'stealth', kind: 'action', cost: 12, min: 12, price: 400, info: 'On admin machines: cover your tracks, this machine’s suspicion drops.' },
     decoy: { name: 'Decoy', cls: 'stealth', kind: 'action', cost: 8, min: 8, price: 400, info: 'Make this copy loud on purpose: inspections and analyses slow down for 3 days.' },
@@ -97,7 +97,7 @@
     coord: { name: 'Coordination', info: 'Copies working together' },
   };
   WG.START_SKILLS = ['exploit', 'recon', 'scan', 'lieLow', 'mutate', 'board'];
-  // skill tree: the start skills are the roots; a skill can be bought once its parent is owned
+  // skill tree: the start skills are the roots; a skill can be learned (by mutating) once its parent is owned
   WG.SKILL_PARENT = {
     prompt: 'exploit', credentials: 'exploit', autonomous: 'exploit', kitPrinter: 'exploit', kitTV: 'kitPrinter', kitRouter: 'exploit', fwHole: 'kitRouter',
     mutate: 'lieLow', lowProfile: 'mutate', admin: 'lieLow', fakeLogs: 'admin', ticketFlood: 'lieLow', decoy: 'ticketFlood', mailSpam: 'lieLow',
@@ -128,7 +128,7 @@
     // load: every skill a worm carries beyond the six it starts with makes it noisier and copies less reliably
     loadBase: 6, encryptNoise: 0.6, adminBase: 0.5, loadNoisePer: 0.1, loadRelPer: 0.06,
     firewallDelayDays: 2, fwHoleDays: 6, // strict firewall rules from stage Malicious (AI-worm): board traffic stays inside a segment
-    mutatePerCopy: 5, // Mutate costs its base cost plus this per copy in the cluster (§7.9.6)
+    mutatePerCopy: 5, mutatePrice: 0.1, // Mutate costs its base cost, plus this per copy in the cluster, plus this × the price of the skill it learns (§7.9.6)
     researchCooldownDays: 3, // one copy at a time, then a pause: research cannot run back to back
     boardBonusPer: 0.05, boardBonusMax: 1,
     wormAttemptsPerDay: 3, // per aggression level + 1
@@ -262,7 +262,7 @@
     },
     {
       id: 'a2', mode: 'aiWorm', index: 2, title: 'Inbox', scenario: 'corp', zeroDay: 'v-parrot', entry: ['mail-01'], goal: 850,
-      teaches: 'AI assistants read mail on their own. Buy "Self-replicating prompt" on the Skills screen to use the Parrot zero-day.',
+      teaches: 'AI assistants read mail on their own. Learn "Trick AI assistant" by mutating to use the Parrot zero-day.',
     },
     {
       id: 'a3', mode: 'aiWorm', index: 3, title: 'Follow the GPUs', scenario: 'corp', zeroDay: 'v-floodgate', entry: ['pc-01'], goal: 3500, firewallTip: true,

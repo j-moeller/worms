@@ -77,13 +77,14 @@
    * For now nothing survives a reload: progress lives in memory only, and anything an
    * earlier version saved is wiped when the page loads. */
   const KEY = 'wormlab.progress.v1';
-  const fresh = () => ({ worm: {}, ai: { unlocked: 0, wallet: 0, skills: [], best: {} }, cards: [] });
+  const fresh = () => ({ worm: {}, ai: { unlocked: 0, skills: [], best: {} }, cards: [] });
   let P = fresh();
   try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
-  // skills: the start skills are owned from the beginning; bought ones join them. The worm takes every owned skill into a level.
+  // skills: the start skills are owned from the beginning; the ones the worm learns by mutating join them.
+  // The worm takes every owned skill into a level.
   const owns = (id) => WG.START_SKILLS.includes(id) || P.ai.skills.includes(id);
   const loadout = () => Object.keys(WG.SKILLS).filter(owns);
-  const canBuy = (id) => !owns(id) && (!WG.SKILL_PARENT[id] || owns(WG.SKILL_PARENT[id]));
+  const nextUp = (id) => !owns(id) && (!WG.SKILL_PARENT[id] || owns(WG.SKILL_PARENT[id]));
   const CLASS_ORDER = ['attack', 'stealth', 'recon', 'coord'];
   const clsIco = (c) => `<span class="ico cls-ico">${I['cls_' + c]}</span>`;
   const save = () => {}; // in memory only (see above)
@@ -114,11 +115,12 @@
   function show(html, bind) {
     if (cleanup) { cleanup(); cleanup = null; }
     closeDrawer(true);
+    closeMutate();
     app.innerHTML = html;
     app.scrollTop = 0;
     if (bind) cleanup = bind() || null;
   }
-  /* Drawers slide in from the right (menus, shop, confirmations). */
+  /* Drawers slide in from the right (menus, confirmations). */
   let drawer = null, drawerClosed = null;
   function openDrawer(html, bind, onClose) {
     closeDrawer(true);
@@ -205,7 +207,7 @@
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a cluster only uses the holes it knows itself.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> copies that reach a message board form a <b>cluster</b>: they share what they know and their compute, and you set one compute level for all of them (Low, Medium, High). A copy without a board is a cluster of one. <b>Lie low</b> works per machine; a board that lies low breaks its cluster up until it is done.</p>
           <p><b class="idea">Prompts.</b> A cluster that is waiting for you shows a bubble at its board for a moment, then a small brain badge. Tap one of its machines, pick a class and then any skill your worm has: it happens right away, at that machine or for the whole cluster. An attack asks for its target: tap it on the map. Then the cluster recharges: it gathers the skill's cost from its compute before its next prompt; then the bubble comes back. Big skills need more compute in the cluster and recharge longer.</p>
-          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Buy them under <b>Skills</b> on the start screen; each one needs the skill before it in the tree. Every skill beyond the six you start with makes your worm heavier: it draws suspicion sooner and copies itself less reliably.</p>
+          <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Your worm learns them by <b>Mutate</b>: pick one on the skill tree, and the cluster pays for it with its compute; each one needs the skill before it in the tree. <b>Skills</b> on the start screen shows what your worm has. Every skill beyond the six you start with makes your worm heavier: it draws suspicion sooner and copies itself less reliably.</p>
           <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
@@ -242,8 +244,7 @@
     show(`
       <div class="screen">
         <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2 class="poison">AI-Worm</h2>
-          <p class="muted small grow">Reach a level's compute goal to unlock the next. Everything you earn goes into your wallet.</p>
-          <span class="wallet" title="Compute in your wallet">${I.bolt}${fmt(P.ai.wallet)}</span>
+          <p class="muted small grow">Reach a level's compute goal to unlock the next.</p>
           <button class="btn" id="shop">${skillsIco()} Skills</button></div>
         <div class="level-path">${aiLevels.map((l, i) => {
           const locked = i > P.ai.unlocked, done = i < P.ai.unlocked, best = P.ai.best[l.id];
@@ -262,7 +263,7 @@
     });
   }
 
-  /* ---------- skills: a tree per class; tap an icon for its title, description, price and Buy ---------- */
+  /* ---------- skills: a tree per class; tap an icon for its title and description ---------- */
   // tidy tree: leaves side by side, parents centred above their children
   function skillTree(cls) {
     const ids = Object.keys(WG.SKILLS).filter((id) => WG.SKILLS[id].cls === cls);
@@ -279,51 +280,44 @@
     roots.forEach((r) => place(r, 0));
     return { ids, pos, cols: Math.max(1, leaf), rows: depth + 1 };
   }
+  // one class of the tree: lines and icons; st(id) is 'own', 'open' (can be learned next) or 'locked'
+  function treeHTML(tab, sel, st) {
+    const t = skillTree(tab);
+    // slot size of the tree: shrink on short screens so every row stays visible
+    const SY = Math.max(66, Math.min(96, Math.floor((innerHeight - 150) / t.rows))), SX = Math.max(76, Math.min(92, SY));
+    const W = t.cols * SX, H = t.rows * SY;
+    const xy = (id) => [(t.pos[id].x + 0.5) * SX, (t.pos[id].y + 0.5) * SY];
+    const lines = t.ids.filter((id) => WG.SKILL_PARENT[id] && t.pos[WG.SKILL_PARENT[id]]).map((id) => {
+      const [x1, y1] = xy(WG.SKILL_PARENT[id]), [x2, y2] = xy(id), my = (y1 + y2) / 2;
+      return `<path class="${st(id) === 'own' ? 'own' : ''}" d="M${x1} ${y1}V${my}H${x2}V${y2}"/>`;
+    }).join('');
+    const nodes = t.ids.map((id) => {
+      const [x, y] = xy(id), k = st(id);
+      return `<button class="sk-node ${k} ${sel === id ? 'sel' : ''}" data-sk="${id}" style="left:${x}px;top:${y}px" aria-label="${esc(WG.SKILLS[id].name)}">${skIco(id)}${k === 'locked' ? `<span class="sk-lock">${I.lock}</span>` : ''}</button>`;
+    }).join('');
+    return `<div class="sk-tree" style="width:${W}px;height:${H}px"><svg class="sk-lines" width="${W}" height="${H}" aria-hidden="true">${lines}</svg>${nodes}</div>`;
+  }
+  const skTabs = (tab) => `<div class="sk-tabs" role="tablist">${CLASS_ORDER.map((c) => `<button role="tab" data-tab="${c}" aria-selected="${c === tab}">${clsIco(c)}<span>${esc(WG.SKILL_CLASSES[c].name)}</span></button>`).join('')}</div>`;
+  const skInfo = (id) => `<div class="phead"><h3><span class="sk-big">${skIco(id)}</span>${esc(WG.SKILLS[id].name)}</h3><button class="icon-btn" data-unsel aria-label="Close">${I.close}</button></div>
+          <p>${esc(WG.SKILLS[id].info)}</p>`;
+  // between levels: what the worm has, and what it can learn next by mutating. Nothing to buy.
   function skillsScreen(back, tab = 'attack', sel = null) {
-    const render = () => {
-      const t = skillTree(tab);
-      // slot size of the tree: shrink on short screens so every row stays visible
-      const SY = Math.max(66, Math.min(96, Math.floor((innerHeight - 150) / t.rows))), SX = Math.max(76, Math.min(92, SY));
-      const W = t.cols * SX, H = t.rows * SY;
-      const xy = (id) => [(t.pos[id].x + 0.5) * SX, (t.pos[id].y + 0.5) * SY];
-      const lines = t.ids.filter((id) => WG.SKILL_PARENT[id] && t.pos[WG.SKILL_PARENT[id]]).map((id) => {
-        const [x1, y1] = xy(WG.SKILL_PARENT[id]), [x2, y2] = xy(id), my = (y1 + y2) / 2;
-        return `<path class="${owns(id) ? 'own' : ''}" d="M${x1} ${y1}V${my}H${x2}V${y2}"/>`;
-      }).join('');
-      const nodes = t.ids.map((id) => {
-        const [x, y] = xy(id), st = owns(id) ? 'own' : canBuy(id) ? 'open' : 'locked';
-        return `<button class="sk-node ${st} ${sel === id ? 'sel' : ''}" data-sk="${id}" style="left:${x}px;top:${y}px" aria-label="${esc(WG.SKILLS[id].name)}">${skIco(id)}${st === 'locked' ? `<span class="sk-lock">${I.lock}</span>` : ''}</button>`;
-      }).join('');
-      const x = sel && WG.SKILLS[sel];
-      const detail = x ? `<aside class="sk-detail">
-          <div class="phead"><h3><span class="sk-big">${skIco(sel)}</span>${esc(x.name)}</h3><button class="icon-btn" data-unsel aria-label="Close">${I.close}</button></div>
-          <p>${esc(x.info)}</p>
-          <div class="sk-buy">${x.price ? `<span class="price">${I.bolt}${fmt(x.price)}</span>` : '<span></span>'}
-            ${owns(sel) ? '<span class="chip owned">Owned</span>' : `<button class="btn buy" data-buy="${sel}" ${canBuy(sel) && P.ai.wallet >= x.price ? '' : 'disabled'}>${canBuy(sel) ? '' : I.lock}Buy</button>`}</div>
-        </aside>` : '';
-      return `
+    const st = (id) => (owns(id) ? 'own' : nextUp(id) ? 'open' : 'locked');
+    const render = () => `
       <div class="screen skills-screen">
-        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2>${skillsIco()} Skills</h2><span class="grow"></span>
-          <span class="wallet" title="Compute in your wallet">${I.bolt}${fmt(P.ai.wallet)}</span></div>
-        <div class="sk-tabs" role="tablist">${CLASS_ORDER.map((c) => `<button role="tab" data-tab="${c}" aria-selected="${c === tab}">${clsIco(c)}<span>${esc(WG.SKILL_CLASSES[c].name)}</span></button>`).join('')}</div>
+        <div class="top"><button class="icon-btn" id="back" aria-label="Back">${I.back}</button><h2>${skillsIco()} Skills</h2></div>
+        ${skTabs(tab)}
         <div class="sk-body">
-          <div class="sk-area"><div class="sk-tree" style="width:${W}px;height:${H}px"><svg class="sk-lines" width="${W}" height="${H}" aria-hidden="true">${lines}</svg>${nodes}</div></div>
-          ${detail}
+          <div class="sk-area">${treeHTML(tab, sel, st)}</div>
+          ${sel ? `<aside class="sk-detail">${skInfo(sel)}${owns(sel) ? '<div class="sk-buy"><span></span><span class="chip owned">Owned</span></div>' : ''}</aside>` : ''}
         </div>
       </div>`;
-    };
     const rerender = () => { app.innerHTML = render(); $('#back').onclick = back; };
     show(render(), () => {
       $('#back').onclick = back;
       on(app, '[data-tab]', 'click', (b) => { tab = b.dataset.tab; sel = null; rerender(); });
       on(app, '[data-sk]', 'click', (b) => { sel = sel === b.dataset.sk ? null : b.dataset.sk; rerender(); });
       on(app, '[data-unsel]', 'click', () => { sel = null; rerender(); });
-      on(app, '[data-buy]', 'click', (b) => {
-        const id = b.dataset.buy, x = WG.SKILLS[id];
-        if (P.ai.wallet < x.price || !canBuy(id)) return;
-        P.ai.wallet -= x.price; P.ai.skills.push(id);
-        save(); rerender();
-      });
     });
   }
 
@@ -495,7 +489,7 @@
       $('#game').addEventListener('keydown', (e) => { const st = e.target.closest && e.target.closest('[data-strand]'); if (st && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); st.click(); } });
       const onEsc = (e) => {
         if (e.key !== 'Escape' || !G || drawer || G.teachOpen) return;
-        if (G.aim) cancelAim(); else if (G.panel) closePanel();
+        if (mutateEl) closeMutate(); else if (G.aim) cancelAim(); else if (G.panel) closePanel();
       };
       document.addEventListener('keydown', onEsc);
       window.addEventListener('pointerup', onPointerUp);
@@ -1273,7 +1267,53 @@
   function runSkill(i) {
     const c = openCluster(), o = G && G.promptOpts[i];
     if (!c || c.cool || !o) return;
+    if (o.skill === 'mutate') return mutatePicker(c, o);
     fire(c.id, o);
+  }
+
+  /* Mutate: the skill tree opens; the cluster learns the picked skill for the whole worm and splits into two
+   * new strands. Its recharge cost grows with the skill. The game waits while the tree is open. */
+  let mutateEl = null;
+  function mutatePicker(c, o) {
+    if (o.why) return;
+    const g = G, sim = g.sim, k = sim.clusterNodes(c).length, rate = sim.pool(c);
+    const st = (id) => (sim.skills.has(id) ? 'own' : sim.canLearn(id) ? 'open' : 'locked');
+    let tab = CLASS_ORDER.find((cl) => sim.learnable().some((id) => WG.SKILLS[id].cls === cl)) || 'attack', sel = null;
+    const draw = () => {
+      const cost = sel && st(sel) === 'open' ? sim.mutateCost(k, sel) : 0;
+      const foot = !sel ? '' : st(sel) === 'own' ? '<div class="sk-buy"><span></span><span class="chip owned">Owned</span></div>'
+        : cost ? `<div class="sk-buy"><span class="sk-cost"><span class="price">${I.bolt}${cost}</span><small>recharge ${esc(days(cost, rate))}</small></span><button class="btn buy" data-learn="${sel}">Learn</button></div>` : '';
+      mutateEl.innerHTML = `<div class="screen skills-screen" role="dialog" aria-modal="true" aria-label="Mutate">
+        <div class="top"><button class="icon-btn" data-mback aria-label="Back">${I.back}</button><h2><span class="ico skills-ico">${skIco('mutate')}</span>Mutate</h2></div>
+        ${skTabs(tab)}
+        <div class="sk-body">
+          <div class="sk-area">${treeHTML(tab, sel, st)}</div>
+          ${sel ? `<aside class="sk-detail">${skInfo(sel)}${foot}</aside>` : ''}
+        </div></div>`;
+    };
+    closeMutate();
+    mutateEl = document.createElement('div');
+    mutateEl.className = 'sk-pick';
+    mutateEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.tab) { tab = b.dataset.tab; sel = null; draw(); }
+      else if (b.dataset.sk) { sel = sel === b.dataset.sk ? null : b.dataset.sk; draw(); }
+      else if ('unsel' in b.dataset) { sel = null; draw(); }
+      else if ('mback' in b.dataset) closeMutate();
+      else if (b.dataset.learn) {
+        closeMutate();
+        if (G === g) fire(c.id, Object.assign({}, o, { gain: b.dataset.learn }));
+      }
+    });
+    g.menuOpen = true;
+    draw();
+    document.body.appendChild(mutateEl);
+  }
+  function closeMutate() {
+    if (!mutateEl) return;
+    mutateEl.remove(); mutateEl = null;
+    if (G) G.menuOpen = false;
   }
   function fire(cid, o) {
     const sim = G.sim, before = { known: new Set(sim.ai.known), scanned: new Set(sim.ai.scanned) };
@@ -1402,7 +1442,7 @@
       const t = o.aim ? { title: WG.SKILLS[o.skill].name, sub: `${o.places.length} machine${o.places.length === 1 ? '' : 's'}` } : optText(sim, o);
       box.html += `<button class="opt-btn ${o.why ? 'off' : ''}" ${o.aim ? `data-aim="${o.aim}"` : `data-opt="${i}"`} ${o.why ? 'disabled' : ''}>
           <span class="ob-main"><b>${vids.map((v) => pip(v)).join('')}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
-          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}</b><small>recharge ${esc(days(o.cost, rate))}</small></span>`}
+          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}${o.skill === 'mutate' ? '+' : ''}</b><small>recharge ${esc(days(o.cost, rate))}${o.skill === 'mutate' ? '+' : ''}</small></span>`}
         </button>`;
     }
     return out;
@@ -1477,7 +1517,7 @@
   function leaveDrawer() {
     const g = G;
     g.menuOpen = true;
-    const el = openDrawer(drawerHead('Leave this level?') + `<div class="dbody"><p class="muted">The round ends now. Compute you earned so far still counts${g.isAI ? ' and goes into your wallet' : ''}.</p>
+    const el = openDrawer(drawerHead('Leave this level?') + `<div class="dbody"><p class="muted">The round ends now. Compute you earned so far still counts.</p>
       <div class="row"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="really">Leave</button></div></div>`, null, () => { g.menuOpen = false; });
     $('#really', el).onclick = () => { drawerClosed = null; closeDrawer(true); g.menuOpen = false; g.sim.end('left'); };
   }
@@ -1489,7 +1529,7 @@
     const earned = Math.floor(sim.compute.earned);
     let unlockedNow = false;
     if (isAI) {
-      P.ai.wallet += earned;
+      for (const id of sim.skills) if (!owns(id)) P.ai.skills.push(id); // skills learned by mutating stay with the worm
       P.ai.best[L.id] = Math.max(P.ai.best[L.id] || 0, earned);
       const i = aiLevels.indexOf(L);
       if (sim.goalReached && i === P.ai.unlocked && i < aiLevels.length - 1) { P.ai.unlocked++; unlockedNow = true; }
@@ -1518,7 +1558,7 @@
           <div class="col">
             <div class="result ${sim.goalReached ? 'poison' : 'blood'}">${sim.goalReached ? (isAI ? 'GOAL REACHED' : 'LEVEL PLAYED') : 'GOAL MISSED'}</div>
             <p class="muted">${esc(outcomeText)} Day ${Math.floor(sim.day) + 1}.</p>
-            ${isAI ? `<div class="card"><span class="wallet">${I.bolt}+${fmt(earned)}</span> added to your wallet (${fmt(P.ai.wallet)}).${unlockedNow ? ` <b class="poison">Level ${aiLevels.indexOf(L) + 2} unlocked.</b>` : ''}</div>` : ''}
+            ${unlockedNow ? `<div class="card"><b class="poison">Level ${aiLevels.indexOf(L) + 2} unlocked.</b></div>` : ''}
             <div class="stats">
               <div class="stat"><b class="${sim.goalReached ? 'poison' : ''}">${fmt(earned)}<span class="muted" style="font-size:13px"> / ${fmt(sim.goal)}</span></b><span>compute earned</span></div>
               <div class="stat"><b>${sim.stats.peakInfected}/${Object.keys(sim.nodes).length}</b><span>most machines at once</span></div>

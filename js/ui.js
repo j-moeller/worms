@@ -26,6 +26,7 @@
     cls_stealth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A9.5 9.5 0 0112 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.2 6.3C4.1 7.6 2.6 9.6 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></svg>',
     cls_recon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>',
     cls_coord: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5.5" cy="6" r="2.5"/><circle cx="18.5" cy="6" r="2.5"/><circle cx="12" cy="18.5" r="2.5"/><path d="M8 6h8M7 8.2l3.8 8M17 8.2l-3.8 8"/></svg>',
+    infect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/></svg>',
     rotate: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="40" rx="4"/><path d="M8 40a24 24 0 0040 16M48 56l1-7-7-1"/></svg>',
   };
   const boltIco = (cls = 'poison') => `<span class="ico ${cls}">${I.bolt}</span>`;
@@ -162,7 +163,7 @@
     });
   }
 
-  // icon, short label (game header), long label (briefing, how to play)
+  // icon, short label (game header), long label (how to play)
   const LEGEND = [
     ['printer', 'Printer', 'Printer / IoT'],
     ['router', 'Router', 'Router'],
@@ -233,7 +234,7 @@
         </div>
       </div>`, () => {
       $('#back').onclick = startScreen;
-      on(app, '.level[data-id]', 'click', (b) => briefing(WG.LEVELS.find((l) => l.id === b.dataset.id)));
+      on(app, '.level[data-id]', 'click', (b) => play(WG.LEVELS.find((l) => l.id === b.dataset.id)));
     });
   }
 
@@ -256,7 +257,7 @@
       $('#shop').onclick = () => skillsScreen(aiLevelScreen);
       on(app, '.level[data-id]', 'click', (b) => {
         const i = aiLevels.findIndex((l) => l.id === b.dataset.id);
-        if (i <= P.ai.unlocked) briefing(aiLevels[i]);
+        if (i <= P.ai.unlocked) play(aiLevels[i]);
       });
     });
   }
@@ -326,46 +327,10 @@
     });
   }
 
-  /* ---------- mission: the level's network in the background, the mission on top ---------- */
-  const MISSION_TYPES = [['printer', ['printer']], ['router', ['router']], ['laptop', ['laptop']], ['server1', ['server1']], ['server3', ['server2', 'server3']]];
-  function briefing(level) {
-    const isWorm = level.mode === 'worm';
-    const scn = WG.SCENARIOS[level.scenario];
-    const v = WG.VULNS[level.zeroDay];
-    const count = {};
-    for (const d of scn.nodes) { const k = WG.iconKey(d.type); count[k] = (count[k] || 0) + 1; }
-    const types = MISSION_TYPES.map(([icon, keys]) => {
-      const k = keys.reduce((a, x) => a + (count[x] || 0), 0);
-      const label = LEGEND.find((l) => l[0] === icon)[1];
-      return k ? `<span class="mt">${shapeIcon(icon, 'grey', 26)}<b>${k}</b><small>${esc(label)}</small></span>` : '';
-    }).join('');
-    show(`
-      <div class="mission ${isWorm ? 'worm' : 'ai'}">
-        <div class="mission-map" id="mission-map"></div>
-        <button class="icon-btn mission-back" id="back" aria-label="Back">${I.back}</button>
-        <div class="mission-card">
-          <div class="k">${isWorm ? 'Tutorial' : 'AI-Worm'} · Level ${level.index}</div>
-          <h2>${esc(level.title)}</h2>
-          <div class="mtypes">${types}</div>
-          <dl class="kv"><dt>Goal</dt><dd class="mono">${boltIco()} ${fmt(level.goal)} CU</dd>
-            <dt>Zero-day</dt><dd><b class="mono">${esc(v.name)}</b> · ${esc(WG.SOFTWARE[v.software].name)}</dd></dl>
-          <button class="infect" id="go">INFECT</button>
-        </div>
-      </div>`, () => {
-      const wrap = $('#mission-map');
-      const graph = layoutFor(scn, wrap.clientWidth, wrap.clientHeight);
-      wrap.innerHTML = graphSvg(null, graph);
-      // patient zero already runs the worm
-      const pz = wrap.querySelector(`[data-node="${level.entry[0]}"]`);
-      if (pz) {
-        pz.setAttribute('class', `nd captured run l${isWorm ? 3 : 2}`);
-      }
-      $('#back').onclick = isWorm ? wormLevelScreen : aiLevelScreen;
-      $('#go').onclick = () => {
-        tryLockLandscape();
-        startGame(level, isWorm ? { build: level.preset } : { skills: loadout() });
-      };
-    });
+  /* ---------- a level starts right away, on its map: INFECT, then the first machine ---------- */
+  function play(level) {
+    tryLockLandscape();
+    startGame(level, level.mode === 'worm' ? { build: level.preset } : { skills: loadout() });
   }
 
   /* =====================================================================
@@ -447,7 +412,11 @@
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
       prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false, cveIdx: {}, cveKey: '',
-      hold: { cap: {}, known: {}, scan: {} }, fxActive: {}, knownSeen: sim.ai ? new Set(sim.ai.known) : null, capLanding: 0, playerCap: null, lastShake: 0 };
+      hold: { cap: {}, known: {}, scan: {} }, fxActive: {}, knownSeen: sim.ai ? new Set(sim.ai.known) : null, capLanding: 0, playerCap: null, lastShake: 0,
+      opening: { id: level.entry[0] } };
+    // until the first tap the map shows patient zero clean (and, for an AI-worm, nothing it would see)
+    G.hold.cap[level.entry[0]] = Infinity;
+    if (sim.ai) for (const id of sim.ai.known) if (id !== level.entry[0]) G.hold.known[id] = Infinity;
     for (const n of Object.values(sim.nodes)) { G.prev[n.id] = snap(sim, n); G.fxActive[n.id] = sim.active(n); }
     for (const v of sim.malware.exploits) cveColor(v);
     show(`
@@ -482,13 +451,14 @@
       svg.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const b = e.target.closest('[data-bubble]'), g = e.target.closest('[data-node]');
+        if (G && G.opening) { if (G.opening.pick && g && g.dataset.node === G.opening.id) { e.preventDefault(); G.opening.pick(); } return; }
         if (G && G.aim) { if (g && !b) { e.preventDefault(); aimAt(g.dataset.node); return; } cancelAim(); }
         if (b) { e.preventDefault(); openPanel({ mode: 'node', id: b.dataset.bubble }); } else if (g) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); }
       });
       $('#leave').onclick = leaveDrawer;
       const det = $('#detect');
       det.onclick = () => openPanel({ mode: 'defense' });
-      det.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ mode: 'defense' }); } };
+      det.onkeydown = (e) => { if (G && !G.opening && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPanel({ mode: 'defense' }); } };
       const panel = $('#panel');
       on(panel, '[data-pclose]', 'click', () => closePanel());
       on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node], c = n && G.sim.active(n) && G.sim.clusterFor(n); if (c) G.sim.setSetting(c.id, b.dataset.set); renderPanel(true); });
@@ -496,6 +466,13 @@
       on(panel, '[data-opt]', 'click', (b) => runSkill(+b.dataset.opt));
       on(panel, '[data-aim]', 'click', (b) => startAim(b.dataset.aim));
       panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
+      // the opening: only INFECT, then the first machine (and leaving) take a tap
+      $('#game').addEventListener('click', (e) => {
+        if (!G || !G.opening || e.target.closest('#leave, #infect')) return;
+        e.stopPropagation();
+        const g = e.target.closest('#graph-wrap [data-node]');
+        if (G.opening.pick && g && g.dataset.node === G.opening.id) G.opening.pick();
+      }, true);
       // picking a target: a machine click picks it, a click anywhere else cancels
       $('#game').addEventListener('click', (e) => {
         if (!G || !G.aim) return;
@@ -527,6 +504,7 @@
       window.addEventListener('resize', resize);
       G.last = performance.now();
       G.raf = requestAnimationFrame(frame);
+      opening();
       return () => { if (G) cancelAnimationFrame(G.raf); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('resize', resize); document.removeEventListener('keydown', onEsc); };
     });
   }
@@ -544,6 +522,7 @@
     wrap.innerHTML = graphSvg(G.sim, G.graph);
     G.bubbles = {}; G.packets = []; G.paths = {};
     applyPan();
+    if (G.opening && G.opening.marks) G.opening.marks();
   }
   /* The panel covers the right side of the stage: slide the graph left so the machine in focus stays visible. */
   function applyPan() {
@@ -569,8 +548,8 @@
   }
   function onPointerUp() { if (G) setTimeout(() => { if (G) G.pointerInPanel = false; }, 0); }
 
-  // The game runs at one fixed pace; it only pauses for teaching cards, the leave dialog and a hidden tab.
-  function paused() { return !G || G.teachOpen || G.menuOpen || document.hidden; }
+  // The game runs at one fixed pace; it waits for the first infection and pauses for teaching cards, the leave dialog and a hidden tab.
+  function paused() { return !G || !!G.opening || G.teachOpen || G.menuOpen || document.hidden; }
 
   function frame(now) {
     if (!G) return;
@@ -612,7 +591,7 @@
     // top right: copies running now, and a countdown per strand the defenders analyse
     $('#day').textContent = `Day ${Math.floor(sim.day) + 1}`;
     const act = sim.activeNodes();
-    $('#wcount').textContent = act.length;
+    $('#wcount').textContent = act.filter((n) => vActive(sim, n)).length;
     renderStrands(sim, act);
     // bottom: the alert level, one bar with a marker per stage (it never goes back)
     $('#det-fill').style.width = Math.min(100, d.alert).toFixed(1) + '%';
@@ -624,6 +603,7 @@
       G.lastStage = d.stage;
     }
 
+    $('#game').classList.toggle('opening', !!G.opening);
     if (G.aim) { G.aimSet = aimTargets(G.aim.cid, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
     const known = wormKnows(sim);
     watchFx(sim);
@@ -632,7 +612,7 @@
     renderPops();
     renderBubbles();
     if (G.panel && performance.now() - G.panelAt > 250) renderPanel();
-    if (!G.teachOpen && sim.cards.length) teachCard(sim.cards.shift());
+    if (!G.teachOpen && !G.opening && sim.cards.length) teachCard(sim.cards.shift());
   }
 
   /* a countdown per strand under analysis: when it runs out, every copy of that strand is deleted */
@@ -721,16 +701,17 @@
     for (const g of app.querySelectorAll('#graph [data-node]')) {
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
+      const act = vActive(sim, n); // the worm runs there, and the map shows it already
       const sel = G.panel && G.panel.mode === 'node' && G.panel.id === n.id;
-      const s = st === 'unknown' || !sim.active(n) ? 0 : Math.min(100, n.heat);
+      const s = st === 'unknown' || !act ? 0 : Math.min(100, n.heat);
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
-      const watched = sim.active(n) && sim.watched(n) ? ' watched' : '';
-      const waits = sim.ai && sim.active(n) && waitsBadge(n) ? ' waits' : '';
-      const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : sim.ai.clusterOf[n.id] === G.aim.cid ? ' aim-src' : '') : '';
-      const clm = sim.active(n) && (sv ? n.strand === sv : view && sim.ai.clusterOf[n.id] === view) ? ' clm' : '';
-      const low = sim.ai && sim.active(n) && sim.lyingLow(n) ? ' low' : '';
+      const watched = act && sim.watched(n) ? ' watched' : '';
+      const waits = sim.ai && act && waitsBadge(n) ? ' waits' : '';
+      const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : sim.ai.clusterOf[n.id] === G.aim.cid ? ' aim-src' : '') : G.opening && G.opening.pick && G.opening.id === n.id ? ' pick' : '';
+      const clm = act && (sv ? n.strand === sv : view && sim.ai.clusterOf[n.id] === view) ? ' clm' : '';
+      const low = sim.ai && act && sim.lyingLow(n) ? ' low' : '';
       const run = st.startsWith('captured') ? ` run l${sim.mode !== 'aiWorm' ? 3 : sim.lyingLow(n) ? 0 : LIT[n.setting] || 0}` : '';
-      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && sim.active(n) ? ' board' : ''}${n.admin && sim.active(n) ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
+      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // heat fill: the icon fills up with red as a detection gets more likely
       const frac = st.startsWith('captured') ? s / 100 : 0;
@@ -860,16 +841,139 @@
       fl.done.then(hit);
     } else hit();
   }
-  function captureFx(id, player) {
+  function captureFx(id, player, first) {
     const gn = G.graph.byId[id];
     if (!gn) return;
     const r = WG.shapeOf(gn.icon).r;
-    fxRing(gn.x, gn.y, r, r * 4, 'blood', 760, 5);
-    fxRing(gn.x, gn.y, r, r * 2.6, 'flash', 420, 2.5);
-    fxSparks(gn.x, gn.y, player ? 14 : 9);
+    fxRing(gn.x, gn.y, r, r * (first ? 5 : 4), 'blood', first ? 800 : 760, first ? 6 : 5);
+    fxRing(gn.x, gn.y, r, r * (first ? 3 : 2.6), 'flash', first ? 450 : 420, first ? 3 : 2.5);
+    fxSparks(gn.x, gn.y, first ? 16 : player ? 14 : 9);
     fxIcon(id, 240, (t) => 1 + 0.25 * Math.sin(t * Math.PI));
     fxShake(player);
     pop(id, 'infect');
+  }
+  /* ---------- the opening, as in the tutorial: INFECT, then a tap on the first machine; the worm flies in ----------
+   * The engine has placed patient zero already; until the tap the map shows it clean and the game waits. */
+  const SPRING = 'cubic-bezier(.2,1.4,.4,1)';
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
+  const later = (ms) => new Promise((res) => setTimeout(res, reduceMotion ? 0 : ms));
+  // a point of the map in the stage's pixels, and back
+  function stagePt(x, y) {
+    const m = $('#graph').getScreenCTM(), s = $('.stage').getBoundingClientRect();
+    return { x: m.a * x + m.e - s.left, y: m.d * y + m.f - s.top, k: m.a };
+  }
+  function mapPt(cx, cy) {
+    const svg = $('#graph'), p = svg.createSVGPoint();
+    p.x = cx; p.y = cy;
+    return p.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  async function opening() {
+    const g0 = G, op = G.opening, alive = () => G === g0;
+    await later(450);
+    if (!alive()) return;
+    // the button rises from the bottom
+    const btn = document.createElement('button');
+    btn.className = 'tact';
+    btn.id = 'infect';
+    btn.innerHTML = `${I.infect}<span>INFECT</span>`;
+    $('.stage').appendChild(btn);
+    btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING });
+    setTimeout(() => btn.classList.add('ready'), reduceMotion ? 0 : 380);
+    await new Promise((res) => { btn.onclick = res; });
+    if (!alive()) return;
+    buzz(12);
+    const r = btn.getBoundingClientRect();
+    const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    btn.classList.remove('ready');
+    btn.disabled = true;
+    btn.animate([{ transform: 'translate(-50%, 0) scale(1)', opacity: 1 }, { transform: 'translate(-50%, 0) scale(1.15)', opacity: 0.9, offset: 0.35 }, { transform: 'translate(-50%, 30%) scale(.5)', opacity: 0 }],
+      { duration: reduceMotion ? 1 : 340, easing: 'ease-in', fill: 'forwards' }).finished.then(() => btn.remove(), () => btn.remove());
+    // then the machine: infecting always means picking the target on the map
+    await pickFirst(op);
+    if (!alive()) return;
+    buzz(12);
+    await flyIn(from, op.id);
+    if (!alive()) return;
+    landFirst(op.id);
+    await later(600);
+    if (alive()) G.opening = null; // the game runs
+  }
+  // the first machine: a still ring and a pulse behind it; "click me" fades in after a few seconds without a tap
+  function pickFirst(op) {
+    return new Promise((res) => {
+      const stage = $('.stage');
+      const lbl = document.createElement('div');
+      lbl.className = 'tclick';
+      lbl.textContent = 'click me';
+      stage.appendChild(lbl);
+      let marks = [];
+      op.marks = () => {
+        marks.forEach((el) => el.remove());
+        const gn = G.graph.byId[op.id], el = nodeEl(op.id), sh = WG.shapeOf(gn.icon), R = sh.r + 12;
+        const pulse = svgEl('circle', { class: 'tpulse', r: sh.r.toFixed(1) });
+        el.insertBefore(pulse, el.firstChild);
+        const ring = svgEl('circle', { class: 'taim', cx: gn.x, cy: gn.y, r: R.toFixed(1) });
+        fxLayer().appendChild(ring);
+        if (!reduceMotion) ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+        marks = [pulse, ring];
+        // above the ring; under the name when it would leave the map at the top
+        const p = stagePt(gn.x, gn.y), above = p.y - (R + 4) * p.k, below = above - 22 < 0;
+        lbl.classList.toggle('below', below);
+        lbl.style.left = p.x + 'px';
+        lbl.style.top = (below ? p.y + (sh.r + ARC_GAP + 24) * p.k : above) + 'px';
+      };
+      op.marks();
+      let idle = 0;
+      const arm = () => { clearTimeout(idle); if (!lbl.classList.contains('hint')) idle = setTimeout(() => lbl.classList.add('hint'), 3000); };
+      arm();
+      const game = $('#game');
+      game.addEventListener('pointerdown', arm);
+      op.pick = () => {
+        clearTimeout(idle);
+        game.removeEventListener('pointerdown', arm);
+        marks.forEach((el) => el.remove());
+        lbl.remove();
+        op.pick = op.marks = null;
+        res();
+      };
+    });
+  }
+  // the worm travels from the button to the machine, on a curve
+  function flyIn(from, id) {
+    const gn = G.graph.byId[id], L = fxLayer();
+    if (reduceMotion || !L) return Promise.resolve();
+    const p0 = mapPt(from.x, from.y), p1 = { x: gn.x, y: gn.y };
+    const c = { x: (p0.x + p1.x) / 2 + 70, y: Math.min(p0.y, p1.y) - 110 };
+    const dot = svgEl('circle', { class: 'tpkt', r: 7, cx: p0.x, cy: p0.y });
+    L.appendChild(dot);
+    let last = 0;
+    return tween(640, (t) => {
+      const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x;
+      const y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y;
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
+      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'ttrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }); L.appendChild(tr); setTimeout(() => tr.remove(), 500); }
+    }, (t) => t * t * t).then(() => dot.remove());
+  }
+  // impact: the machine is taken; its hole is used up; for an AI-worm, what it sees appears around it
+  function landFirst(id) {
+    buzz(25);
+    const el = nodeEl(id), gn = G.graph.byId[id], L = fxLayer();
+    const holes = el && el.querySelector('.cves');
+    if (holes && holes.childNodes.length && L && !reduceMotion) {
+      const ghost = holes.cloneNode(true);
+      ghost.setAttribute('transform', `translate(${gn.x.toFixed(1)} ${gn.y.toFixed(1)})`);
+      L.appendChild(ghost);
+      tween(300, (t) => ghost.setAttribute('opacity', (1 - t).toFixed(2))).then(() => ghost.remove());
+    }
+    delete G.hold.cap[id];
+    captureFx(id, true, true);
+    if (!G.sim.ai) return;
+    const t = now();
+    for (const k of Object.keys(G.hold.known)) {
+      if (G.hold.known[k] !== Infinity) continue;
+      const g = G.graph.byId[k], d = g ? Math.hypot(g.x - gn.x, g.y - gn.y) : 0;
+      revealAt(k, t + (reduceMotion ? 0 : 350 + Math.min(900, d * 1.6)));
+    }
   }
   function revealAt(id, at) {
     const g0 = G;
@@ -1106,7 +1210,7 @@
   function renderBubbles() {
     const sim = G.sim, layer = $('#bubbles');
     if (!layer || !sim.ai) return;
-    const waiting = new Set(sim.waiting().map((n) => n.id));
+    const waiting = new Set(sim.waiting().filter((n) => vActive(sim, n)).map((n) => n.id));
     const t = now();
     for (const [id, b] of Object.entries(G.bubbles)) {
       const gone = !waiting.has(id);
@@ -1402,7 +1506,7 @@
           </div>
         </div>
       </div>`, () => {
-      $('#again').onclick = () => briefing(L);
+      $('#again').onclick = () => play(L);
       $('#next').onclick = isAI ? aiLevelScreen : wormLevelScreen;
     });
   }

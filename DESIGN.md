@@ -24,7 +24,7 @@
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
-> - **Screens (prototype):** a small two-pane start screen (Tutorial / AI-Worm); the Skills screen is an icon skill tree with one tab per class and no carry choice (every owned skill is taken along); the briefing is replaced by a mission card over the level's network; the machine menu shows only icon, name, type, the prompt (if any) and compute power. Tutorial levels use a fixed build (§4.1, §4.5, §4.6).
+> - **Screens (prototype):** a small two-pane start screen (Tutorial / AI-Worm); the Skills screen is an icon skill tree with one tab per class and no carry choice (every owned skill is taken along); there is no briefing: a level starts on its map, and the player infects patient zero as in the tutorial (INFECT, then tap the machine; §4.5); the machine menu shows only icon, name, type, the prompt (if any) and compute power. Tutorial levels use a fixed build (§4.1, §4.5, §4.6).
 > - **Plainer skill names** for players without an IT background: Mutate (was Re-code), Steal passwords, Spread on its own, Trick AI assistant (was Self-replicating prompt), Printer / Smart TV / Router exploits. New skills: **Become admin** → **Fake logs** (stealth) and **Encrypt traffic** (coordination) (§7.10).
 > - **Two-step reconnaissance and map targeting (AI-worm):** *Discover hosts* reveals machines (fog of war); *Discover vulnerabilities* then shows the holes on known machines in this and linked segments. Exploit and Trick AI assistant only reach machines whose vulnerabilities were discovered. Each is one button in the prompt; the player then picks the target on the map: viable machines get a ring, all others turn grey, a click anywhere else (or Escape) cancels. Without a viable machine the button is greyed out (§4.6, §7.9.2, §7.10).
 > - **Map:** network segments are dashed boxes; every known vulnerability has a colour, and clean machines show a dot for each hole the worm could use there (hollow once patched). No countdown clocks on the map (§3.3, §3.5).
@@ -187,9 +187,9 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 ## 4. Screens & navigation
 
 ```
-Start screen ──▶ Tutorial levels ──▶ Mission ──▶ Play ──▶ Debrief ──▶ back to Tutorial levels
+Start screen ──▶ Tutorial levels ──▶ Play ──▶ Debrief ──▶ back to Tutorial levels
      │                                                                  (level now highlighted)
-     ├─────▶ AI-Worm levels ──▶ Mission ──▶ Play ──▶ Debrief ──▶ back to AI-Worm levels
+     ├─────▶ AI-Worm levels ──▶ Play ──▶ Debrief ──▶ back to AI-Worm levels
      │            │                                             (compute added; next level unlocked)
      │            └──▶ Skills (tree)
      └──▶ Skills (tree)
@@ -289,7 +289,7 @@ The **Skills** screen (brain icon; on the start screen and the AI-Worm level sel
 
 ### 4.5 Level briefing
 
-> **Prototype: the mission screen.** Tapping a level shows the level's **network in the background** (the same layout as in the game; patient zero already in the worm's colour) and, on top of it, a **semi-transparent mission card** with only: mode and level number, the level title, the **machine types in the network** (icon and count each), the **goal**, the **zero-day** (name and affected software) and **INFECT**. A back button sits top left. There is no build step and no skill editing here: Tutorial levels start with a **fixed build** (`LevelDef.preset`, the build that wins the level), AI-Worm levels with every owned skill. The sketch below is the earlier draft.
+> **Prototype: no briefing.** Tapping a level opens the game at once. The game waits: patient zero still looks clean, and **INFECT** rises at the bottom of the map. After INFECT the player taps patient zero, marked as in the tutorial's first infection (a still ring with a pulse behind the machine; "click me" fades in after a few seconds without a tap). The worm flies from the button to the machine and hits it; for an AI-worm the machines it can see appear around it. Only then does the clock run. The engine places patient zero as before; the wait is shown only on the map. There is no build step and no skill editing: Tutorial levels start with a **fixed build** (`LevelDef.preset`, the build that wins the level), AI-Worm levels with every owned skill. The sketch below is the earlier draft.
 
 Tapping a level opens its briefing. The INFECT button lives here: it starts the level.
 

@@ -89,9 +89,6 @@ p { margin: 0; }
 .btn.primary { background: var(--blood); border-color: var(--blood); color: #fff; }
 .btn:disabled { background: var(--surface-2); border-color: var(--line); color: var(--muted); }
 .btn.ghost { background: transparent; }
-.infect { min-height: 56px; font: 800 22px var(--mono); letter-spacing: .14em; border-radius: 16px; background: var(--blood); border: 0; color: #fff; box-shadow: 0 0 0 1px var(--blood-light), 0 10px 40px -10px rgba(215,38,61,.7); margin-top: auto; flex: none; position: sticky; bottom: 0; }
-.infect:disabled { background: var(--surface-2); color: var(--muted); box-shadow: none; }
-.infect:active { transform: translateY(1px); }
 
 /* briefing, debrief: two columns */
 .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; }
@@ -107,23 +104,6 @@ p { margin: 0; }
 .shape-ico .o { fill: none; stroke: #7A828F; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
 .shape-ico .dt { fill: none; stroke: #59606C; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .shape-ico.cap .b { fill: var(--cap); } .shape-ico.cap .o { stroke: var(--cap-light); } .shape-ico.cap .dt { stroke: rgba(255,255,255,.5); }
-
-/* =================== mission (level start) =================== */
-.mission { position: fixed; inset: 0; background: radial-gradient(90% 80% at 50% 45%, #0F1115, var(--bg)); overflow: hidden; }
-.mission-map { position: absolute; top: 52px; bottom: 40px; left: 0; right: 0; pointer-events: none; opacity: .85; }
-.mission-back { position: absolute; top: 10px; left: var(--sl); z-index: 2; }
-.mission-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; width: min(460px, 88vw); max-height: calc(100dvh - 24px); overflow-y: auto;
-  display: grid; gap: 12px; padding: 18px 20px; border-radius: 18px; background: rgba(18,20,24,.74); border: 1px solid rgba(255,255,255,.08);
-  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
-.mission-card .k { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--cap-light); }
-.mission-card h2 { font: 700 22px var(--mono); margin-top: -6px; }
-.mtypes { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.mt { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 6px; align-items: center; }
-.mt svg { grid-row: 1 / span 2; }
-.mt b { font: 700 16px/1 var(--mono); }
-.mt small { font: 10px var(--mono); color: var(--muted); }
-.mission-card .kv { margin: 0; }
-.mission-card .infect { position: static; margin-top: 4px; }
 
 /* =================== game =================== */
 .game { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(90% 80% at 50% 45%, #0F1115, var(--bg)); user-select: none; -webkit-user-select: none; }
@@ -525,10 +505,15 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tbub .tnext { justify-self: end; min-height: 38px; padding: 0 15px; background: #121418; color: #F2EEE6; opacity: 0; transform: translateY(6px); pointer-events: none; position: relative; z-index: 1; }
 .tbub .tnext.show { opacity: 1; transform: none; pointer-events: auto; }
 .tbub .tnext.show:active { transform: scale(.94); }
-/* pick a machine: a bouncing arrow above it */
-.tut-ui > .tclick { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font: 700 12px var(--mono); letter-spacing: .06em; color: var(--blood-light); pointer-events: none; opacity: 0; transition: opacity .8s ease; }
-.tut-ui > .tclick.below { transform: translate(-50%, 0); }
-.tut-ui > .tclick.hint { opacity: 1; }
+/* pick a machine: "click me" above it (tutorial and the game's opening) */
+.tclick { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font: 700 12px var(--mono); letter-spacing: .06em; color: var(--blood-light); pointer-events: none; opacity: 0; transition: opacity .8s ease; }
+.tclick.below { transform: translate(-50%, 0); }
+.tclick.hint { opacity: 1; }
+/* the game's opening: INFECT at the bottom of the map, then the first machine */
+.stage > .tact { bottom: 18px; z-index: 4; }
+.stage > .tclick { z-index: 4; }
+.game.opening .nd { cursor: default; }
+.game.opening .nd.pick { cursor: pointer; }
 /* compute bar (top left) and the compute flying into it */
 .tut-cu { position: absolute; top: max(12px, env(safe-area-inset-top)); left: var(--sl); display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 7px; row-gap: 6px; padding: 8px 14px 10px; border-radius: 14px;
   background: rgba(18,20,24,.88); border: 1px solid var(--line); backdrop-filter: blur(6px); }

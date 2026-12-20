@@ -376,6 +376,7 @@
       return `<g class="nd clean" data-node="${gn.id}" transform="translate(${gn.x.toFixed(1)} ${gn.y.toFixed(1)})" role="button" tabindex="0" aria-label="${gn.id}">
         <circle class="hit" r="${(R + 10).toFixed(1)}"/>
         <circle class="sel-ring" r="${(R + 5).toFixed(1)}"/>
+        <g class="press"><g class="land">
         <circle class="arc-track" r="${R.toFixed(1)}"/>
         ${ringSegs(R)}
         <g class="icon" transform="scale(${sh.scale})">
@@ -384,6 +385,7 @@
           <path class="outline" d="${sh.line}"/>
           <path class="detail" d="${sh.detail}"/>
         </g>
+        </g></g>
         <circle class="fog-ring" r="15"/>
         <text class="unknown-mark" y="5">?</text>
         <g class="cves"></g>
@@ -398,7 +400,7 @@
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="selector" class="selector" style="display:none"><circle class="sel-plate"/><circle class="sel-ring2"/><path class="sel-ticks"/></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -442,6 +444,14 @@
       mountGraph();
       const svg = $('#graph-wrap');
       on(svg, '[data-node]', 'click', (g) => openPanel({ mode: 'node', id: g.dataset.node }));
+      // a machine sinks under the finger and springs back when it is let go
+      const unpress = () => { for (const g of svg.querySelectorAll('[data-pressed]')) g.removeAttribute('data-pressed'); };
+      svg.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest('[data-node]');
+        if (!g || !G || (G.opening && !(G.opening.pick && g.dataset.node === G.opening.id))) return;
+        unpress(); g.setAttribute('data-pressed', '');
+      });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(ev, unpress);
       on(svg, '[data-bubble]', 'click', (b) => openPanel({ mode: 'node', id: b.dataset.bubble }));
       svg.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -562,6 +572,7 @@
       commTick(dt / 1000);
     }
     render();
+    stepSelector(dt);
     if (sim.outcome) {
       const s = sim;
       G = null;
@@ -810,6 +821,68 @@
     G.lastShake = now();
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
     if (strong) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 700); }
+  }
+
+  /* ---------- selection with weight ----------
+   * One ring for the whole map. It drops onto the machine whose menu opens, bounces once and settles; the
+   * machine squashes as it lands. Tapping another machine, the ring glides over (tightening while it moves)
+   * and lands again. When the menu closes, it lifts off and fades. Springs, stepped with the frame. */
+  const SEL = { el: null, id: null, x: 0, y: 0, r: 0, o: 0, rot: 0, vx: 0, vy: 0, vr: 0, vrot: 0, tx: 0, ty: 0, tr: 0, to: 0, landed: true, glide: false };
+  function stepSelector(dt) {
+    const el = app.querySelector('#selector');
+    if (!el || !G || !G.graph) return;
+    if (el !== SEL.el) Object.assign(SEL, { el, id: null, o: 0, landed: true }); // a fresh map: start over
+    const p = G.panel, id = p && p.mode === 'node' && !G.aim && G.graph.byId[p.id] ? p.id : null;
+    if (id !== SEL.id) {
+      if (id) {
+        const gn = G.graph.byId[id], R = WG.shapeOf(gn.icon).r + ARC_GAP + 5;
+        const glide = !!SEL.id && SEL.o > 0.3;
+        if (!glide) Object.assign(SEL, { x: gn.x, y: gn.y, r: R + 16, rot: -50, vx: 0, vy: 0, vr: 0, vrot: 0, o: 0 });
+        else SEL.vrot -= 260; // a little spin as it leaves
+        Object.assign(SEL, { tx: gn.x, ty: gn.y, tr: R, to: 1, landed: false, glide });
+      } else Object.assign(SEL, { tr: SEL.r + 12, to: 0, landed: true });
+      SEL.id = id;
+    }
+    if (reduceMotion) Object.assign(SEL, { x: SEL.tx, y: SEL.ty, r: SEL.tr, rot: 0, o: SEL.to, landed: true });
+    else {
+      for (let t = Math.min(0.05, dt / 1000); t > 1e-6;) {
+        const h = Math.min(t, 1 / 240); t -= h;
+        SEL.vx += (190 * (SEL.tx - SEL.x) - 21 * SEL.vx) * h; SEL.x += SEL.vx * h;
+        SEL.vy += (190 * (SEL.ty - SEL.y) - 21 * SEL.vy) * h; SEL.y += SEL.vy * h;
+        const tight = Math.min(7, Math.hypot(SEL.vx, SEL.vy) / 90); // moving fast: the ring pulls in
+        SEL.vr += (260 * (SEL.tr - tight - SEL.r) - 13 * SEL.vr) * h; SEL.r += SEL.vr * h;
+        SEL.vrot += (150 * -SEL.rot - 17 * SEL.vrot) * h; SEL.rot += SEL.vrot * h;
+      }
+      SEL.o += (SEL.to - SEL.o) * Math.min(1, dt / (SEL.to ? 70 : 100));
+      if (!SEL.landed && (SEL.glide ? Math.hypot(SEL.tx - SEL.x, SEL.ty - SEL.y) < 2.5 : SEL.r <= SEL.tr + 0.4)) { SEL.landed = true; landFx(SEL.id, SEL.glide); }
+    }
+    if (SEL.o < 0.01 && !SEL.to) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.setAttribute('transform', `translate(${SEL.x.toFixed(2)} ${SEL.y.toFixed(2)})`);
+    el.setAttribute('opacity', SEL.o.toFixed(3));
+    const r = Math.max(4, SEL.r);
+    el.children[0].setAttribute('r', (r - 1).toFixed(2));
+    el.children[1].setAttribute('r', r.toFixed(2));
+    el.children[2].setAttribute('d', [45, 135, 225, 315].map((a) => {
+      const q = ((a + SEL.rot) * Math.PI) / 180, c = Math.cos(q), s = Math.sin(q);
+      return `M${((r + 3) * c).toFixed(1)} ${((r + 3) * s).toFixed(1)}L${((r + 7) * c).toFixed(1)} ${((r + 7) * s).toFixed(1)}`;
+    }).join(''));
+  }
+  // the machine takes the ring's weight: a squash from the ground up, a faint wave, a tick on phones
+  function landFx(id, glide) {
+    const el = nodeEl(id), gn = G.graph.byId[id];
+    if (!el || !gn) return;
+    const land = el.querySelector('.land'), k = glide ? 0.55 : 1;
+    if (land && land.animate) land.animate([
+      { transform: 'scale(1, 1)' },
+      { transform: `scale(${1 + 0.13 * k}, ${1 - 0.17 * k})`, offset: 0.25 },
+      { transform: `scale(${1 - 0.05 * k}, ${1 + 0.08 * k})`, offset: 0.55 },
+      { transform: `scale(${1 + 0.02 * k}, ${1 - 0.02 * k})`, offset: 0.8 },
+      { transform: 'scale(1, 1)' },
+    ], { duration: 460, easing: 'ease-out' });
+    const R = WG.shapeOf(gn.icon).r + ARC_GAP + 5;
+    fxRing(gn.x, gn.y, R, R + 20 * k + 6, 'sel-wave', 520, 1.6);
+    buzz(glide ? 4 : 8);
   }
 
   /* every frame, before drawing: new captures and newly known machines */
@@ -1364,8 +1437,12 @@
   /* ---------- right-side panel ---------- */
   function openPanel(p) {
     if (!G) return;
+    const was = G.panel;
     G.panel = p; G.panelKey = '';
     const el = $('#panel');
+    if (was && !el.hidden && !reduceMotion && (was.mode !== p.mode || was.id !== p.id)) {
+      el.animate([{ opacity: 0.25, transform: 'translateX(14px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }
     el.hidden = false;
     $('#game').classList.add('with-panel');
     renderPanel(true);

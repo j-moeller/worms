@@ -152,7 +152,7 @@ p { margin: 0; }
 
 .stage { position: relative; min-height: 0; }
 .graph-wrap { position: absolute; inset: 0; overflow: hidden; }
-svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; touch-action: manipulation; transition: transform .25s ease-out; }
+svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; touch-action: manipulation; transition: transform .6s cubic-bezier(.16,1,.3,1); }
 .edge { stroke: #2A2F38; stroke-width: 2; }
 .edge.backbone { stroke: #353B46; stroke-width: 3; }
 .edge.hot { stroke: var(--cap); stroke-opacity: .75; }
@@ -177,7 +177,20 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd.l1 .cseg.s0, .nd.l2 .cseg.s0, .nd.l2 .cseg.s1, .nd.l3 .cseg { stroke: var(--poison); }
 .nd .nlabel { fill: var(--muted); font: 600 13px var(--mono); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .nd .sel-ring { fill: none; stroke: #fff; stroke-width: 1.5; stroke-dasharray: 3 3; display: none; }
-.nd.sel .sel-ring, .nd:focus-visible .sel-ring { display: block; }
+.nd:focus-visible:not(.sel) .sel-ring { display: block; }
+/* selection with weight: a machine sinks under the finger, springs up a little when chosen and settles when let go;
+ * the ring (#selector) drops onto it and the machine squashes as it lands (ui.js stepSelector, landFx) */
+.nd { transition: opacity .3s ease; }
+.nd .press { transform-box: fill-box; transform-origin: 50% 50%; transition: transform .55s cubic-bezier(.3,1.8,.45,1); }
+.nd[data-pressed] .press { transform: scale(.86); transition: transform .09s ease-out; }
+.nd.sel .press { transform: translateY(-2px) scale(1.07); }
+.nd.sel[data-pressed] .press { transform: scale(.94); }
+.nd .land { transform-box: fill-box; transform-origin: 50% 100%; }
+.selector { pointer-events: none; }
+.sel-plate { fill: rgba(255,255,255,.05); }
+.sel-ring2 { fill: none; stroke: var(--text); stroke-width: 1.8; }
+.sel-ticks { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.tring.sel-wave { stroke: rgba(232,230,227,.5); }
 .nd .fog-ring, .nd .unknown-mark { display: none; }
 .nd .unknown-mark { fill: #4A515D; font: 700 14px var(--mono); text-anchor: middle; pointer-events: none; }
 .nd .badge { display: none; }
@@ -249,8 +262,8 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; width: clamp(250px, 34vw, 350px); background: rgba(18,20,24,.97); border-left: 1px solid var(--line); box-shadow: -16px 0 32px rgba(0,0,0,.35); overflow-y: auto; padding: 12px var(--sr) 14px 14px; display: flex; flex-direction: column; gap: 10px; user-select: text; -webkit-user-select: text; }
 .panel[hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .panel:not([hidden]) { animation: slidein .18s ease-out; }
-  @keyframes slidein { from { transform: translateX(24px); opacity: 0; } }
+  .panel:not([hidden]) { animation: slidein .38s cubic-bezier(.16,1,.3,1); }
+  @keyframes slidein { from { transform: translateX(44px); opacity: 0; } }
 }
 .phead { display: flex; align-items: center; gap: 8px; }
 .phead h3 { flex: 1; font-size: 16px; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -422,7 +435,7 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .game.aiming .nd.aim { cursor: crosshair; }
 .nd.aim .sel-ring { display: block; stroke: var(--cap-light); stroke-width: 2; stroke-dasharray: none; animation: aimPulse 1.1s ease-in-out infinite; }
 @keyframes aimPulse { 50% { stroke-opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .nd.aim .sel-ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nd.aim .sel-ring { animation: none; } .nd .press, .nd, svg.graph { transition: none; } }
 
 /* ---------- tutorial: a staged first level ---------- */
 .tut { position: relative; height: 100dvh; overflow: hidden; overflow: clip; background: radial-gradient(70% 70% at 50% 45%, rgba(215,38,61,.07), transparent 70%), var(--bg); animation: tutIn .6s ease-out; }

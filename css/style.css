@@ -3,7 +3,7 @@
   --bg: #0A0B0D; --surface: #121418; --surface-2: #1A1D23; --line: #2A2F38;
   --text: #E8E6E3; --muted: #8B919C; --grey: #5B6270;
   --blood: #D7263D; --blood-light: #FF4D5E; --blood-dark: #7A0E1C;
-  --poison: #4CE36B; --poison-dark: #1F6B30;
+  --poison: #FF4D5E; --poison-dark: #7A0E1C; /* compute: the worm's red (was green) */
   --danger: #FFC233; --ice: #4FC3F7; --orange: #FF6B2C;
   --idea: #D58CFF; --idea-dark: #2A1533; --idea-line: #6E3F86; /* a copy waiting for a decision */
   --cap: var(--blood); --cap-light: var(--blood-light); --cap-dark: #3A0F16;
@@ -60,7 +60,7 @@ p { margin: 0; }
 .pane h3 { font-size: clamp(20px, 2.6vw, 28px); font-family: var(--mono); text-align: center; }
 .pane.worm { border-color: var(--blood-dark); background: radial-gradient(90% 90% at 50% 40%, rgba(215,38,61,.18), transparent 70%), var(--surface); }
 .pane.worm h3 { color: var(--blood-light); }
-.pane.ai { border-color: var(--poison-dark); background: radial-gradient(90% 90% at 50% 40%, rgba(76,227,107,.14), transparent 70%), var(--surface); }
+.pane.ai { border-color: var(--poison-dark); background: radial-gradient(90% 90% at 50% 40%, rgba(255,77,94,.14), transparent 70%), var(--surface); }
 .pane.ai h3 { color: var(--poison); }
 .pane svg.deco { width: 55%; height: auto; opacity: .8; flex: none; }
 .pane:hover { filter: brightness(1.12); }
@@ -76,8 +76,8 @@ p { margin: 0; }
 .level .num { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; font: 700 18px var(--mono); background: var(--surface-2); border: 1px solid var(--line); margin-bottom: auto; }
 .level h3 { font-size: 16px; margin-top: 12px; } .level p { font-size: 13px; color: var(--muted); }
 .level .badge { font: 600 11px var(--mono); color: var(--muted); margin-top: 4px; }
-.level.played { border-color: var(--poison-dark); box-shadow: inset 0 0 0 1px rgba(76,227,107,.25); }
-.level.played .num { background: var(--poison); color: #06200d; border-color: var(--poison); }
+.level.played { border-color: var(--poison-dark); box-shadow: inset 0 0 0 1px rgba(255,77,94,.25); }
+.level.played .num { background: var(--poison); color: #2A070C; border-color: var(--poison); }
 .level.played .badge { color: var(--poison); }
 .level.locked { opacity: .45; cursor: not-allowed; }
 .level.next .num { border-color: var(--poison); color: var(--poison); }
@@ -207,10 +207,10 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd .badge.fwb path { fill: #0A0B0D; stroke: none; }
 .nd.fw-open .badge.fwb circle { fill: var(--bg); stroke: var(--ice); stroke-dasharray: 3 2; }
 .nd.fw-open .badge.fwb path { fill: var(--ice); }
-/* board traffic: green packets, brighter between boards; blocked ones are blue and stop at the firewall */
+/* board traffic: red packets (the compute colour), brighter between boards; blocked ones are blue and stop at the firewall */
 #comm, #fx { pointer-events: none; }
-.pkt { fill: var(--poison); stroke: rgba(76,227,107,.28); stroke-width: 4; paint-order: stroke; }
-.pkt.brd { fill: #C9FFD4; stroke: rgba(76,227,107,.35); }
+.pkt { fill: var(--poison); stroke: rgba(255,77,94,.28); stroke-width: 4; paint-order: stroke; }
+.pkt.brd { fill: #FFD1D6; stroke: rgba(255,77,94,.35); }
 .pkt.blk { fill: var(--ice); stroke: rgba(79,195,247,.3); }
 .blockflash { fill: none; stroke: var(--ice); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: blockflash .6s ease-out forwards; }
 @keyframes blockflash { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(2.6); } }

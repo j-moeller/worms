@@ -67,9 +67,9 @@
     clean: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M-5 0l3.5 3.5L5.5-4" stroke-width="2.4"/>' },
     patch: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0-6l6 2.5v3.5c0 3.5-2.6 5.6-6 6.5-3.4-.9-6-3-6-6.5v-3.5z"/>' },
     board: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0 6V-1M-4.5-5.5a6.5 6.5 0 000 9M4.5-5.5a6.5 6.5 0 010 9"/><circle cx="0" cy="-1" r="1.6" fill="#0A0B0D" stroke="none"/>' },
-    mutate: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
-    learn: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
-    hush: { bg: '#4CE36B', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
+    mutate: { bg: '#FF4D5E', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
+    learn: { bg: '#FF4D5E', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
+    hush: { bg: '#FF4D5E', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
     notice: { bg: '#FFC233', fg: '#0A0B0D', d: '<path d="M-6.5 0C-4.6-3.4-2.4-4.6 0-4.6S4.6-3.4 6.5 0C4.6 3.4 2.4 4.6 0 4.6S-4.6 3.4-6.5 0z"/><circle r="1.8" fill="#0A0B0D" stroke="none"/>' },
     fail: { bg: '#3A3F48', fg: '#E8E6E3', d: '<path d="M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2" stroke-width="2.4"/>' },
   };
@@ -145,7 +145,7 @@
 
   /* ---------- start screen ---------- */
   const wormDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#FF4D5E" stroke-width="2"><circle cx="50" cy="50" r="7" fill="#D7263D"/><circle cx="18" cy="30" r="5"/><circle cx="82" cy="26" r="5" fill="#D7263D"/><circle cx="78" cy="78" r="5"/><circle cx="24" cy="76" r="5" fill="#D7263D"/><path d="M50 50L18 30M50 50L82 26M50 50L78 78M50 50L24 76" opacity=".6"/></svg>';
-  const aiDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#4CE36B" stroke-width="2"><circle cx="50" cy="50" r="22"/><circle cx="50" cy="50" r="8" fill="#4CE36B"/><path d="M50 28V14M50 86V72M28 50H14M86 50H72M34 34l-9-9M66 66l9 9M66 34l9-9M34 66l-9 9"/></svg>';
+  const aiDeco = '<svg class="deco" viewBox="0 0 100 100" fill="none" stroke="#FF4D5E" stroke-width="2"><circle cx="50" cy="50" r="22"/><circle cx="50" cy="50" r="8" fill="#FF4D5E"/><path d="M50 28V14M50 86V72M28 50H14M86 50H72M34 34l-9-9M66 66l9 9M66 34l9-9M34 66l-9 9"/></svg>';
 
   function startScreen() {
     show(`
@@ -203,13 +203,13 @@
           <p><b class="poison">AI-Worm.</b> An AI-worm carries a language model. Every copy can think: look around, choose targets, hide, even find new vulnerabilities. In this mode you play that model, and thinking needs compute.</p>`);
         if (p === 'how') page('How to play', `
           <div class="legend-block">${legendHtml()}</div>
-          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b class="blood">red fill</b> of a machine is its suspicion: how close the defenders are to noticing it. Computing raises it, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the machine is full, the defenders take it offline and the copy on it is lost. The <b>ring</b> around a selected machine shows its compute setting: one <span class="poison">segment</span> Low, two Medium, three High. Only <b>Lie low</b> lowers a machine's suspicion. An <span class="danger">eye</span> marks a watched segment: suspicion rises faster there.</p>
+          <p>Grey machines are clean; <b class="blood">coloured</b> machines run your worm. The <b class="danger">yellow fill</b> of a machine is its suspicion: how close the defenders are to noticing it. Computing raises it, faster on higher settings and on closely watched machines; network activity (exploits, recon, board traffic, mail) adds more. When the machine is full, the defenders take it offline and the copy on it is lost. The <b>ring</b> around a selected machine shows its compute setting: one <span class="poison">segment</span> Low, two Medium, three High. Only <b>Lie low</b> lowers a machine's suspicion. An <span class="danger">eye</span> marks a watched segment: suspicion rises faster there.</p>
           <p>Top left: <b>${boltIco()} compute</b> connected right now, and your progress towards the level's goal. Top right: how many copies are running. When the defenders analyse a <b>strand</b> of your worm, a countdown with its name appears there; when it runs out, every copy of that strand is deleted. <b>Mutate</b> splits a cluster into two new strands: an analysis then only catches one half. Bottom: the defenders' <b>alert</b> level. It never goes back down. Tap it for details.</p>
           <p><b>Network segments</b> are the dashed boxes; routers sit between them. <b>Holes:</b> every vulnerability your worm knows has its own colour. A small dot on a clean machine means your worm could get in there with it; a hollow dot means the defenders have patched it. The legend at the top counts the machines still open. In AI-worm mode dots only show on machines whose vulnerabilities a copy has discovered, and a cluster only uses the holes it knows itself.</p>
           <p>Tap a machine to open its menu on the right. <b>AI-worm:</b> copies that reach a message board form a <b>cluster</b>: they share what they know and their compute, and you set one compute level for all of them (Low, Medium, High). A copy without a board is a cluster of one. <b>Lie low</b> works per machine; a board that lies low breaks its cluster up until it is done.</p>
           <p><b class="idea">Prompts.</b> A cluster that is waiting for you shows a bubble at its board for a moment, then a small brain badge. Tap one of its machines, pick a class and then any skill your worm has: it happens right away, at that machine or for the whole cluster. An attack asks for its target: tap it on the map. Then the cluster recharges: it gathers the skill's cost from its compute before its next prompt; then the bubble comes back. Big skills need more compute in the cluster and recharge longer.</p>
           <p><b>Skills</b> come in four classes: attack, stealth, reconnaissance and coordination. Your worm learns them by <b>Mutate</b>: pick one on the skill tree, and the cluster pays for it with its compute; each one needs the skill before it in the tree. <b>Skills</b> on the start screen shows what your worm has. Every skill beyond the six you start with makes your worm heavier: it draws suspicion sooner and copies itself less reliably.</p>
-          <p><b class="poison">Green packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
+          <p><b class="poison">Red packets</b> are copies sharing compute with their message board: the busier the line, the more compute behind it. Once they know you are there, the defenders' firewall stops traffic between segments (<b class="ice">blue</b>); <b>Exploit firewall</b> punches a hole.</p>`);
         if (p === 'about') page('About &amp; research', `<p>This game is an educational project. Links to the institute and its research papers will appear here.</p><p class="muted mono small">&lt;institute URL&gt; · &lt;paper links&gt; (TBD)</p>`);
         if (p === 'credits') page('Credits', `<p>Game design &amp; prototype: the project team.</p><p class="muted small">Fonts: Inter and JetBrains Mono (SIL Open Font License). Icons: drawn for this game.</p>`);
       });
@@ -334,11 +334,11 @@
    * ===================================================================== */
   let G = null;
 
-  // heat colour: green → yellow → red
+  // heat colour: grey → yellow → red
   function heatColor(p) {
     const lerp = (a, b, t) => Math.round(a + (b - a) * t);
     const mix = (c1, c2, t) => `rgb(${lerp(c1[0], c2[0], t)},${lerp(c1[1], c2[1], t)},${lerp(c1[2], c2[2], t)})`;
-    const g = [76, 227, 107], y = [255, 194, 51], r = [255, 77, 94];
+    const g = [139, 145, 156], y = [255, 194, 51], r = [255, 77, 94];
     return p <= 50 ? mix(g, y, p / 50) : mix(y, r, (p - 50) / 50);
   }
   const ARC_GAP = 7;
@@ -645,7 +645,7 @@
   /* ---------- attack vectors: one colour per vulnerability the worm knows ----------
    * Clean machines show a pip for every hole the worm could use there (hollow once patched);
    * the legend counts the machines still open per vulnerability. Colours avoid the map's
-   * meanings (red/green = worm, yellow = danger, blue = defenders, purple = prompts). */
+   * meanings (red = worm, yellow = danger, blue = defenders, purple = prompts). */
   const CVE_COLORS = ['#FF9F45', '#36D6B5', '#8C9BFF', '#F2EEE6', '#FF8FB8', '#C8A27A', '#B7E46B'];
   function wormKnows(sim) {
     const out = new Set();
@@ -825,7 +825,7 @@
   }
 
   /* ---------- selection with weight ----------
-   * When a machine's menu opens, its green compute ring builds itself: the three segments sweep round from the
+   * When a machine's menu opens, its compute ring builds itself: the three segments sweep round from the
    * top, and the machine grows in step with them (from wherever it is, still sunk from the press). When the ring
    * closes, the machine takes the weight and squashes, and a red wave goes out. Tapping it again replays it;
    * the machine left behind settles back on its CSS spring. Stepped with the frame. */
@@ -1245,7 +1245,7 @@
     const layer = $('#comm');
     if (!layer || !G.isAI || !G.graph) return;
     const links = G.sim.commLinks();
-    // lines in use: tinted green (also the only cue when motion is reduced)
+    // lines in use: tinted in the compute colour (also the only cue when motion is reduced)
     G.commEdges = new Set();
     for (const l of links) {
       if (l.blocked) continue;
@@ -1641,17 +1641,17 @@
     const X = (dd) => 4 + (dd / maxD) * 352, Y = (v, m) => 112 - (v / m) * 100;
     const foundDay = sim.def.foundTick !== undefined ? sim.def.foundTick / 24 : null;
     const chart = `<svg class="chart" viewBox="0 0 360 120" preserveAspectRatio="none" aria-label="Timeline">
-      <line x1="4" x2="356" y1="${Y(sim.goal, maxE)}" y2="${Y(sim.goal, maxE)}" stroke="#4CE36B" stroke-dasharray="3 4" stroke-width="1" opacity=".6"/>
+      <line x1="4" x2="356" y1="${Y(sim.goal, maxE)}" y2="${Y(sim.goal, maxE)}" stroke="#FF4D5E" stroke-dasharray="3 4" stroke-width="1" opacity=".6"/>
       ${foundDay !== null ? `<line x1="${X(foundDay)}" x2="${X(foundDay)}" y1="8" y2="112" stroke="#FFC233" stroke-width="1.5"/><text x="${X(foundDay) + 4}" y="18" fill="#FFC233" font-size="9" font-family="JetBrains Mono">found</text>` : ''}
-      <polyline fill="none" stroke="#4CE36B" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.earned, maxE)}`).join(' ')}"/>
-      <polyline fill="none" stroke="#FF4D5E" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.infected, maxI)}`).join(' ')}"/></svg>`;
+      <polyline fill="none" stroke="#FF4D5E" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.earned, maxE)}`).join(' ')}"/>
+      <polyline fill="none" stroke="#8B919C" stroke-width="2" points="${h.map((x) => `${X(x.day)},${Y(x.infected, maxI)}`).join(' ')}"/></svg>`;
     const lessons = sim.lessons();
     show(`
       <div class="screen debrief">
         <div class="top"><h2>${isAI ? 'AI-Worm' : 'Worm'} · ${esc(L.title)}</h2></div>
         <div class="cols">
           <div class="col">
-            <div class="result ${sim.goalReached ? 'poison' : 'blood'}">${sim.goalReached ? (isAI ? 'GOAL REACHED' : 'LEVEL PLAYED') : 'GOAL MISSED'}</div>
+            <div class="result ${sim.goalReached ? 'poison' : 'muted'}">${sim.goalReached ? (isAI ? 'GOAL REACHED' : 'LEVEL PLAYED') : 'GOAL MISSED'}</div>
             <p class="muted">${esc(outcomeText)} Day ${Math.floor(sim.day) + 1}.</p>
             ${unlockedNow ? `<div class="card"><b class="poison">Level ${aiLevels.indexOf(L) + 2} unlocked.</b></div>` : ''}
             <div class="stats">
@@ -1664,7 +1664,7 @@
             <div class="row"><button class="btn" id="again">Play again</button><button class="btn primary" id="next">Levels</button></div>
           </div>
           <div class="col scroll">
-            <div class="card"><div class="small muted"><span class="blood">━</span> machines running the worm · <span class="poison">━</span> compute earned · <span class="poison">┄</span> goal</div>${chart}</div>
+            <div class="card"><div class="small muted"><span class="muted">━</span> machines running the worm · <span class="poison">━</span> compute earned · <span class="poison">┄</span> goal</div>${chart}</div>
             ${lessons.length ? `<div class="section-title">What would have stopped this?</div><div class="card"><ul class="lessons">${lessons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
             <p class="small muted">${isAI ? 'A classic worm cannot think: try the Worm tutorial to see the difference.' : 'An AI-worm can choose its targets, hide and find new vulnerabilities. Try the AI-Worm campaign.'}</p>
           </div>
@@ -1676,8 +1676,9 @@
   }
 
   /* ---------- styles: the colour plans (css/styles/), picked at the bottom right ---------- */
-  const STYLES = [['now', '–', 'Current'], ['a', 'A', 'One colour, one meaning'], ['b', 'B', 'Quiet map, loud signals'], ['c', 'C', 'Two sides']];
-  let styleNow = 'now';
+  const STYLES = [['now', '–', 'Original'], ['a', 'A', 'One colour, one meaning'], ['b', 'B', 'Quiet map, loud signals'], ['c', 'C', 'Two sides']];
+  let styleNow = 'b'; // Plan B is the default; index.html loads it with the page
+  document.documentElement.dataset.style = styleNow;
   function setStyle(id) {
     styleNow = id;
     let link = document.getElementById('style-plan');

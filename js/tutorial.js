@@ -724,7 +724,7 @@
         cu.value += k;
         num.textContent = cu.value;
         fill.style.width = Math.min(100, (cu.value / CU_GOAL) * 100) + '%';
-        if (!reduce) num.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)', textShadow: '0 0 14px rgba(76,227,107,.9)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+        if (!reduce) num.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)', textShadow: '0 0 14px rgba(255,77,94,.9)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
       },
     };
     await el.animate([{ transform: 'translateX(-130%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING }).finished;

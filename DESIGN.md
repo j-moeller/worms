@@ -1,6 +1,8 @@
 # Design Document — Educational Worm Game (working title TBD)
 
 > **Status:** Draft 0.9 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **Colour** (0.9, *built in the prototype*): colour plan B (*quiet map, loud signals*, `css/styles/plan-b.css` on top of plan A) is the default style, and compute is **red** like the worm: green is gone. The palette button at the bottom right still switches to the original style or plans A and C.
+>
 > **Mutate learns skills** (0.9, *built in the prototype*): there is no wallet and no shop any more. *Mutate* opens the skill tree: the cluster splits into two new strands as before, and the **whole worm** learns the picked skill at once. The cluster pays for it with its recharge: Mutate's cost plus a tenth of the skill's price. Compute no longer carries over between levels; learned skills do. The **Skills** screen between levels only shows what the worm has (§7.10).
 >
 > **New in 0.9: clusters** (§7.9.6). *Built in the prototype.*
@@ -115,7 +117,7 @@ After playing, a player should be able to explain:
 
 ### 3.1 Mood
 
-The game is **dark mode only**. The look is malicious and toxic, like a lab gone wrong seen through a terminal. Screens are mostly black, and colour is reserved for signalling state. Subtle glows are allowed, and an optional scanline or noise texture. Colours stand for blood (red), poison (green) and danger (yellow).
+The game is **dark mode only**. The look is malicious and toxic, like a lab gone wrong seen through a terminal. Screens are mostly black, and colour is reserved for signalling state. Subtle glows are allowed, and an optional scanline or noise texture. Colours stand for blood (red: the worm, its spread and its compute) and danger (yellow).
 
 ### 3.2 Palette
 
@@ -130,17 +132,17 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `blood` | `#D7263D` | **Primary action** (INFECT), infected nodes, spread animations, **Worm** pane and played worm levels |
 | `blood-light` | `#FF4D5E` | Red *text* on dark backgrounds (better contrast than `blood`) |
 | `blood-dark` | `#7A0E1C` | Glows, pressed state of red buttons |
-| `poison` | `#4CE36B` | "Our" computing: compute (CU) and the currency, skills, infected nodes in AI-worm levels, the **AI-Worm** pane |
-| `poison-dark` | `#1F6B30` | Glows, compute bar background |
+| `poison` | `#FF4D5E` | "Our" computing: compute (CU), the compute ring, board traffic, owned skills, the **AI-Worm** pane. Since 0.9 the worm's red (`blood-light`); it was green `#4CE36B` |
+| `poison-dark` | `#7A0E1C` | Glows, board links, compute selector (was green `#1F6B30`) |
 | `danger` | `#FFC233` | Warnings, heat, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
 | `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the recharge card in a copy's menu. Light purple-pink so it never reads as a node. |
 | `idea-dark` | `#2A1533` | Fill of the prompt bubble and the skill buttons |
-| `hole-1` … `hole-7` | `#FF9F45` orange, `#36D6B5` teal, `#8C9BFF` periwinkle, `#F2EEE6` white, `#FF8FB8` pink, `#C8A27A` tan, `#B7E46B` lime | **Holes (attack vectors) only**: one colour per vulnerability the worm knows, in the order it learns them (§3.3). Chosen to stay clear of red, green, yellow, ice blue and purple, which already have a meaning. |
+| `hole-1` … `hole-7` | `#FF9F45` orange, `#36D6B5` teal, `#8C9BFF` periwinkle, `#F2EEE6` white, `#FF8FB8` pink, `#C8A27A` tan, `#B7E46B` lime | **Holes (attack vectors) only**: one colour per vulnerability the worm knows, in the order it learns them (§3.3). Chosen to stay clear of red, yellow, ice blue and purple, which already have a meaning. |
 
 Rules:
 
-- **Red** means "we spread", **green** means "we compute", **purple-pink** means "a copy is waiting for you to decide", **yellow** means "they are on to us" and **ice blue** means "they fight back". The hole colours only ever name a vulnerability.
+- **Red** means "the worm": it spreads and it computes (green until 0.9), **purple-pink** means "a copy is waiting for you to decide", **yellow** means "they are on to us" and **ice blue** means "they fight back". The hole colours only ever name a vulnerability.
 - Small text is never set in `blood`; use `blood-light` instead. Light text on a `blood` fill is fine (contrast ≥ 4.5 : 1).
 
 ### 3.3 Node state encoding
@@ -179,7 +181,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
-- Each unit of compute earned floats up as a small green "+CU" towards the counter.
+- Each unit of compute earned floats up as a small red "+CU" towards the counter.
 - A copy that starts waiting for a prompt shows a small purple thought bubble next to it, which slowly fades away after about 2 seconds; from then on a small brain badge next to the eye badge marks the copy as waiting. After a skill the badge disappears while the copy recharges (or lies low), and a new bubble appears when it is ready. There are **no countdown clocks on the map**; the copy's menu shows how far the recharge is.
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
@@ -199,7 +201,7 @@ Start screen ──▶ Tutorial levels ──▶ Play ──▶ Debrief ──�
 
 ### 4.1 Start screen
 
-> **Prototype (landscape):** two small square panes side by side in the middle of the screen, **Tutorial** (red) and **AI-Worm** (green). Each shows only its picture, centred, and its title, centred: no tagline, no description, no progress line. At the top: the logo, **Skills** (brain icon) and the menu. The sketch below is the earlier portrait draft.
+> **Prototype (landscape):** two small square panes side by side in the middle of the screen, **Tutorial** and **AI-Worm**, both red. Each shows only its picture, centred, and its title, centred: no tagline, no description, no progress line. At the top: the logo, **Skills** (brain icon) and the menu. The sketch below is the earlier portrait draft.
 
 The start screen has **two large panes**, Worm and AI-Worm, stacked vertically so each fills about half of a portrait screen. A menu button sits at the top right. Tapping a pane opens that mode's level selection.
 
@@ -216,7 +218,7 @@ The start screen has **two large panes**, Worm and AI-Worm, stacked vertically s
 │ ╚══════════════════════════════╝ │
 │ ╔══════════════════════════════╗ │
 │ ║                              ║ │
-│ ║  AI-WORM                     ║ │  green accent (poison)
+│ ║  AI-WORM                     ║ │  red accent (poison)
 │ ║  You are the LLM.            ║ │
 │ ║                              ║ │
 │ ║  Level 2 / 5                 ║ │  campaign progress
@@ -278,7 +280,7 @@ AI-worm levels are **sequential**. A level unlocks once the player has **earned 
 
 The **Skills** screen (brain icon; on the start screen and the AI-Worm level selection) is a **skill tree**:
 - One **tab** per class (§7.10): attack, stealth, reconnaissance, coordination.
-- Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be learned once that one is owned. Owned skills are solid green, learnable ones dashed, locked ones dim with a lock.
+- Each tab is a tree of **icons only**. The start skill of the class is the root (owned from the start); every other skill hangs below the skill it builds on and can be learned once that one is owned. Owned skills are solid red, learnable ones dashed, locked ones dim with a lock.
 - Between levels the screen only **shows** the worm's skills: nothing can be bought. Skills are learned in a level, by *Mutate*: it opens the same tree over the map (the game waits), and the picked skill joins the whole worm at once (§7.9.6).
 - Tapping an icon shows its **title and description** (and *Owned*). In the Mutate tree, a learnable skill also shows Mutate's cost with it and **Learn**.
 - There is no carry choice: the worm takes **every owned skill** into a level. The payload weight (§7.10) therefore counts owned skills: every skill beyond the six start skills adds heat and lowers the replication chance, so learning is the trade-off.
@@ -877,7 +879,7 @@ This is the stealth-vs-compute trade-off. Low earns the least per day but the mo
   - Sync traffic adds noise on the board, and also at the `via` node for syncs across segments.
   - From *Malicious behaviour detected*, defenders recognise board traffic, and board heat doubles.
   - **Strict firewall rules:** two days after the alert reaches *Malicious behaviour detected*, the defenders block board traffic between segments (§7.15.3). A copy then only reaches boards in its own segment; board networks split up, and with them the compute bonus, the pooled compute for research, and the shared findings. Infecting machines across segments still works: the worm can still spread, it just cannot coordinate. *Exploit firewall* (§7.10) opens a hole for the copy's segment for 6 days.
-- **On the map:** every copy in a board network sends small green packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted green. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
+- **On the map:** every copy in a board network sends small red packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted green. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
   - Isolating a board cuts its part of the worm off from new findings and from the compute bonus.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
 - **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous; a second board in it halves the heat per board. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has grown too hot can lie low: it cools down slowly, but the traffic of its network keeps heating it. A *Demote board* option that wipes its contents is an open idea (§12).

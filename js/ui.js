@@ -826,8 +826,8 @@
 
   /* ---------- selection with weight ----------
    * One ring for the whole map. When a machine's menu opens, the ring drops onto it and builds itself: an arc
-   * sweeps round from the top with a bright tip, and the four ticks snap out as it passes them. When the circle
-   * closes, the machine takes its weight and squashes. Tapping another machine, the ring winds down to a short
+   * sweeps round from the top with a bright tip, the four ticks snap out as it passes them, and the machine grows
+   * in step with it. When the circle closes, the machine takes its weight and squashes. Tapping another machine, the ring winds down to a short
    * arc, whirls over (tightening while it moves) and builds again where it lands. When the menu closes, it
    * unwinds and fades. Springs and easing, stepped with the frame. */
   const SEL = { el: null, id: null, x: 0, y: 0, r: 0, o: 0, rot: 0, arc: 0, ap: 1, a0: 0, vx: 0, vy: 0, vr: 0, vrot: 0, tx: 0, ty: 0, tr: 0, to: 0, arcT: 0, landed: true, arrived: true, glide: false };

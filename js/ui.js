@@ -446,7 +446,7 @@
       </div>`, () => {
       mountGraph();
       const svg = $('#graph-wrap');
-      on(svg, '[data-node]', 'click', (g) => openPanel({ mode: 'node', id: g.dataset.node }));
+      on(svg, '[data-node]', 'click', (g) => tapNode(g.dataset.node));
       // a machine sinks under the finger and springs back when it is let go
       const unpress = () => { for (const g of svg.querySelectorAll('[data-pressed]')) g.removeAttribute('data-pressed'); };
       svg.addEventListener('pointerdown', (e) => {
@@ -461,7 +461,7 @@
         const b = e.target.closest('[data-bubble]'), g = e.target.closest('[data-node]');
         if (G && G.opening) { if (G.opening.pick && g && g.dataset.node === G.opening.id) { e.preventDefault(); G.opening.pick(); } return; }
         if (G && G.aim) { if (g && !b) { e.preventDefault(); aimAt(g.dataset.node); return; } cancelAim(); }
-        if (b) { e.preventDefault(); openPanel({ mode: 'node', id: b.dataset.bubble }); } else if (g) { e.preventDefault(); openPanel({ mode: 'node', id: g.dataset.node }); }
+        if (b) { e.preventDefault(); openPanel({ mode: 'node', id: b.dataset.bubble }); } else if (g) { e.preventDefault(); tapNode(g.dataset.node); }
       });
       $('#leave').onclick = leaveDrawer;
       const det = $('#detect');
@@ -835,7 +835,26 @@
    * back in step. Stepped with the frame. */
   const SEL = { id: null, ap: 1, landed: true, retap: false, press: null, segs: [], base: null };
   const BUILD_MS = 230, UNWIND_MS = 200;
-  const UNW = []; // machines being let go: { id, press, segs, ap, run }
+  const UNW = []; // machines being let go: { id, press, segs, ap, run, wait }
+  const BOOP = []; // machines tapped without a menu: they grow, land and let go again: { id, press, ap, base }
+  // a tap on a machine: a copy of the worm opens its menu; any other machine only answers with the animation
+  function tapNode(id) {
+    if (!G) return;
+    const n = G.sim.nodes[id];
+    if (n && vActive(G.sim, n)) { openPanel({ mode: 'node', id }); return; }
+    if (G.panel) closePanel(); // like any tap outside the menu
+    boop(id);
+  }
+  function boop(id) {
+    const el = nodeEl(id), press = el && el.querySelector('.press');
+    if (!press) return;
+    if (reduceMotion) { landFx(id, false); return; }
+    for (const list of [BOOP, UNW]) for (let i = list.length - 1; i >= 0; i--) if (list[i].id === id) { if (list === UNW) unwound(list[i]); list.splice(i, 1); }
+    const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(press).transform);
+    const v = m ? m[1].split(',').map(Number) : [1, 0, 0, 1, 0, 0];
+    press.style.transition = 'none';
+    BOOP.push({ id, press, ap: 0, base: { s: v[0], y: v[5] } });
+  }
   const LIFT = { s: 1.07, y: -2 }; // the chosen machine grows to this while its ring builds
   // where the machine's growth starts: read when the menu opens, before it is marked selected
   function growFrom(id) {
@@ -890,9 +909,19 @@
       Object.assign(SEL, { id, ap, landed: false, retap: false, press: null, segs: [] });
       if (id) { if (!SEL.base) SEL.base = { s: 1, y: 0 }; selParts(id); }
     }
+    // a tap without a menu: grow as if selected, squash at the top, hold for the squash, then let go
+    for (let i = BOOP.length - 1; i >= 0; i--) {
+      const b = BOOP[i];
+      if (!b.press.isConnected) { BOOP.splice(i, 1); continue; }
+      b.ap = Math.min(1, b.ap + dt / BUILD_MS);
+      const e = easeInOutQuad(b.ap);
+      b.press.style.transform = `translateY(${(b.base.y + (LIFT.y - b.base.y) * e).toFixed(2)}px) scale(${(b.base.s + (LIFT.s - b.base.s) * e).toFixed(4)})`;
+      if (b.ap >= 1) { BOOP.splice(i, 1); landFx(b.id, false); UNW.push({ id: b.id, press: b.press, segs: [], ap: 1, run: false, wait: 320 }); }
+    }
     for (let i = UNW.length - 1; i >= 0; i--) {
       const u = UNW[i];
       if (!u.press.isConnected) { UNW.splice(i, 1); continue; }
+      if (u.wait > 0) { u.wait -= dt; continue; }
       u.ap = Math.max(0, u.ap - dt / UNWIND_MS);
       const e = easeInOutQuad(u.ap);
       if (u.run) drawSegs(u.segs, e, false);

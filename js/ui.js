@@ -400,7 +400,7 @@
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="selector" class="selector" style="display:none"><circle class="sel-plate"/><circle class="sel-ring2"/><path class="sel-ticks"/><circle class="sel-head" r="2.6"/></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -825,98 +825,69 @@
   }
 
   /* ---------- selection with weight ----------
-   * One ring for the whole map. When a machine's menu opens, the ring drops onto it and builds itself: an arc
-   * sweeps round from the top with a bright tip, the four ticks snap out as it passes them, and the machine grows
-   * in step with it. When the circle closes, the machine takes its weight and squashes. Tapping another machine, the ring winds down to a short
-   * arc, whirls over (tightening while it moves) and builds again where it lands. When the menu closes, it
-   * unwinds and fades. Springs and easing, stepped with the frame. */
-  const SEL = { el: null, id: null, x: 0, y: 0, r: 0, o: 0, rot: 0, arc: 0, ap: 1, a0: 0, vx: 0, vy: 0, vr: 0, vrot: 0, tx: 0, ty: 0, tr: 0, to: 0, arcT: 0, landed: true, arrived: true, glide: false };
-  const TICKS = [0.125, 0.375, 0.625, 0.875]; // where the ticks sit along the arc (from the top, clockwise)
+   * When a machine's menu opens, its green compute ring builds itself: the three segments sweep round from the
+   * top, and the machine grows in step with them (from wherever it is, still sunk from the press). When the ring
+   * closes, the machine takes the weight and squashes, and a red wave goes out. Tapping it again replays it;
+   * the machine left behind settles back on its CSS spring. Stepped with the frame. */
+  const SEL = { id: null, ap: 1, landed: true, retap: false, press: null, segs: [], base: null };
   const BUILD_MS = 230;
-  const LIFT = { s: 1.07, y: -2 }; // the chosen machine grows to this while the arc builds
-  const build = () => Object.assign(SEL, { arcT: 1, ap: 0, a0: SEL.arc }); // the arc sweeps round from where it is
-  // the machine grows from wherever it is now (still sunk from the press, or a tap on it again)
+  const LIFT = { s: 1.07, y: -2 }; // the chosen machine grows to this while its ring builds
+  // where the machine's growth starts: read when the menu opens, before it is marked selected
   function growFrom(id) {
     const pr = nodeEl(id) && nodeEl(id).querySelector('.press');
     const m = pr && /matrix\(([^)]+)\)/.exec(getComputedStyle(pr).transform);
     const v = m ? m[1].split(',').map(Number) : [1, 0, 0, 1, 0, 0];
     SEL.base = { s: v[0], y: v[5] };
-    if (SEL.id === id && SEL.o > 0.3) { build(); SEL.landed = false; SEL.retap = true; } // the same machine again: grow and land again
+    if (SEL.id === id) Object.assign(SEL, { ap: 0, landed: false, retap: true }); // the same machine again
+  }
+  function selParts(id) {
+    const el = nodeEl(id);
+    SEL.press = el && el.querySelector('.press');
+    SEL.segs = el ? [...el.querySelectorAll('.cseg')].map((c, i) => {
+      const [L, C] = c.getAttribute('stroke-dasharray').split(' ').map(Number);
+      return { c, L, C, at: (i * C) / 3 + (C / 3 - L) / 2 }; // segment i starts after its share of the gap
+    }) : [];
+  }
+  function selRestore() {
+    if (SEL.press) SEL.press.style.transform = '';
+    for (const g of SEL.segs) { g.c.setAttribute('stroke-dasharray', `${g.L} ${g.C}`); g.c.style.opacity = ''; }
   }
   function stepSelector(dt) {
-    const el = app.querySelector('#selector');
-    if (!el || !G || !G.graph) return;
-    if (el !== SEL.el) Object.assign(SEL, { el, id: null, o: 0, arc: 0, landed: true, press: null }); // a fresh map: start over
+    if (!G || !G.graph) return;
     const p = G.panel, id = p && p.mode === 'node' && !G.aim && G.graph.byId[p.id] ? p.id : null;
     if (id !== SEL.id) {
-      if (id) {
-        const gn = G.graph.byId[id], R = WG.shapeOf(gn.icon).r + ARC_GAP + 5;
-        const glide = !!SEL.id && SEL.o > 0.3;
-        if (!glide) Object.assign(SEL, { x: gn.x, y: gn.y, r: R + 9, rot: -40, arc: 0, vx: 0, vy: 0, vr: 0, vrot: 0, o: 0 });
-        else SEL.vrot -= 420; // it whirls off
-        Object.assign(SEL, { tx: gn.x, ty: gn.y, tr: R, to: 1, arcT: 0.18, ap: 1, landed: false, arrived: !glide, glide });
-        if (!glide) build();
-        SEL.retap = false;
-      } else Object.assign(SEL, { tr: SEL.r + 8, to: 0, arcT: 0, landed: true });
-      SEL.id = id;
-      if (SEL.press) SEL.press.style.transform = ''; // the last machine settles back (CSS spring)
-      SEL.press = id ? nodeEl(id) && nodeEl(id).querySelector('.press') : null;
+      selRestore();
+      Object.assign(SEL, { id, ap: 0, landed: false, retap: false, press: null, segs: [] });
+      if (!id) return;
       if (!SEL.base) SEL.base = { s: 1, y: 0 };
+      selParts(id);
     }
-    if (reduceMotion) Object.assign(SEL, { x: SEL.tx, y: SEL.ty, r: SEL.tr, rot: 0, o: SEL.to, arc: SEL.arcT ? 1 : 0, landed: true, arrived: true });
-    else {
-      for (let t = Math.min(0.05, dt / 1000); t > 1e-6;) {
-        const h = Math.min(t, 1 / 240); t -= h;
-        SEL.vx += (190 * (SEL.tx - SEL.x) - 21 * SEL.vx) * h; SEL.x += SEL.vx * h;
-        SEL.vy += (190 * (SEL.ty - SEL.y) - 21 * SEL.vy) * h; SEL.y += SEL.vy * h;
-        const tight = Math.min(7, Math.hypot(SEL.vx, SEL.vy) / 90); // moving fast: the ring pulls in
-        SEL.vr += (260 * (SEL.tr - tight - SEL.r) - 15 * SEL.vr) * h; SEL.r += SEL.vr * h;
-        SEL.vrot += (120 * -SEL.rot - 16 * SEL.vrot) * h; SEL.rot += SEL.vrot * h;
-      }
-      if (!SEL.arrived && Math.hypot(SEL.tx - SEL.x, SEL.ty - SEL.y) < 3) { SEL.arrived = true; build(); } // landed: build again
-      // the arc builds in a fixed time, picking up speed and easing in as it closes; it winds down quicker
-      if (SEL.ap < 1) { SEL.ap = Math.min(1, SEL.ap + dt / BUILD_MS); SEL.arc = SEL.a0 + (SEL.arcT - SEL.a0) * easeInOutQuad(SEL.ap); }
-      else { SEL.arc += (SEL.arcT - SEL.arc) * Math.min(1, dt / 45); if (Math.abs(SEL.arcT - SEL.arc) < 0.004) SEL.arc = SEL.arcT; }
-      SEL.o += (SEL.to - SEL.o) * Math.min(1, dt / (SEL.to ? 50 : 110));
-      // the machine grows in step with the arc; when the arc closes, it squashes
-      if (SEL.press && SEL.id) {
-        if (SEL.press.parentNode.hasAttribute('data-pressed')) SEL.press.style.transform = ''; // under the finger: CSS sinks it
-        else {
-          const e = SEL.arrived ? easeInOutQuad(SEL.ap) : 0, b = SEL.base;
-          SEL.press.style.transform = `translateY(${(b.y + (LIFT.y - b.y) * e).toFixed(2)}px) scale(${(b.s + (LIFT.s - b.s) * e).toFixed(4)})`;
-        }
-      }
-      if (!SEL.landed && SEL.arrived && SEL.ap >= 1) { SEL.landed = true; landFx(SEL.id, SEL.glide || SEL.retap); }
+    if (!id) return;
+    if (SEL.press && !SEL.press.isConnected) { selParts(id); SEL.ap = 1; SEL.landed = true; } // the map was redrawn
+    if (reduceMotion) { if (!SEL.landed) { SEL.landed = true; selRestore(); } return; }
+    if (SEL.ap < 1) SEL.ap = Math.min(1, SEL.ap + dt / BUILD_MS);
+    const e = easeInOutQuad(SEL.ap);
+    // the ring: each segment draws in once the sweep reaches it
+    for (const g of SEL.segs) {
+      const vis = SEL.ap >= 1 ? g.L : Math.max(0, Math.min(g.L, e * g.C - g.at));
+      g.c.setAttribute('stroke-dasharray', `${vis.toFixed(2)} ${g.C}`);
+      g.c.style.opacity = vis < 0.4 ? '0' : ''; // no round-cap dot before it starts
     }
-    if (SEL.o < 0.01 && !SEL.to) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
-    el.style.display = '';
-    el.setAttribute('transform', `translate(${SEL.x.toFixed(2)} ${SEL.y.toFixed(2)})`);
-    el.setAttribute('opacity', SEL.o.toFixed(3));
-    const r = Math.max(4, SEL.r), C = 2 * Math.PI * r, a0 = -90 + SEL.rot, arc = SEL.arc;
-    const [plate, ring, ticks, head] = el.children;
-    plate.setAttribute('r', (r - 1).toFixed(2));
-    plate.setAttribute('opacity', (0.3 + 0.7 * arc).toFixed(2));
-    ring.setAttribute('r', r.toFixed(2));
-    ring.setAttribute('transform', `rotate(${a0.toFixed(1)})`);
-    ring.setAttribute('stroke-dasharray', arc >= 0.999 ? 'none' : `${(arc * C).toFixed(2)} ${C.toFixed(2)}`);
-    ring.style.display = arc < 0.005 ? 'none' : '';
-    // a tick snaps out (with a little overshoot) once the arc has passed it
-    ticks.setAttribute('d', TICKS.map((at) => {
-      const k = Math.max(0, Math.min(1, (arc - at) / 0.1));
-      if (!k) return '';
-      const len = 4 * easeBack(k), q = ((a0 + at * 360) * Math.PI) / 180, c = Math.cos(q), s2 = Math.sin(q);
-      return `M${((r + 3) * c).toFixed(1)} ${((r + 3) * s2).toFixed(1)}L${((r + 3 + len) * c).toFixed(1)} ${((r + 3 + len) * s2).toFixed(1)}`;
-    }).join(''));
-    // the tip: bright while the arc is still moving
-    const tip = arc > 0.01 && arc < 0.99 && (SEL.ap < 1 || Math.abs(SEL.arcT - arc) > 0.01) ? 1 : 0, qh = ((a0 + arc * 360) * Math.PI) / 180;
-    head.setAttribute('cx', (r * Math.cos(qh)).toFixed(2)); head.setAttribute('cy', (r * Math.sin(qh)).toFixed(2));
-    head.setAttribute('opacity', tip);
+    // the machine grows with it, unless a finger is pressing it down (CSS sinks it then)
+    if (SEL.press) {
+      if (SEL.press.parentNode.hasAttribute('data-pressed')) SEL.press.style.transform = '';
+      else {
+        const b = SEL.base || { s: 1, y: 0 };
+        SEL.press.style.transform = `translateY(${(b.y + (LIFT.y - b.y) * e).toFixed(2)}px) scale(${(b.s + (LIFT.s - b.s) * e).toFixed(4)})`;
+      }
+    }
+    if (!SEL.landed && SEL.ap >= 1) { SEL.landed = true; landFx(id, SEL.retap); }
   }
   // the machine takes the ring's weight: a squash from the ground up, a faint wave, a tick on phones
-  function landFx(id, glide) {
+  function landFx(id, light) {
     const el = nodeEl(id), gn = G.graph.byId[id];
     if (!el || !gn) return;
-    const land = el.querySelector('.land'), k = glide ? 0.55 : 1;
+    const land = el.querySelector('.land'), k = light ? 0.6 : 1;
     if (land && land.animate) land.animate([
       { transform: 'scale(1, 1)' },
       { transform: `scale(${1 + 0.13 * k}, ${1 - 0.17 * k})`, offset: 0.25 },
@@ -924,9 +895,9 @@
       { transform: `scale(${1 + 0.02 * k}, ${1 - 0.02 * k})`, offset: 0.8 },
       { transform: 'scale(1, 1)' },
     ], { duration: 460, easing: 'ease-out' });
-    const R = WG.shapeOf(gn.icon).r + ARC_GAP + 5;
-    fxRing(gn.x, gn.y, R, R + 20 * k + 6, 'sel-wave', 520, 1.6);
-    buzz(glide ? 4 : 8);
+    const R = WG.shapeOf(gn.icon).r + ARC_GAP;
+    fxRing(gn.x, gn.y, R, R + 22 * k + 6, 'sel-wave', 520, 2);
+    buzz(light ? 4 : 8);
   }
 
   /* every frame, before drawing: new captures and newly known machines */

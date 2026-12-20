@@ -69,7 +69,7 @@
           cu: t.cu, mon: t.mon, cadence: t.patch, value: t.value, stack: t.stack.slice(), role: t.role,
           home: d.seg || null, // its own segment (none for routers between segments)
           infection: 'clean', heat: 0, inspect: 0, patched: new Set(), online: true, timesCleaned: 0,
-          strand: null, knows: null, setting: 'medium', board: false, autonomous: false, credentials: false, admin: false,
+          strand: null, knows: null, setting: 'medium', board: false, link: null, autonomous: false, credentials: false, admin: false,
           parent: null, infectedVia: null, acc: 0, patchAt: {}, lowUntil: -1, // lying low until this tick (§7.9.6)
           watchedUntil: -1, // its segment is watched after a machine there was taken offline
         };
@@ -238,7 +238,7 @@
       T2.strand = parent ? parent.strand : this.strandName(0);
       T2.knows = parent && parent.knows ? new Set(parent.knows) : new Set(this.malware.exploits);
       T2.setting = this.mode === 'worm' ? 'high' : parent && parent.setting ? parent.setting : 'medium'; // a classic worm always runs flat out
-      T2.board = false; T2.autonomous = false; T2.credentials = false; T2.admin = false; T2.lowUntil = -1;
+      T2.board = false; T2.link = null; T2.autonomous = false; T2.credentials = false; T2.admin = false; T2.lowUntil = -1;
       this.stats.everInfected.add(T2.id);
       if (via && this.vulns[via]) this.useVuln(via);
       if (this.ai) { this.reveal(T2.segs, false); this.ai.scanned.add(T2.id); }
@@ -518,7 +518,7 @@
     }
 
     /** the copy on this machine is gone (machine taken offline or reimaged) */
-    drop(n) { n.heat = 0; n.strand = null; n.knows = null; n.board = false; n.autonomous = false; n.credentials = false; n.admin = false; n.lowUntil = -1; }
+    drop(n) { n.heat = 0; n.strand = null; n.knows = null; n.board = false; n.link = null; n.autonomous = false; n.credentials = false; n.admin = false; n.lowUntil = -1; }
 
     reimage(n) {
       n.infection = 'clean'; this.drop(n);
@@ -604,8 +604,8 @@
     isScanned(n) { return !this.ai || this.ai.scanned.has(n.id); }
 
     /* ---------- clusters (§7.9.6) ----------
-     * Copies that reach a message board form a cluster with it; boards that reach each other join theirs.
-     * A copy that reaches no board is a cluster of one. The cluster thinks and pays: one prompt, one
+     * Copies the player links to a message board form a cluster with it; a board linked to another board
+     * joins its network (syncBoards). A copy without a live link is a cluster of one. The cluster thinks and pays: one prompt, one
      * compute setting, one pool of compute. A single machine can only lie low. */
     clusterFor(n) { return (this.ai && this.ai.clusters[this.ai.clusterOf[n.id]]) || null; }
     clusterNodes(c) { return c.members.map((id) => this.nodes[id]).filter((m) => this.active(m)); }
@@ -843,7 +843,7 @@
           if (n.board) break;
           n.board = true;
           this.event(`${n.id} is now a message board.`, 'ai');
-          this.card('board', 'Message board', 'Copies that can reach a board form a cluster: they share what they know and pool their compute, +5 % per connected copy. But boards are conspicuous, more so the more they hold.');
+          this.card('board', 'Message board', 'Copies linked to a board form a cluster: they share what they know and pool their compute, +5 % per connected copy. But boards are conspicuous, more so the more they hold.');
           break;
         case 'autonomous': n.autonomous = true; this.event(`${n.id} now spreads on its own.`, 'ai'); break;
         case 'decoy':
@@ -870,7 +870,7 @@
           break;
         }
         case 'mutate': this.mutate(c, o.gain); break;
-        case 'research': { const sw = this.researchTarget(n) || o.software; if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
+        case 'research': { const sw = o.software || this.researchTarget(n); if (sw) { this.research(n, sw); this.ai.lastResearch = this.day; } break; }
       }
     }
 
@@ -906,35 +906,32 @@
     }
     blocked(a, b) { return this.def.firewall && (this.reachAny(a, b) || this.reachAny(b, a)) && !this.canTalk(a, b); }
 
+    /** Board networks come from links the player makes (link()): a copy relays to the board it is linked to, and a
+     *  board linked to another board joins its network. A link carries while both ends run, the board does not lie
+     *  low (it stops relaying) and the two can talk (the firewall can cut it). Copies without one are clusters of one. */
     syncBoards() {
       const ai = this.ai;
       ai.boardComp = {}; ai.compSize = {}; ai.boardOf = {}; ai.cutFrom = {}; ai.boardLinks = [];
-      const boards = this.activeNodes().filter((n) => n.board && !this.lyingLow(n)); // a board that lies low stops relaying
-      if (!boards.length) return;
-      const parent = boards.map((_, i) => i);
+      const act = this.activeNodes(), idx = new Map(act.map((n, i) => [n.id, i]));
+      const parent = act.map((_, i) => i);
       const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-      for (let i = 0; i < boards.length; i++) for (let j = i + 1; j < boards.length; j++) {
-        if (this.canTalk(boards[i], boards[j])) {
-          if (find(i) !== find(j)) ai.boardLinks.push({ a: boards[i].id, b: boards[j].id });
-          parent[find(i)] = find(j);
-        } else if (this.blocked(boards[i], boards[j])) ai.boardLinks.push({ a: boards[i].id, b: boards[j].id, blocked: true });
+      for (const n of act) {
+        const b = n.link && this.nodes[n.link];
+        if (!b || !this.active(b) || !b.board) { n.link = null; continue; } // its board is gone
+        if (this.lyingLow(b)) continue; // back once the board wakes up
+        const ok = this.canTalk(n, b);
+        if (n.board) ai.boardLinks.push({ a: n.id, b: b.id, blocked: !ok });
+        else if (!ok) ai.cutFrom[n.id] = b.id;
+        if (!ok) continue;
+        parent[find(idx.get(n.id))] = find(idx.get(b.id));
+        if (!n.board) ai.boardOf[n.id] = b.id;
       }
       const members = {};
-      for (const n of this.activeNodes()) {
-        let bi = boards.indexOf(n); // a board relays for itself
-        if (bi < 0) bi = boards.findIndex((b) => this.canTalk(n, b));
-        if (bi < 0) {
-          const cut = boards.find((b) => this.blocked(n, b));
-          if (cut) ai.cutFrom[n.id] = cut.id;
-          continue;
-        }
-        const c = find(bi);
-        ai.boardComp[n.id] = c;
-        ai.boardOf[n.id] = boards[bi].id;
-        (members[c] = members[c] || []).push(n);
-      }
+      for (const n of act) { const c = find(idx.get(n.id)); (members[c] = members[c] || []).push(n); }
       for (const [c, ms] of Object.entries(members)) {
+        if (ms.length < 2) continue;
         ai.compSize[c] = ms.length;
+        for (const m of ms) { ai.boardComp[m.id] = c; if (m.board) ai.boardOf[m.id] = m.id; }
         const all = new Set();
         for (const m of ms) for (const v of m.knows) all.add(v);
         for (const m of ms) {
@@ -943,6 +940,52 @@
           if (m.knows.size > before && this.tick > 0) this.event(`${m.id} learned new exploits from a message board.`, 'ai');
         }
       }
+    }
+
+    /** Coordination: copy a becomes a message board and the given copies relay to it, so they form one cluster
+     *  (with a's own network). Promoting a costs the Message board skill's compute: its cluster recharges. */
+    canLink(a) {
+      if (!this.ai || !a || !this.active(a) || !this.skills.has('board')) return 'not here';
+      if (this.lyingLow(a)) return 'lying low';
+      return null;
+    }
+    linkable(a, b) { return !!b && a !== b && this.active(b) && this.canTalk(a, b); }
+    link(aId, ids) {
+      const a = this.nodes[aId];
+      if (this.canLink(a)) return false;
+      const ms = ids.map((id) => this.nodes[id]).filter((b) => this.linkable(a, b));
+      if (!ms.length) return false;
+      const promote = !a.board;
+      if (promote) {
+        a.board = true;
+        this.event(`${a.id} is now a message board.`, 'ai');
+        this.card('board', 'Message board', 'Copies linked to a board form a cluster: they share what they know and pool their compute, +5 % per connected copy. But boards are conspicuous, more so the more they hold.');
+      }
+      for (const b of ms) b.link = a.id;
+      this.stats.decisions++;
+      this.event(`${ms.map((b) => b.id).join(', ')} now relay${ms.length === 1 ? 's' : ''} to ${a.id}.`, 'ai');
+      this.regroup();
+      const c = this.clusterFor(a), cost = WG.SKILLS.board.cost;
+      if (promote && c && cost > 0) {
+        if (c.cool) c.cool.cost += cost;
+        else c.cool = { skill: 'board', cost, done: 0, at: a.id };
+      }
+      return true;
+    }
+
+    /** research aimed at one machine: a new hole in software it runs that the cluster has no open hole for */
+    researchFor(c, t, at) {
+      if (!this.skills.has('research')) return { why: 'not learned' };
+      const min = WG.SKILLS.research.min || 0;
+      if (this.capacity(c) < min) return { why: `needs ${min} CU in the cluster` };
+      const busy = this.pooledBusy();
+      if (busy) return busy;
+      const knows = new Set();
+      for (const m of this.clusterNodes(c)) for (const v of m.knows) knows.add(v);
+      const open = (sw) => [...knows].some((v) => this.vulns[v].software === sw && !t.patched.has(v));
+      const sw = t.stack.find((x) => !open(x));
+      if (!sw) return { why: 'no unknown software' };
+      return { skill: 'research', cls: 'recon', cost: WG.SKILLS.research.cost, min, at, software: sw };
     }
 
     /** board traffic for the map: copy ↔ its board, board ↔ board; cu sets how busy a line is */

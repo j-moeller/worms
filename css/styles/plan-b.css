@@ -24,8 +24,6 @@
 .nd .badge.brn path { stroke: var(--idea-dark); }
 
 /* the menu: neutral cards, one accent per row */
-.cls-btn.ready { background: var(--surface-2); border-color: var(--idea); }
-.opt-btn { background: var(--surface-2); }
 .seg-ctl button[aria-pressed="true"] { background: var(--poison-dark); color: var(--poison); box-shadow: inset 0 0 0 1px var(--poison); }
 
 /* the alert: calm is an outline; colour and fill grow with the stage */

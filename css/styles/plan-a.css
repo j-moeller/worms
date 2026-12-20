@@ -10,7 +10,7 @@
 
 /* lie low is the worm pausing, not the defenders acting: grey moon, no ice */
 .nd .badge.low circle { stroke: var(--muted); }
-.nd .badge.low path, .opt-btn .moon { fill: var(--muted); }
+.nd .badge.low path { fill: var(--muted); }
 
 /* the worm's own badges on red machines: a dark disc with a red ring, so they do not melt into the machine */
 .nd .badge.brd circle, .nd .badge.adm circle { fill: var(--bg); stroke: var(--cap-light); stroke-width: 1.4; }

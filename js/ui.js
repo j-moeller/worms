@@ -103,7 +103,7 @@
 
   /* every button answers a tap: a ripple spreads from the finger */
   document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('.btn, .pane, .level, .icon-btn, .opt-btn, .tbtn, .tact, .seg-ctl button, .sk-tabs button');
+    const b = e.target.closest('.btn, .pane, .level, .icon-btn, .tbtn, .tact, .seg-ctl button, .sk-tabs button');
     if (!b || b.disabled || reduceMotion) return;
     if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
     const r = b.getBoundingClientRect(), d = 2.2 * Math.max(r.width, r.height);
@@ -403,7 +403,8 @@
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}<radialGradient id="glowG"><stop offset="0" style="stop-color:var(--cap-light);stop-opacity:.9"/><stop offset=".5" style="stop-color:var(--cap);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--cap);stop-opacity:0"/></radialGradient></defs>
+      <g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="orders"></g><g id="gest"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -411,7 +412,7 @@
     sim.seenCards = new Set(P.cards); // each teaching card shows once ever
     const isAI = level.mode === 'aiWorm';
     G = { sim, graph: null, isAI, pan: 0, aspect: 0, speed: isAI ? 1 : 2, panel: null, panelKey: '', panelAt: 0, pointerInPanel: false, teachOpen: false, menuOpen: false,
-      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, promptOpts: [], packets: [], paths: {}, commAcc: {}, goalShown: false, cveIdx: {}, cveKey: '',
+      prev: {}, bank: {}, nextEarn: {}, lastEarned: 0, raf: 0, last: 0, acc: 0, bubbles: {}, orders: {}, gest: null, noClickUntil: 0, packets: [], paths: {}, commAcc: {}, goalShown: false, cveIdx: {}, cveKey: '',
       hold: { cap: {}, known: {}, scan: {} }, fxActive: {}, knownSeen: sim.ai ? new Set(sim.ai.known) : null, capLanding: 0, playerCap: null, lastShake: 0,
       opening: { id: level.entry[0] } };
     // until the first tap the map shows patient zero clean (and, for an AI-worm, nothing it would see)
@@ -443,39 +444,29 @@
           <span class="state-chip s0" id="det-state">${esc(WG.STAGE_NAMES[0])}</span>
           <div class="abar"><i id="det-fill"></i>${T.alertAt.slice(1).map((v) => `<b style="left:${v}%"></b>`).join('')}</div>
         </footer>
+        <div class="strip" id="strip" aria-live="polite" hidden></div>
       </div>`, () => {
       mountGraph();
       const svg = $('#graph-wrap');
-      on(svg, '[data-node]', 'click', (g) => tapNode(g.dataset.node));
-      // a machine sinks under the finger and springs back when it is let go
-      const unpress = () => { for (const g of svg.querySelectorAll('[data-pressed]')) g.removeAttribute('data-pressed'); };
-      svg.addEventListener('pointerdown', (e) => {
-        const g = e.target.closest('[data-node]');
-        if (!g || !G || (G.opening && !(G.opening.pick && g.dataset.node === G.opening.id))) return;
-        unpress(); g.setAttribute('data-pressed', '');
-      });
-      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(ev, unpress);
-      on(svg, '[data-bubble]', 'click', (b) => openPanel({ mode: 'node', id: b.dataset.bubble }));
+      // a press, a tap, a hold, a swipe: see the gestures below
+      svg.addEventListener('pointerdown', gestDown);
+      svg.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-node]')) e.preventDefault(); }); // a long press is a hold here
+      for (const ev of ['pointerup', 'pointercancel']) svg.addEventListener(ev, unpressAll);
+      on(svg, '[data-bubble]', 'click', (b) => tapNode(b.dataset.bubble));
       svg.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const b = e.target.closest('[data-bubble]'), g = e.target.closest('[data-node]');
         if (G && G.opening) { if (G.opening.pick && g && g.dataset.node === G.opening.id) { e.preventDefault(); G.opening.pick(); } return; }
-        if (G && G.aim) { if (g && !b) { e.preventDefault(); aimAt(g.dataset.node); return; } cancelAim(); }
-        if (b) { e.preventDefault(); openPanel({ mode: 'node', id: b.dataset.bubble }); } else if (g) { e.preventDefault(); tapNode(g.dataset.node); }
+        if (b) { e.preventDefault(); tapNode(b.dataset.bubble); } else if (g) { e.preventDefault(); tapNode(g.dataset.node); }
       });
       $('#leave').onclick = leaveDrawer;
       const det = $('#detect');
       det.onclick = () => openPanel({ mode: 'defense' });
       det.onkeydown = (e) => { if (G && !G.opening && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPanel({ mode: 'defense' }); } };
-      const panel = $('#panel');
+      const panel = $('#panel'), strip = $('#strip');
       on(panel, '[data-pclose]', 'click', () => closePanel());
-      on(panel, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.node], c = n && G.sim.active(n) && G.sim.clusterFor(n); if (c) G.sim.setSetting(c.id, b.dataset.set); renderPanel(true); });
-      on(panel, '[data-lielow]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.lielow]; if (n && G.sim.lieLow(n)) { pop(n.id, 'hush'); renderPanel(true); } });
-      on(panel, '[data-opt]', 'click', (b) => runSkill(+b.dataset.opt));
-      on(panel, '[data-aim]', 'click', (b) => startAim(b.dataset.aim));
-      on(panel, '[data-cls]', 'click', (b) => { if (G && G.panel) { G.panel.cls = b.dataset.cls; renderPanel(true); slideCard(1); } });
-      on(panel, '[data-pback]', 'click', () => { if (G && G.panel) { G.panel.cls = null; renderPanel(true); slideCard(-1); } });
-      panel.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
+      on(strip, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.for], c = n && G.sim.active(n) && G.sim.clusterFor(n); if (c) G.sim.setSetting(c.id, b.dataset.set); renderPanel(true); });
+      for (const el of [panel, strip]) el.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
       // the opening: only INFECT, then the first machine (and leaving) take a tap
       $('#game').addEventListener('click', (e) => {
         if (!G || !G.opening || e.target.closest('#leave, #infect')) return;
@@ -483,27 +474,21 @@
         const g = e.target.closest('#graph-wrap [data-node]');
         if (G.opening.pick && g && g.dataset.node === G.opening.id) G.opening.pick();
       }, true);
-      // picking a target: a machine click picks it, a click anywhere else cancels
-      $('#game').addEventListener('click', (e) => {
-        if (!G || !G.aim) return;
-        const g = e.target.closest('#graph-wrap [data-node]');
-        if (g) { e.stopPropagation(); aimAt(g.dataset.node); return; }
-        cancelAim();
-        if (!e.target.closest('[data-bubble], button, #detect')) e.stopPropagation();
-      }, true);
+      // the click the browser sends after a hold or a swipe is not a tap
+      $('#game').addEventListener('click', (e) => { if (G && G.noClickUntil > now()) { e.stopPropagation(); e.preventDefault(); } }, true);
       $('#game').addEventListener('click', (e) => {
         if (!G) return;
         const st = e.target.closest('[data-strand]');
         if (st) { G.strandView = G.strandView === st.dataset.strand ? null : st.dataset.strand; if (G.strandView && G.panel) closePanel(); render(); return; }
         if (G.strandView && !e.target.closest('#panel')) { G.strandView = null; render(); }
         if (!G.panel) return;
-        if (e.target.closest('#panel, [data-node], [data-bubble], #detect, button')) return;
+        if (e.target.closest('#panel, #strip, [data-node], [data-bubble], #detect, button')) return;
         closePanel();
       });
       $('#game').addEventListener('keydown', (e) => { const st = e.target.closest && e.target.closest('[data-strand]'); if (st && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); st.click(); } });
       const onEsc = (e) => {
         if (e.key !== 'Escape' || !G || drawer || G.teachOpen) return;
-        if (mutateEl) closeMutate(); else if (G.aim) cancelAim(); else if (G.panel) closePanel();
+        if (mutateEl) closeMutate(); else if (G.gest) gestEnd(false); else if (G.panel) closePanel();
       };
       document.addEventListener('keydown', onEsc);
       window.addEventListener('pointerup', onPointerUp);
@@ -527,34 +512,21 @@
     if (G.graph && (!w || !h || w < h)) return; // portrait: the rotate overlay is up; keep the old layout
     const aspect = w && h ? w / h : 1.8;
     if (G.graph && Math.abs(aspect - G.aspect) / G.aspect < 0.08) { applyPan(); return; }
+    if (G.gest) gestEnd(false);
     G.graph = layoutFor(G.sim.scn, w, h);
     G.aspect = aspect;
+    GV.id = null; GV.gk = "";
     wrap.innerHTML = graphSvg(G.sim, G.graph);
     G.bubbles = {}; G.packets = []; G.paths = {};
     applyPan();
     if (G.opening && G.opening.marks) G.opening.marks();
   }
-  /* The panel covers the right side of the stage: slide the graph left so the machine in focus stays visible. */
+  /* the map stays put: the strip and the defenders' panel float over it */
   function applyPan() {
     const svg = $('#graph');
     if (!svg) return;
-    const p = G.panel;
-    const id = p && p.mode === 'node' ? p.id : null;
-    let pan = 0;
-    if (id) {
-      const wrap = $('#graph-wrap'), panel = $('#panel');
-      const box = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect();
-      const scale = Math.min(box.width / G.graph.W, box.height / G.graph.H);
-      const offX = (box.width - G.graph.W * scale) / 2;
-      const gn = G.graph.byId[id];
-      const x = box.left - G.pan - wb.left + offX + gn.x * scale; // position without the current pan
-      const right = wb.width - panel.offsetWidth - 16;
-      const b = G.bubbles[id] && !G.bubbles[id].faded ? G.bubbles[id] : null;
-      const need = Math.max(x + 60 * scale, b ? x + (b.bx - gn.x + 30) * scale : 0);
-      if (need > right) pan = Math.max(-panel.offsetWidth, right - need);
-    }
-    G.pan = pan;
-    svg.style.transform = pan ? `translateX(${pan.toFixed(0)}px)` : '';
+    G.pan = 0;
+    svg.style.transform = '';
   }
   function onPointerUp() { if (G) setTimeout(() => { if (G) G.pointerInPanel = false; }, 0); }
 
@@ -573,9 +545,11 @@
         sim.step();
       }
       commTick(dt / 1000);
+      runOrders();
     }
     render();
     stepSelector(dt);
+    stepGest(dt);
     if (sim.outcome) {
       const s = sim;
       G = null;
@@ -615,11 +589,11 @@
     }
 
     $('#game').classList.toggle('opening', !!G.opening);
-    if (G.aim) { G.aimSet = aimTargets(G.aim.cid, G.aim.skill); if (!G.aimSet.size) cancelAim(); }
     const known = wormKnows(sim);
     watchFx(sim);
     renderCves(sim, known);
     renderGraph(known);
+    renderOrders();
     renderPops();
     renderBubbles();
     if (G.panel && performance.now() - G.panelAt > 250) renderPanel();
@@ -705,11 +679,10 @@
 
   function renderGraph(known) {
     const sim = G.sim;
-    // the open machine's cluster: its members stand out, the rest of the map dims
-    const pn = G.panel && G.panel.mode === 'node' && sim.ai ? sim.nodes[G.panel.id] : null;
-    const view = pn && sim.active(pn) && !G.aim ? sim.ai.clusterOf[pn.id] : null;
-    const sv = G.strandView && !G.aim ? G.strandView : null;
-    $('#game').classList.toggle('clview', !!(view || sv));
+    // a strand's copies stand out while its countdown is open; a copy held with its fan open stays lit
+    const sv = G.strandView || null;
+    $('#game').classList.toggle('clview', !!sv);
+    const held = G.gest && G.gest.phase === 'fan' ? G.gest.id : null;
     for (const g of app.querySelectorAll('#graph [data-node]')) {
       const n = sim.nodes[g.dataset.node];
       const st = nodeState(sim, n);
@@ -719,11 +692,11 @@
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = act && sim.watched(n) ? ' watched' : '';
       const waits = sim.ai && act && waitsBadge(n) ? ' waits' : '';
-      const aim = G.aim ? (G.aimSet.has(n.id) ? ' aim' : sim.ai.clusterOf[n.id] === G.aim.cid ? ' aim-src' : '') : G.opening && G.opening.pick && G.opening.id === n.id ? ' pick' : '';
-      const clm = act && (sv ? n.strand === sv : view && sim.ai.clusterOf[n.id] === view) ? ' clm' : '';
+      const aim = G.opening && G.opening.pick && G.opening.id === n.id ? ' pick' : '';
+      const clm = act && sv && n.strand === sv ? ' clm' : '';
       const low = sim.ai && act && sim.lyingLow(n) ? ' low' : '';
       const run = st.startsWith('captured') ? ` run l${sim.mode !== 'aiWorm' ? 3 : sim.lyingLow(n) ? 0 : LIT[n.setting] || 0}` : '';
-      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${s >= 66 ? ' sus-hi' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
+      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${s >= 66 ? ' sus-hi' : ''}${fw}${watched}${waits}${aim}${clm}${low}${held === n.id ? ' held' : ''}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // heat fill: the icon fills up with red as a detection gets more likely
       const frac = st.startsWith('captured') ? s / 100 : 0;
@@ -899,7 +872,7 @@
   }
   function stepSelector(dt) {
     if (!G || !G.graph) return;
-    const p = G.panel, id = p && p.mode === 'node' && !G.aim && G.graph.byId[p.id] ? p.id : null;
+    const p = G.panel, id = p && p.mode === 'node' && G.graph.byId[p.id] ? p.id : null;
     if (id !== SEL.id) {
       letGo();
       // picked again while it was still unwinding: build on from there
@@ -959,6 +932,264 @@
     const R = WG.shapeOf(gn.icon).r + ARC_GAP;
     fxRing(gn.x, gn.y, R, R + 22 * k + 6, 'sel-wave', 520, 2);
     buzz(light ? 4 : 8);
+  }
+
+  /* ---------- touch gestures on the map ----------
+   * Tap: a copy of the worm is picked (its ring builds, the strip shows its numbers); any other machine only
+   * bounces. An AI-worm's copies also take a hold and a swipe:
+   * - Hold: the copy glows. Hold on: the rest of the map darkens and the skill classes fan out above it. Swipe
+   *   onto a class, then onto one of its skills, and let go to run it; let go anywhere else and nothing happens.
+   * - Swipe towards a machine its cluster could attack: the glow follows the finger and snaps onto it. Let go
+   *   there and the cluster attacks it from then on (the orders above).
+   * - Swipe onto another copy: from then on only copies count, and every one the finger passes is picked. Let
+   *   go and they relay to the first copy, which becomes a message board: one cluster. */
+  const SLOP = 10, GLOW_MS = 160, FAN_MS = 520;
+  const FAN_CLS = ['attack', 'stealth', 'recon'];
+  const CLS_SHORT = { attack: 'Attack', stealth: 'Stealth', recon: 'Recon', coord: 'Coordination' };
+  const AIMED = new Set(['exploit', 'prompt']); // attacks: by a swipe onto the target
+  const GV = { id: null, glow: 0, orb: 0, ox: null, oy: 0, or: 20, snap: null, group: [], gk: '' }; // the glow on the map, fading after the gesture
+  let fanEl = null, capEl = null;
+  function unpressAll() { for (const g of app.querySelectorAll('#graph [data-pressed]')) g.removeAttribute('data-pressed'); }
+  function gestDown(e) {
+    const g = e.target.closest('[data-node]');
+    if (!g || !G || G.gest || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const id = g.dataset.node;
+    if (G.opening) { if (G.opening.pick && id === G.opening.id) { unpressAll(); g.setAttribute('data-pressed', ''); } return; }
+    unpressAll(); g.setAttribute('data-pressed', ''); // it sinks under the finger
+    const live = G.isAI && vActive(G.sim, G.sim.nodes[id]);
+    const gs = G.gest = { id, pid: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, phase: 'press', live, glow: false,
+      snap: null, group: null, cls: null, item: null, timers: [] };
+    if (live) {
+      gs.timers.push(setTimeout(() => { if (G && G.gest === gs && gs.phase === 'press') gs.glow = true; }, GLOW_MS));
+      gs.timers.push(setTimeout(() => { if (G && G.gest === gs && gs.phase === 'press') openFan(gs); }, FAN_MS));
+    }
+    window.addEventListener('pointermove', gestMove);
+    window.addEventListener('pointerup', gestUp);
+    window.addEventListener('pointercancel', gestCancel);
+  }
+  function gestMove(e) {
+    const gs = G && G.gest;
+    if (!gs || e.pointerId !== gs.pid) return;
+    gs.x = e.clientX; gs.y = e.clientY;
+    if (gs.phase === 'press') {
+      if (Math.hypot(gs.x - gs.sx, gs.y - gs.sy) < SLOP) return;
+      for (const t of gs.timers) clearTimeout(t);
+      unpressAll();
+      gs.phase = gs.live ? 'swipe' : 'off'; // only copies of the worm swipe
+      gs.glow = gs.live;
+    }
+    if (gs.phase === 'swipe') swipeAt(gs);
+    else if (gs.phase === 'fan') fanAt(gs);
+  }
+  function gestUp(e) { const gs = G && G.gest; if (gs && e.pointerId === gs.pid) gestEnd(true); }
+  function gestCancel(e) { const gs = G && G.gest; if (gs && e.pointerId === gs.pid) gestEnd(false); }
+  function gestEnd(commit) {
+    window.removeEventListener('pointermove', gestMove);
+    window.removeEventListener('pointerup', gestUp);
+    window.removeEventListener('pointercancel', gestCancel);
+    const gs = G && G.gest;
+    if (!gs) return;
+    for (const t of gs.timers) clearTimeout(t);
+    G.gest = null;
+    unpressAll();
+    $('#game').classList.remove('holdview', 'gmode');
+    if (gs.phase === 'press') { if (commit) tapNode(gs.id); return; } // a tap, or a hold let go before the fan
+    G.noClickUntil = now() + 400;
+    if (commit && gs.phase === 'swipe') {
+      if (gs.group && gs.group.length) linkGroup(gs);
+      else if (gs.snap) setOrder(gs.id, gs.snap);
+    } else if (commit && gs.phase === 'fan') runFanItem(gs);
+    closeFan();
+  }
+
+  // the machine under the finger: the nearest one within reach, at least a fingertip wide
+  function nodeAt(cx, cy) {
+    const p = mapPt(cx, cy), k = $('#graph').getScreenCTM().a;
+    let best = null, bd = Infinity;
+    for (const gn of G.graph.nodes) {
+      const r = Math.max(WG.shapeOf(gn.icon).r + ARC_GAP + 8, 26 / k), d = Math.hypot(gn.x - p.x, gn.y - p.y);
+      if (d < r && d < bd) { bd = d; best = gn.id; }
+    }
+    return best;
+  }
+  const joinable = (a, n) => !G.sim.canLink(a) && G.sim.linkable(a, n);
+  function swipeAt(gs) {
+    const sim = G.sim, a = sim.nodes[gs.id], id = nodeAt(gs.x, gs.y), n = id && id !== gs.id ? sim.nodes[id] : null;
+    if (gs.group) { // picking copies: other machines no longer count
+      if (n && vActive(sim, n) && !gs.group.includes(id) && joinable(a, n)) { gs.group.push(id); landFx(id, true); }
+      return;
+    }
+    if (n && vActive(sim, n)) {
+      gs.snap = null;
+      if (joinable(a, n)) { gs.group = [id]; $('#game').classList.add('gmode'); landFx(id, true); }
+      return;
+    }
+    const t = n && attackable(a, n) ? id : null;
+    if (t !== gs.snap) { gs.snap = t; if (t) buzz(6); }
+  }
+  function linkGroup(gs) {
+    if (!G.sim.link(gs.id, gs.group)) return;
+    landFx(gs.id, false);
+    render();
+  }
+
+  /* the fan: what a held copy offers, by class; the attacks are not in it (they are swiped) */
+  function fanItems(sim, n) {
+    const c = sim.clusterFor(n);
+    const ready = !!c && !c.cool && sim.awake(c).length > 0;
+    const opts = c ? sim.options(c, n) : []; // skills at one machine act at this one
+    const out = {};
+    for (const cl of FAN_CLS) out[cl] = [];
+    for (const [id, sk] of Object.entries(WG.SKILLS)) {
+      if (!out[sk.cls] || !sim.skills.has(id) || AIMED.has(id) || (sk.kind !== 'action' && sk.kind !== 'upgrade')) continue;
+      if (id === 'lieLow') { out.stealth.push({ id, o: null, why: sim.canLieLow(n) }); continue; }
+      const mine = opts.filter((x) => x.skill === id), o = mine.find((x) => !x.why);
+      const why = !o ? (mine.length ? mine[0].why : 'not here') : !ready ? (c.cool ? 'recharging' : 'lying low') : null;
+      out[sk.cls].push({ id, o: o || null, why });
+    }
+    return out;
+  }
+  // a point of the fan, kept on the stage
+  function fanPos(f, deg, r) {
+    const a = (deg * Math.PI) / 180, M = 30;
+    const x = Math.max(M, Math.min(f.W - M, f.x + r * Math.cos(a))), y = Math.max(M, Math.min(f.H - M, f.y + r * Math.sin(a)));
+    return { dx: x - f.x, dy: y - f.y };
+  }
+  function fanItem(cls, ico, label, pos, from) {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.style.cssText = `--x:${pos.dx.toFixed(1)}px;--y:${pos.dy.toFixed(1)}px;--fx:${from.dx.toFixed(1)}px;--fy:${from.dy.toFixed(1)}px`;
+    el.innerHTML = `<span class="disc">${ico}</span>${label ? `<span class="lbl">${esc(label)}</span>` : ''}`;
+    fanEl.appendChild(el);
+    return el;
+  }
+  function dropItem(el) { el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 220); }
+  function openFan(gs) {
+    const sim = G.sim, items = fanItems(sim, sim.nodes[gs.id]);
+    const classes = FAN_CLS.filter((cl) => items[cl].length);
+    if (!classes.length) return;
+    const stage = $('.stage'), W = stage.clientWidth, H = stage.clientHeight;
+    const gn = G.graph.byId[gs.id], p = stagePt(gn.x, gn.y);
+    const r1 = (WG.shapeOf(gn.icon).r + ARC_GAP) * p.k + 46, r2 = r1 + 62;
+    // above the copy; below, right or left of it when there is no room up there
+    const room = { '-90': p.y, 90: H - p.y, 0: W - p.x, 180: p.x }, dirs = [-90, 90, 0, 180];
+    const dir = dirs.find((d) => room[d] >= r2 + 30) ?? dirs.slice().sort((x, y) => room[y] - room[x])[0];
+    gs.phase = 'fan'; gs.items = items;
+    gs.fan = { x: p.x, y: p.y, W, H, r1, r2, cls: {}, sk: {} };
+    unpressAll();
+    $('#game').classList.add('holdview');
+    fanEl = document.createElement('div');
+    fanEl.className = 'fan';
+    fanEl.style.left = p.x.toFixed(1) + 'px'; fanEl.style.top = p.y.toFixed(1) + 'px';
+    const step = (2 * Math.asin(Math.min(1, 38 / r1)) * 180) / Math.PI; // the discs and their labels side by side
+    classes.forEach((cl, i) => {
+      const ang = dir + (i - (classes.length - 1) / 2) * step, pos = fanPos(gs.fan, ang, r1);
+      const el = fanItem(`fi cls${items[cl].some((x) => !x.why) ? ' ready' : ''}`, clsIco(cl), CLS_SHORT[cl], pos, { dx: 0, dy: 0 });
+      gs.fan.cls[cl] = Object.assign(pos, { ang, el });
+    });
+    stage.appendChild(fanEl);
+    capEl = document.createElement('div');
+    const top = dir === 90 ? p.y - 30 : p.y - r2 - 30; // the caption goes where the fan is not
+    capEl.className = 'fan-cap' + (top < 84 ? ' low' : '');
+    capEl.hidden = true;
+    stage.appendChild(capEl);
+    void fanEl.offsetWidth;
+    for (const c of Object.values(gs.fan.cls)) c.el.classList.add('in');
+    buzz(10);
+  }
+  function showSkills(gs, cl) {
+    const f = gs.fan, c = f.cls[cl], list = gs.items[cl];
+    for (const s of Object.values(f.sk)) dropItem(s.el);
+    f.sk = {};
+    const step = Math.min(40, (2 * Math.asin(Math.min(1, 30 / f.r2)) * 180) / Math.PI); // about a disc and a gap apart
+    list.forEach((it, j) => {
+      const pos = fanPos(f, c.ang + (j - (list.length - 1) / 2) * step, f.r2);
+      f.sk[it.id] = Object.assign(pos, { it, el: fanItem(`fi sk${it.why ? ' off' : ''}`, skIco(it.id), '', pos, c) });
+    });
+    void fanEl.offsetWidth;
+    for (const s of Object.values(f.sk)) s.el.classList.add('in');
+  }
+  function fanAt(gs) {
+    const f = gs.fan, st = $('.stage').getBoundingClientRect();
+    const x = gs.x - st.left - f.x, y = gs.y - st.top - f.y;
+    const near = (map, r) => { let best = null, bd = r; for (const [k, s] of Object.entries(map)) { const d = Math.hypot(x - s.dx, y - s.dy); if (d < bd) { bd = d; best = k; } } return best; };
+    const item = near(f.sk, 30), cl = item ? null : near(f.cls, 34);
+    if (cl && cl !== gs.cls) { gs.cls = cl; showSkills(gs, cl); buzz(5); }
+    if (item !== gs.item) { gs.item = item; if (item) buzz(4); }
+    for (const [k, c] of Object.entries(f.cls)) c.el.classList.toggle('hot', k === gs.cls);
+    for (const [k, s] of Object.entries(f.sk)) s.el.classList.toggle('hot', k === gs.item);
+    fanCaption(gs);
+  }
+  // the skill under the finger, in words: what it does here, or why it cannot; its cost and the recharge
+  function fanCaption(gs) {
+    if (!capEl) return;
+    const sim = G.sim, s = gs.item && gs.fan.sk[gs.item];
+    let html = '';
+    if (s) {
+      const { id, o, why } = s.it, c = sim.clusterFor(sim.nodes[gs.id]);
+      const t = id === 'lieLow' ? { title: WG.SKILLS.lieLow.name, sub: why || `${T.lieLowDays} d` } : why || !o ? { title: WG.SKILLS[id].name, sub: why } : sim.describe(o);
+      const plus = id === 'mutate' ? '+' : '';
+      const cost = !why && o && o.cost && c ? `<span class="fc-cost">${boltIco()}${o.cost}${plus} <small>recharge ${esc(days(o.cost, sim.pool(c)))}${plus}</small></span>` : '';
+      html = `<b>${esc(t.title)}</b>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}${cost}`;
+    } else if (gs.cls) html = `<b>${esc(WG.SKILL_CLASSES[gs.cls].name)}</b>`;
+    capEl.classList.toggle('off', !!(s && s.it.why));
+    if (capEl.dataset.k !== html) { capEl.dataset.k = html; capEl.innerHTML = html; }
+    capEl.hidden = !html;
+  }
+  function closeFan() {
+    if (fanEl) { const el = fanEl; fanEl = null; for (const x of el.querySelectorAll('.fi:not(.out)')) dropItem(x); setTimeout(() => el.remove(), 240); }
+    if (capEl) { capEl.remove(); capEl = null; }
+  }
+  function runFanItem(gs) {
+    const sim = G.sim, n = sim.nodes[gs.id], s = gs.item && gs.fan.sk[gs.item];
+    if (!s || s.it.why) return; // let go on nothing, or on a greyed skill: nothing happens
+    const id = s.it.id;
+    if (id === 'lieLow') { if (sim.lieLow(n)) pop(n.id, 'hush'); return; }
+    const it = fanItems(sim, n)[WG.SKILLS[id].cls].find((x) => x.id === id); // the cluster may have moved on meanwhile
+    if (!it || it.why || !it.o) return;
+    const c = sim.clusterFor(n);
+    if (id === 'mutate') mutatePicker(c, it.o); else fire(c.id, it.o);
+  }
+
+  // the gesture's glow, every frame: a halo on the copy, an orb under the finger (or snapped onto its target)
+  // with a line back to the copy, and lines to the copies picked so far. It fades out after the finger lifts.
+  const setA = (el, at) => { for (const k in at) el.setAttribute(k, typeof at[k] === 'number' ? at[k].toFixed(2) : at[k]); };
+  function stepGest(dt) {
+    const layer = $('#gest');
+    if (!layer || !G.graph) return;
+    const gs = G.gest, on = !!(gs && gs.live && gs.glow);
+    if (on) {
+      if (GV.id !== gs.id) Object.assign(GV, { id: gs.id, glow: 0, orb: 0, ox: null, or: 20 });
+      GV.snap = gs.snap; GV.group = gs.group ? gs.group.slice() : [];
+    }
+    if (!GV.id) return;
+    const a = G.graph.byId[GV.id];
+    const k = (tau) => 1 - Math.exp(-dt / tau);
+    const swiping = on && gs.phase === 'swipe';
+    GV.glow += ((on ? 1 : 0) - GV.glow) * k(on ? 70 : 90);
+    GV.orb += ((swiping ? 1 : 0) - GV.orb) * k(swiping ? 50 : 90);
+    if (!a || (!on && GV.glow < 0.02)) { layer.innerHTML = ''; GV.id = null; GV.gk = ''; return; }
+    if (!layer.firstChild) layer.innerHTML = '<g class="glinks"></g><line class="tether"/><circle class="halo src"/><circle class="orb"/><circle class="orb-core" r="3.5"/>';
+    const [links, tether, halo, orb, core] = layer.children;
+    const R = (gn) => WG.shapeOf(gn.icon).r + ARC_GAP;
+    setA(halo, { cx: a.x, cy: a.y, r: R(a) + 18, opacity: GV.glow });
+    const t = GV.snap && G.graph.byId[GV.snap];
+    if (swiping) { // on the finger, or springing onto the target
+      const p = mapPt(gs.x, gs.y), to = t || p, f = k(t ? 45 : 12);
+      if (GV.ox == null) { GV.ox = a.x; GV.oy = a.y; }
+      GV.ox += (to.x - GV.ox) * f; GV.oy += (to.y - GV.oy) * f;
+      GV.or += ((t ? R(t) + 16 : 20) - GV.or) * k(60);
+    }
+    const ox = GV.ox == null ? a.x : GV.ox, oy = GV.ox == null ? a.y : GV.oy;
+    setA(orb, { cx: ox, cy: oy, r: GV.or, opacity: GV.orb });
+    setA(core, { cx: ox, cy: oy, opacity: t ? 0 : GV.orb });
+    setA(tether, { x1: a.x, y1: a.y, x2: ox, y2: oy, opacity: GV.orb });
+    const gk = GV.group.join();
+    if (GV.gk !== gk) {
+      GV.gk = gk;
+      links.innerHTML = GV.group.map((id) => { const b = G.graph.byId[id]; return b ? `<line class="glink" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/><circle class="halo" cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" r="${(R(b) + 14).toFixed(1)}"/>` : ''; }).join('');
+    }
+    links.setAttribute('opacity', GV.glow.toFixed(2));
   }
 
   /* every frame, before drawing: new captures and newly known machines */
@@ -1413,13 +1644,86 @@
     return { bx: +bx.toFixed(1), by: +by.toFixed(1), tail };
   }
 
-  /* the player picked a skill: it takes effect right away, then the cluster recharges */
-  const openCluster = () => (G && G.panel && G.panel.mode === 'node' && G.sim.ai ? G.sim.clusterFor(G.sim.nodes[G.panel.id]) : null);
-  function runSkill(i) {
-    const c = openCluster(), o = G && G.promptOpts[i];
-    if (!c || c.cool || !o) return;
-    if (o.skill === 'mutate') return mutatePicker(c, o);
-    fire(c.id, o);
+  /* ---------- attacks the player ordered: a swipe from a copy onto a machine ----------
+   * The copy's cluster works on the target whenever it is ready, until the machine is taken: it scans it for
+   * holes, exploits a hole it can reach (again after a miss), or, with no hole known, researches one in the
+   * machine's software. One order per copy; the same swipe again stops it. */
+  function attackable(a, t) {
+    const sim = G.sim, c = sim.clusterFor(a);
+    if (!c || !t || t === a || !vKnown(sim, t) || sim.active(t) || t.infection !== 'clean' || !t.online) return false;
+    if (sim.clusterNodes(c).some((m) => sim.revealable(m.segs, true).includes(t))) return true;
+    return sim.options(c).some((o) => AIMED.has(o.skill) && o.target === t.id);
+  }
+  function setOrder(src, tid) {
+    const cur = G.orders[src];
+    if (cur && cur.target === tid) { delete G.orders[src]; buzz(6); return; }
+    G.orders[src] = { target: tid, last: 0, tried: 0, checked: 0, stalled: false };
+    const gn = G.graph.byId[tid], R = WG.shapeOf(gn.icon).r + ARC_GAP;
+    fxRing(gn.x, gn.y, R, R + 22, 'sel-wave', 480, 2);
+    buzz(10);
+  }
+  // the next step of an order as a skill the cluster can run, or null when there is nothing it can do now
+  function orderStep(c, src, tid) {
+    const sim = G.sim, a = sim.nodes[src], t = sim.nodes[tid], ms = sim.awake(c);
+    if (!ms.length) return null;
+    const mine = ms.includes(a) ? [a, ...ms.filter((m) => m !== a)] : ms; // the copy the swipe came from goes first
+    if (!sim.isScanned(t)) {
+      for (const m of mine) {
+        if (!sim.revealable(m.segs, true).includes(t)) continue;
+        const o = sim.options(c, m).find((x) => x.skill === 'scan' && !x.why);
+        if (o) return o;
+      }
+      return null;
+    }
+    const hit = sim.options(c).find((o) => AIMED.has(o.skill) && o.target === tid && !o.why);
+    if (hit) {
+      if (hit.src !== src && ms.includes(a)) {
+        const v = [...a.knows].filter((x) => (sim.vulns[x].vector === 'prompt') === (hit.skill === 'prompt') && sim.canExploit(a, t, x))
+          .sort((x, y) => sim.vulns[y].rel - sim.vulns[x].rel)[0];
+        if (v) return Object.assign({}, hit, { src, vuln: v });
+      }
+      return hit;
+    }
+    // a hole is known that the cluster cannot reach from here: wait; none at all: research one
+    for (const m of sim.clusterNodes(c)) for (const v of m.knows) if (t.stack.includes(sim.vulns[v].software) && !t.patched.has(v)) return null;
+    const o = sim.researchFor(c, t, mine[0].id);
+    return o.why ? null : o;
+  }
+  function runOrders() {
+    const sim = G.sim, t0 = now(), ready = {};
+    for (const [src, od] of Object.entries(G.orders)) {
+      const a = sim.nodes[src], t = sim.nodes[od.target];
+      if (!sim.active(a) || sim.active(t) || t.infection !== 'clean' || !t.online) { delete G.orders[src]; continue; } // taken, or gone
+      const c = sim.clusterFor(a);
+      if (!c) continue;
+      if (t0 - od.checked > 300) { od.checked = t0; od.stalled = !orderStep(c, src, od.target); } // greyed on the map
+      if (!c.cool && t0 - od.tried > 250) (ready[c.id] = ready[c.id] || []).push(src);
+    }
+    // a ready cluster serves the order it served longest ago
+    for (const [cid, srcs] of Object.entries(ready)) {
+      srcs.sort((x, y) => G.orders[x].last - G.orders[y].last);
+      for (const src of srcs) {
+        const od = G.orders[src], step = orderStep(sim.ai.clusters[cid], src, od.target);
+        od.tried = t0;
+        if (!step) continue;
+        od.last = t0;
+        fire(cid, step);
+        break;
+      }
+    }
+  }
+  function renderOrders() {
+    const layer = $('#orders');
+    if (!layer) return;
+    const list = Object.entries(G.orders).filter(([src, o]) => G.graph.byId[src] && G.graph.byId[o.target]);
+    const key = list.map(([src, o]) => `${src}>${o.target}${o.stalled ? '-' : ''}`).join('|');
+    if (layer.dataset.k === key) return;
+    layer.dataset.k = key;
+    layer.innerHTML = list.map(([src, o]) => {
+      const a = G.graph.byId[src], t = G.graph.byId[o.target], R = WG.shapeOf(t.icon).r + ARC_GAP + 5;
+      return `<g class="order${o.stalled ? ' stalled' : ''}" data-order="${src}"><line class="ord" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}"/>
+        <circle class="ord-t" cx="${t.x.toFixed(1)}" cy="${t.y.toFixed(1)}" r="${R.toFixed(1)}"/></g>`;
+    }).join('');
   }
 
   /* Mutate: the skill tree opens; the cluster learns the picked skill for the whole worm and splits into two
@@ -1471,8 +1775,8 @@
     const src = o.src || o.at;
     const outcome = sim.assign(cid, o);
     if (!outcome) return null;
-    closePanel();
     if (outcome === 'failed' || outcome === 'gone') pop(src, 'fail');
+    if (o.skill === 'research') pop(src, 'learn');
     if (outcome === 'infected' && o.target) G.playerCap = o.target; // your own pick: a stronger hit
     if (outcome === 'failed' && o.target) missFx(src, o.target);
     if (o.skill === 'recon') radarFx(src, [...sim.ai.known].filter((x) => !before.known.has(x)));
@@ -1481,164 +1785,58 @@
     return outcome;
   }
 
-  /* an attack (Exploit, Trick AI assistant): pick the target on the map, always, even if there is only one */
-  function aimTargets(cid, skill) {
-    const sim = G.sim, c = sim.ai.clusters[cid], out = new Map();
-    if (!c || c.cool) return out;
-    for (const o of sim.options(c)) if (o.skill === skill && o.at && !o.why) out.set(o.at, o);
-    return out;
-  }
-  function startAim(skill) {
-    const c = openCluster();
-    if (!c) return;
-    const ts = aimTargets(c.id, skill);
-    if (!ts.size) return;
-    closePanel();
-    G.aim = { cid: c.id, skill };
-    $('#game').classList.add('aiming');
-    render();
-  }
-  function cancelAim() {
-    if (!G || !G.aim) return;
-    G.aim = null; G.aimSet = null;
-    $('#game').classList.remove('aiming');
-  }
-  function aimAt(tid) {
-    const a = G.aim, o = aimTargets(a.cid, a.skill).get(tid);
-    if (!o) return; // a grey machine: keep picking
-    cancelAim();
-    fire(a.cid, o);
-  }
-
-  /* ---------- right-side panel ---------- */
+  /* ---------- the strip (a selected copy) and the defenders' panel ---------- */
   function openPanel(p) {
     if (!G) return;
-    if (p.mode === 'node') growFrom(p.id);
-    const was = G.panel;
+    const node = p.mode === 'node';
+    if (node) growFrom(p.id);
     G.panel = p; G.panelKey = '';
-    const el = $('#panel');
-    if (was && !el.hidden && !reduceMotion && (was.mode !== p.mode || was.id !== p.id)) {
-      el.animate([{ opacity: 0.25, transform: 'translateX(14px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' });
-    }
-    el.hidden = false;
-    $('#game').classList.add('with-panel');
+    const el = $('#panel'), strip = $('#strip');
+    el.hidden = node; strip.hidden = !node;
+    if (node) el.innerHTML = ''; else strip.innerHTML = '';
+    $('#game').classList.toggle('with-panel', !node);
+    $('#game').classList.toggle('with-strip', node);
     renderPanel(true);
-    applyPan();
   }
   function closePanel() {
     if (!G) return;
     G.panel = null; G.panelKey = '';
-    const el = $('#panel');
-    el.hidden = true; el.innerHTML = '';
-    $('#game').classList.remove('with-panel');
-    applyPan();
+    for (const el of [$('#panel'), $('#strip')]) { el.hidden = true; el.innerHTML = ''; }
+    $('#game').classList.remove('with-panel', 'with-strip');
   }
 
   function renderPanel(force) {
     if (!G || !G.panel) return;
     if (G.pointerInPanel && !force) return; // never swap buttons under a finger
     G.panelAt = performance.now();
-    const sim = G.sim, p = G.panel;
-    const html = p.mode === 'defense' ? defensePanel(sim) : nodePanel(sim, sim.nodes[p.id]);
+    const sim = G.sim, p = G.panel, node = p.mode === 'node';
+    if (node && !vActive(sim, sim.nodes[p.id])) { closePanel(); return; } // the copy is gone
+    const html = node ? nodeStrip(sim, sim.nodes[p.id]) : defensePanel(sim);
     if (html === G.panelKey) return;
     G.panelKey = html;
-    const el = $('#panel');
+    const el = node ? $('#strip') : $('#panel');
     const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
-    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.opt ? `[data-opt="${f.dataset.opt}"]` : f.dataset.aim ? `[data-aim="${f.dataset.aim}"]` : f.dataset.lielow ? '[data-lielow]' : f.dataset.cls ? `[data-cls="${f.dataset.cls}"]` : f.hasAttribute('data-pback') ? '[data-pback]' : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
+    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
     el.innerHTML = html;
     if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
   }
-
-  // a class card comes in from the right; Back brings the machine card in from the left
-  function slideCard(dir) {
-    const el = $('#panel .pcard');
-    if (el && !reduceMotion) el.animate([{ transform: `translateX(${dir * 24}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
-    const f = dir > 0 ? $('#panel [data-pback]') : G && G.panel && $('#panel .cls-btn');
-    if (f && document.activeElement && document.activeElement.closest && document.activeElement.closest('#panel')) f.focus({ preventScroll: true });
-  }
   const days = (cost, rate) => (!cost ? 'now' : rate <= 0 ? 'never at this setting' : `≈ ${(cost / rate).toFixed(cost / rate < 10 ? 1 : 0)} d`);
-  // title and subtitle of a skill option (also for the ones the copy cannot run right now)
-  const optText = (sim, o) => (o.why ? { title: WG.SKILLS[o.skill].name, sub: o.why } : sim.describe(o));
 
-  /* the LLM prompt: the skills of one class, with their cost and the cluster's recharge time. While the cluster
-   * recharges (or lies low) they are listed greyed. Lie low heads the Stealth list: it needs no prompt. */
-  const AIMED = new Set(['exploit', 'prompt']);
-  const CLS_SHORT = { attack: 'Attack', stealth: 'Stealth', recon: 'Recon', coord: 'Coordination' };
-  const MOON = `<svg class="moon" viewBox="0 0 24 24" aria-hidden="true">${SK.lieLow}</svg>`;
-  function classActions(sim, c, n) {
-    const waiting = !c.cool && sim.awake(c).length;
-    let opts = sim.options(c, n); // skills at one machine act at this one
-    if (!waiting) {
-      const why = c.cool ? 'recharging' : 'lying low', seen = new Set();
-      opts = opts.filter((o) => !seen.has(o.skill) && seen.add(o.skill)).map((o) => Object.assign({}, o, { why: o.why || why }));
-    }
-    G.promptOpts = opts;
-    const rate = sim.pool(c);
-    // an attack is one button with all its targets; the target is picked on the map
-    const items = [];
-    opts.forEach((o, i) => {
-      if (o.why || !AIMED.has(o.skill)) { items.push([o, i]); return; }
-      const g = items.find(([x]) => x.aim === o.skill);
-      if (g) g[0].places.push(o); else items.push([Object.assign({}, o, { aim: o.skill, places: [o] }), i]);
-    });
-    const out = {};
-    for (const cl of CLASS_ORDER) out[cl] = { html: '', ready: 0, any: 0 };
-    if (sim.skills.has('lieLow')) {
-      const lowLeft = sim.lyingLow(n) ? Math.ceil((n.lowUntil - sim.tick) / 24) : 0;
-      const why = sim.canLieLow(n);
-      out.stealth.any++; if (!why) out.stealth.ready++;
-      out.stealth.html += `<button class="opt-btn low ${why ? 'off' : ''}" data-lielow="${n.id}" ${why ? 'disabled' : ''}>${MOON}
-          <span class="ob-main"><b>Lie low</b><small>${lowLeft ? `${lowLeft} d left` : why ? esc(why) : `${T.lieLowDays} d`}</small></span></button>`;
-    }
-    for (const [o, i] of items) {
-      const box = out[o.cls];
-      if (!box) continue;
-      box.any++; if (!o.why) box.ready++;
-      const vids = o.aim ? [...new Set(o.places.map((x) => x.vuln).filter(Boolean))] : o.vuln && !o.why ? [o.vuln] : [];
-      const t = o.aim ? { title: WG.SKILLS[o.skill].name, sub: `${o.places.length} machine${o.places.length === 1 ? '' : 's'}` } : optText(sim, o);
-      box.html += `<button class="opt-btn ${o.why ? 'off' : ''}" ${o.aim ? `data-aim="${o.aim}"` : `data-opt="${i}"`} ${o.why ? 'disabled' : ''}>
-          <span class="ob-main"><b>${vids.map((v) => pip(v)).join('')}${esc(t.title)}</b><small>${esc(t.sub)}</small></span>
-          ${o.why ? '' : `<span class="ob-cost"><b>${boltIco()}${o.cost}${o.skill === 'mutate' ? '+' : ''}</b><small>recharge ${esc(days(o.cost, rate))}${o.skill === 'mutate' ? '+' : ''}</small></span>`}
-        </button>`;
-    }
-    return out;
-  }
-
-  /* a machine: icon, name, type and its cluster. A copy of an AI-worm: four skill classes, each opens a card with
-   * its actions (Back at the top); then compute power (with the cluster's setting) and suspicion. A classic worm:
-   * compute power (locked at High) and suspicion. */
-  function nodePanel(sim, n) {
+  /* a selected copy: name and type with its cluster, compute power with the cluster's setting, suspicion.
+   * A classic worm's setting is locked at High: it cannot throttle itself. */
+  function nodeStrip(sim, n) {
     const gn = G.graph.byId[n.id];
-    const close = `<button class="icon-btn" data-pclose aria-label="Close">${I.close}</button>`;
-    if (!sim.isKnown(n)) return `<div class="phead"><h3><span class="mono">???</span></h3>${close}</div>`;
-    const st = nodeState(sim, n);
-    const active = sim.active(n);
-    const c = G.isAI && active ? sim.clusterFor(n) : null;
-    const acts = c ? classActions(sim, c, n) : null;
-    // a class card: its actions, Back at the top
-    const cl = c && G.panel.cls;
-    if (cl) {
-      return `<div class="pcard"><div class="phead"><button class="icon-btn" data-pback aria-label="Back">${I.back}</button>
-          <h3>${clsIco(cl)}<span>${esc(WG.SKILL_CLASSES[cl].name)}</span></h3>${close}</div>
-        <div class="prompt-box">${acts[cl].html}</div></div>`;
-    }
-    const used = sim.usedCU(n);
-    const frac = active && n.cu > 0 ? Math.min(1, used / n.cu) : 0;
+    const c = G.isAI ? sim.clusterFor(n) : null;
+    const used = sim.usedCU(n), frac = n.cu > 0 ? Math.min(1, used / n.cu) : 0;
     const size = c ? sim.clusterNodes(c).length : 0;
-    const info = c ? `${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU${n.strand ? ' · ' + esc(n.strand) : ''}` : active && n.strand ? esc(n.strand) : '';
-    // compute setting: one per cluster; a classic worm is locked at full power
-    const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
+    const info = c ? `${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU${n.strand ? ' · ' + esc(n.strand) : ''}` : n.strand ? esc(n.strand) : '';
     const current = c ? c.setting : 'high';
-    const computeCtl = active ? `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${levels.map(([k, label]) =>
-      `<button data-set="${k}" data-node="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>` : '';
-    const grid = c ? `<div class="cls-grid">${CLASS_ORDER.map((k) => `<button class="cls-btn${acts[k].ready ? ' ready' : ''}" data-cls="${k}" ${acts[k].any ? '' : 'disabled'}>${clsIco(k)}<span>${CLS_SHORT[k]}</span></button>`).join('')}</div>` : '';
-    return `<div class="pcard"><div class="phead"><h3>${shapeIcon(gn.icon, st.startsWith('captured') ? 'cap' : 'grey', 22)}<span class="pname"><span class="mono">${esc(n.id)}</span><small>${esc(n.t.name)}</small></span></h3>${close}</div>
-      ${info ? `<div class="mrow pinfo"><span>${c ? 'Cluster' : 'Strand'}</span><span class="mono">${info}</span></div>` : ''}
-      ${grid}
-      <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
-        ${active ? `<div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>` : ''}</div>
-      ${computeCtl}
-      ${active ? `<div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar${n.heat >= 66 ? ' sus-hi' : ''}"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>` : ''}</div>`;
+    const ctl = `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, label]) =>
+      `<button data-set="${k}" data-for="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>`;
+    return `<div class="s-id">${shapeIcon(gn.icon, 'cap', 22)}<span class="pname"><span class="mono">${esc(n.id)}</span><small>${esc(n.t.name)}${info ? ` · <span class="mono">${info}</span>` : ''}</small></span></div>
+      <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${fmt1(used)} of ${n.cu} CU</span></div><div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
+      ${ctl}
+      <div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar${n.heat >= 66 ? ' sus-hi' : ''}"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>`;
   }
 
   function defensePanel(sim) {

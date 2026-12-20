@@ -4,7 +4,7 @@
 /* worm side: compute green everywhere; lie low grey; own badges as a red ring on a dark disc */
 .seg-ctl button[aria-pressed="true"] { background: var(--poison); color: #0A0B0D; }
 .nd .badge.low circle { stroke: var(--muted); }
-.nd .badge.low path, .opt-btn .moon { fill: var(--muted); }
+.nd .badge.low path { fill: var(--muted); }
 .nd .badge.brd circle, .nd .badge.adm circle { fill: var(--bg); stroke: var(--cap-light); stroke-width: 1.4; }
 .nd .badge.brd path { stroke: var(--cap-light); }
 .nd .badge.adm path { fill: var(--cap-light); }

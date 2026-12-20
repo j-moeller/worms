@@ -1,6 +1,12 @@
 # Design Document — Educational Worm Game (working title TBD)
 
 > **Status:** Draft 0.9 · **Focus:** the data model (§7) and the rules that operate on it (§8).
+> **Touch controls** (0.9, *built in the prototype*): there is no machine menu any more (§4.6, §7.9.6).
+> - **Tap** a copy: its compute ring builds and a slim **strip** replaces the defenders' bar: name, type and cluster, compute power with the cluster's setting, suspicion. Other machines only bounce.
+> - **Hold** a copy: it glows; hold on and the map darkens while the skill classes fan out above it (Stealth, Recon, and Attack for attacks without a target). Swipe onto a class, then onto a skill, and let go to run it. Let go anywhere else: nothing happens.
+> - **Swipe** from a copy onto a machine: an **attack order**. The cluster works on the machine whenever it is ready until it is taken: it discovers its vulnerabilities, exploits a hole it can reach (again after a miss), or researches a new hole in its software.
+> - **Swipe** from a copy over other copies: they are **linked** to the first copy, which becomes a message board. Clusters no longer form by themselves: only linked copies are one cluster.
+>
 > **Colour** (0.9, *built in the prototype*): colour plan B (*quiet map, loud signals*, `css/styles/plan-b.css` on top of plan A) is the default style, and compute is **red** like the worm: green is gone. The palette button at the bottom right still switches to the original style or plans A and C.
 >
 > **Mutate learns skills** (0.9, *built in the prototype*): there is no wallet and no shop any more. *Mutate* opens the skill tree: the cluster splits into two new strands as before, and the **whole worm** learns the picked skill at once. The cluster pays for it with its recharge: Mutate's cost plus a tenth of the skill's price. Compute no longer carries over between levels; learned skills do. The **Skills** screen between levels only shows what the worm has (§7.10).
@@ -28,9 +34,9 @@
 > - The player chooses which skills the worm **carries** on a Skills screen before the level. Every skill beyond four makes the worm heavier: more suspicion, less reliable replication.
 > - **Board traffic is visible:** packets travel between copies and their message boards, more of them the more compute a copy or network brings in.
 > - **Strict firewall rules** (countermeasure, AI-worm): shortly after *Found*, board traffic between segments is blocked. Board networks fall apart into per-segment pieces. The new attack skill **Exploit firewall** punches a hole for a few days.
-> - **Screens (prototype):** a small two-pane start screen (Tutorial / AI-Worm); the Skills screen is an icon skill tree with one tab per class and no carry choice (every owned skill is taken along); there is no briefing: a level starts on its map, and the player infects patient zero as in the tutorial (INFECT, then tap the machine; §4.5); the machine menu shows only icon, name, type, the prompt (if any) and compute power. Tutorial levels use a fixed build (§4.1, §4.5, §4.6).
+> - **Screens (prototype):** a small two-pane start screen (Tutorial / AI-Worm); the Skills screen is an icon skill tree with one tab per class and no carry choice (every owned skill is taken along); there is no briefing: a level starts on its map, and the player infects patient zero as in the tutorial (INFECT, then tap the machine; §4.5); a tapped copy shows a slim strip: icon, name, type, cluster, compute power and suspicion. Tutorial levels use a fixed build (§4.1, §4.5, §4.6).
 > - **Plainer skill names** for players without an IT background: Mutate (was Re-code), Steal passwords, Spread on its own, Trick AI assistant (was Self-replicating prompt), Printer / Smart TV / Router exploits. New skills: **Become admin** → **Fake logs** (stealth) and **Encrypt traffic** (coordination) (§7.10).
-> - **Two-step reconnaissance and map targeting (AI-worm):** *Discover hosts* reveals machines (fog of war); *Discover vulnerabilities* then shows the holes on known machines in this and linked segments. Exploit and Trick AI assistant only reach machines whose vulnerabilities were discovered. Each is one button in the prompt; the player then picks the target on the map: viable machines get a ring, all others turn grey, a click anywhere else (or Escape) cancels. Without a viable machine the button is greyed out (§4.6, §7.9.2, §7.10).
+> - **Two-step reconnaissance and map targeting (AI-worm):** *Discover hosts* reveals machines (fog of war); *Discover vulnerabilities* then shows the holes on known machines in this and linked segments. Exploit and Trick AI assistant only reach machines whose vulnerabilities were discovered. The player swipes from a copy onto the target; the cluster then attacks it until it is taken (§4.6, §7.9.6, §7.10).
 > - **Map:** network segments are dashed boxes; every known vulnerability has a colour, and clean machines show a dot for each hole the worm could use there (hollow once patched). No countdown clocks on the map (§3.3, §3.5).
 > - **Detection is a daily draw.** A machine's suspicion is the **chance** that the defenders notice something when they look at it once a day. Suspicion has two parts:
 >   - a **base** that follows the compute in use right now;
@@ -136,7 +142,7 @@ The game is **dark mode only**. The look is malicious and toxic, like a lab gone
 | `poison-dark` | `#7A0E1C` | Glows, board links, compute selector (was green `#1F6B30`) |
 | `danger` | `#FFC233` | Warnings, heat, response timers |
 | `ice` | `#4FC3F7` | **Defender only** (patches, isolation, cleanup). Used sparingly as the cold counterpart. |
-| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, the prompt menu, the recharge card in a copy's menu. Light purple-pink so it never reads as a node. |
+| `idea` | `#D58CFF` | **LLM prompts only**: the bubble next to a copy that waits for a prompt, and the classes in the hold fan that can run a skill now. Light purple-pink so it never reads as a node. |
 | `idea-dark` | `#2A1533` | Fill of the prompt bubble and the skill buttons |
 | `hole-1` … `hole-7` | `#FF9F45` orange, `#36D6B5` teal, `#8C9BFF` periwinkle, `#F2EEE6` white, `#FF8FB8` pink, `#C8A27A` tan, `#B7E46B` lime | **Holes (attack vectors) only**: one colour per vulnerability the worm knows, in the order it learns them (§3.3). Chosen to stay clear of red, yellow, ice blue and purple, which already have a meaning. |
 
@@ -160,7 +166,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 | Patched / immune (for the selected vulnerability) | `ice` | Shield badge |
 | Offline (segment shut down) | Like *taken offline* | — |
 | Lying low (AI-worm) | Infected colours | Moon badge, lower left (§7.9.6) |
-| Cluster of the open machine (AI-worm) | Its members stay bright | The rest of the map dims while the machine's menu is open |
+| Held copy with its fan open (AI-worm) | It stays bright | The rest of the map darkens while the fan is open |
 | Message board (AI-worm) | Infected colours | Antenna badge; thin dashed lines to the nodes that sync with it |
 | Compute setting | `poison` | Ring of three segments around the node, from the top, clockwise: Low lights one, Medium two, High all three; all dark while it lies low. A classic worm is always at High. |
 | Waiting for a prompt (AI-worm) | `idea` | Thought bubble that fades away after a few seconds, then a brain badge next to the eye badge (§3.5) |
@@ -182,7 +188,7 @@ State is shown by **colour and shape**, never by colour alone, so it stays reada
 - The INFECT button pulses slowly, like a heartbeat.
 - A new infection sends a short red "ink bleed" along the link. Detection makes the node flash yellow, and a patch sweeps it with blue.
 - Each unit of compute earned floats up as a small red "+CU" towards the counter.
-- A copy that starts waiting for a prompt shows a small purple thought bubble next to it, which slowly fades away after about 2 seconds; from then on a small brain badge next to the eye badge marks the copy as waiting. After a skill the badge disappears while the copy recharges (or lies low), and a new bubble appears when it is ready. There are **no countdown clocks on the map**; the copy's menu shows how far the recharge is.
+- A copy that starts waiting for a prompt shows a small purple thought bubble next to it, which slowly fades away after about 2 seconds; from then on a small brain badge next to the eye badge marks the copy as waiting. After a skill the badge disappears while the copy recharges (or lies low), and a new bubble appears when it is ready. There are **no countdown clocks on the map**; while a copy recharges, its fan shows its skills greyed (*recharging*).
 - Haptic feedback (Vibration API) on important events, where available.
 - When the system setting `prefers-reduced-motion` is on, pulses and animations are replaced by static badges.
 
@@ -344,17 +350,18 @@ After INFECT:
 └──────────────────────────────────┘
 ```
 
-**Machine menu (prototype).** Tapping a machine the worm runs on, or a cluster's prompt bubble, opens the machine's menu on the right while the game keeps running. It shows only:
+**Strip (prototype).** Tapping a machine the worm runs on, or a cluster's prompt bubble, selects the machine while the game keeps running: its compute ring builds, and a slim strip takes the place of the defenders' bar at the bottom (so it covers no machine). It shows only:
 1. icon, name and type, and the **cluster** (§7.9.6): *N copies · capacity CU · strand* (a classic worm: its strand);
-2. AI-worm: four class buttons, 2 × 2: **Attack, Stealth, Recon, Coordination**. A class is purple while the cluster can run one of its skills now. A tap shows the class's **card** in place of the menu: Back at the top, then its actions (the LLM prompt, below). **Lie low** heads the Stealth card: it is a machine action and needs no prompt;
-3. **compute power** (a bar for the share of the machine's capacity in use, full at High) with the cluster's Low / Medium / High selector (a classic worm: locked at High);
-4. **suspicion** (§8.4).
+2. **compute power** (a bar for the share of the machine's capacity in use, full at High) with the cluster's Low / Medium / High selector (a classic worm: locked at High);
+3. **suspicion** (§8.4).
+
+Skills are not in the strip: they are in the **hold fan**, and attacks and links are swipes (§7.9.6, *Controls*). Tapping any other machine shows nothing; it only bounces. A tap elsewhere, or Escape, closes the strip.
 
 The compute ring (§3.3) shows only around the selected machine.
 
 No heat breakdown, software list, network details or explanatory text; holes are on the map (§3.3).
 
-**LLM prompt (AI-worm, §7.9.2).** The prompt is split over the four class cards; while the cluster recharges (or lies low) the cards list its skills greyed. The earlier single-list draft:
+**LLM prompt (AI-worm, §7.9.2).** The prompt is the hold fan (§7.9.6, *Controls*); while the cluster recharges (or lies low) its skills are greyed. The earlier single-list draft:
 
 ```
 ┌──────────────────────────────────┐
@@ -832,7 +839,7 @@ interface Recharge {                         // after a skill; none = waiting fo
 
 #### 7.9.1 Compute setting
 
-Every infected node has a compute setting, changed in its machine menu. New offspring start on **Medium**; a classic worm always runs on **High**.
+Every infected node has a compute setting, changed in its strip (§4.6). New offspring start on **Medium**; a classic worm always runs on **High**.
 
 | Setting | Share of effective CU used | Compute heat (intensity, §8.4) |
 |---|---|---|
@@ -851,12 +858,12 @@ This is the stealth-vs-compute trade-off. Low earns the least per day but the mo
 **Lie low** is an action, not a setting: the only way to cool a machine down, slowly.
 - It can be chosen when the copy waits for a prompt and its machine has at least 5 heat.
 - For 4 days the copy uses **no compute** (it earns nothing) and its machine cools by **8 heat per day**.
-- It is the copy's recharge: until the 4 days are over the copy cannot run any other skill, and the menu shows the days left. The compute setting is kept and applies again afterwards.
+- It is the copy's recharge: until the 4 days are over the copy cannot run any other skill (its fan greys them: *lying low*). The compute setting is kept and applies again afterwards.
 
 #### 7.9.2 LLM prompts & skill costs
 
 - **One prompt per copy.** Every copy that is not recharging waits for a prompt; the game shows a bubble next to it, which fades into a brain badge. There is no timer: an unanswered copy keeps earning compute and simply waits.
-- **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Trick AI assistant are one button each (greyed out without a viable machine). Choosing one closes the menu and always switches the map to target picking, even with a single target: machines with a discovered hole the cluster can use get a ring, all others turn grey. Every other skill happens at once, at the machine whose menu is open or for the whole cluster (§7.9.6). Tapping a ringed machine runs the skill there with the most reliable hole; a tap anywhere else, or Escape, cancels.
+- **Any carried skill.** The prompt lists every skill the worm carries (§7.10), grouped by class. Skills that make no sense right now are shown greyed out with the reason (e.g. *only on the mail server*, *nothing new to find from here*, *ready again in 2 days*). Exploit and Trick AI assistant are not in the list: they are attack orders, swiped onto the target (§7.9.6). Every other skill happens at once, at the machine that is held or for the whole cluster (§7.9.6).
 - **Act now, recharge after.** The chosen skill takes effect immediately: an exploit hits or fails on the spot (a failed attempt shows a grey ✕ over the copy), Discover hosts reveals at once. Then the copy **recharges**: it gathers the skill's cost with its used CU (§7.9.1), and at `done ≥ cost` it waits for the next prompt.
 - **Cost = impact.** Cheap, small effects (Discover hosts: 3) recharge quickly; big ones (Mutate: 30 + 5 per copy, Research: 40) keep the copy busy for a long time. *Lie low* is the exception: its cost is 4 days, not compute. That is the price of a strong move, and the reason to put strong skills on strong machines.
 - **Pooled skills.** After Research the copy recharges with the compute of its whole board network. On top of that, it has a worm-wide cooldown (§11.1), so a large worm cannot fire it back to back.
@@ -879,7 +886,7 @@ This is the stealth-vs-compute trade-off. Low earns the least per day but the mo
   - Sync traffic adds noise on the board, and also at the `via` node for syncs across segments.
   - From *Malicious behaviour detected*, defenders recognise board traffic, and board heat doubles.
   - **Strict firewall rules:** two days after the alert reaches *Malicious behaviour detected*, the defenders block board traffic between segments (§7.15.3). A copy then only reaches boards in its own segment; board networks split up, and with them the compute bonus, the pooled compute for research, and the shared findings. Infecting machines across segments still works: the worm can still spread, it just cannot coordinate. *Exploit firewall* (§7.10) opens a hole for the copy's segment for 6 days.
-- **On the map:** every copy in a board network sends small red packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted red. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open). The node menu says which board a copy talks to, or that the firewall cut it off.
+- **On the map:** every copy in a board network sends small red packets along the network path to its board, and boards exchange brighter packets with each other. The rate grows with the compute behind the line, so a busy network looks busy. Lines in use are tinted red. Once the firewall is strict, traffic that would cross segments travels to the router and stops there with a blue flash; routers carry a blue shield (dashed while a hole is open).
   - Isolating a board cuts its part of the worm off from new findings and from the compute bonus.
 - **Map knowledge** (fog of war) is shared by all offspring, for simplicity: the player sees everything that any offspring has seen.
 - **Trade-off:** one large board network earns the most and shares fastest, but it is the most conspicuous; a second board in it halves the heat per board. Several small boards are harder to spot, but findings take longer to reach everyone, and the bonus is smaller. A board that has grown too hot can lie low: it cools down slowly, but the traffic of its network keeps heating it. A *Demote board* option that wipes its contents is an open idea (§12).
@@ -920,22 +927,23 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 > **Prototype status:** built.
 
 **What a cluster is**
-- All copies that can reach a message board form a **cluster** with it, under the normal reachability rules (§8.2). Boards that can reach each other join their clusters into one. (The prototype already computes these groups as board networks.)
-- A copy that reaches no board is a **cluster of one**. The same rules apply to it, with its own small capacity.
-- Clusters change during play; the prototype recomputes them every tick. A new copy joins the cluster it can reach. Clusters merge when a board comes within reach, and split when something cuts them apart:
+- The player **links** copies to a message board with a swipe (*Controls*, below): the copies relay to it and form a **cluster** with it. A board linked to another board joins its network. A link only carries under the normal reachability rules (§8.2). (Before the touch controls, every copy that could reach a board joined it by itself.)
+- A copy without a link is a **cluster of one**: every new copy starts as one. The same rules apply to it, with its own small capacity.
+- Clusters change during play; the prototype recomputes them every tick. They merge when the player links them, and split when something cuts a link:
   - strict firewall rules (two days after *Malicious behaviour detected*) block board traffic between segments;
   - *Alert* closes non-essential hops; *Ultima ratio* shuts segments down;
   - a board is taken offline, or lies low (below).
-  - Members that still reach another board join its cluster; the rest become clusters of one. Several boards in one cluster keep it together when one of them goes.
+  - Copies whose link is cut are clusters of one until it carries again (a board that is gone takes its links with it). Several linked boards keep a cluster together when one of them goes.
 
 **The cluster thinks and pays**
-- **One prompt per cluster.** The bubble (and then the brain badge) sits at its board; for a cluster of one, at the copy. Tapping any member opens the cluster's menu and highlights all its members; the rest of the map dims.
+- **One prompt per cluster.** The bubble (and then the brain badge) sits at its board; for a cluster of one, at the copy. Holding any member opens the fan with the cluster's skills; the rest of the map darkens.
 - **One compute setting** (Low / Medium / High) for all members. A new member takes it over. When clusters merge, the larger one's setting stays; when one splits, every part keeps it.
 - **Pooled compute.** The cluster's **pool** is its members' used CU plus the board bonus (§7.9.3). After a skill the cluster recharges from the pool. A big cluster acts more often, not more at once.
 - **Capacity gates skills.** **Capacity** is the CU of all members that are not lying low, whatever the setting. Every skill has a **minimum capacity** (§11.1); below it the prompt greys the skill out: *needs 24 CU in the cluster*. Capacity decides what a cluster can do; the setting decides how fast and how hot.
-- **Where a skill happens** follows one rule: the player only ever picks a target, never which member acts.
-  - **Attacks** (Exploit, Trick AI assistant) always ask for the target on the map, even when there is only one. The cluster chooses the attacker: the member with the most reliable hole, among those the coolest.
-  - **Machine skills** (Discover hosts, Discover vulnerabilities, Message board, Become admin, Fake logs, Decoy, Exploit firewall, Spread on its own) happen at once at the machine whose menu is open. If that machine cannot, the skill is greyed out with the reason (*already a message board*, *nothing new to find from here*, *lying low*, …); tapping another member offers it there.
+- **Where a skill happens:**
+  - **Attacks** are **orders**: a swipe from a copy onto a machine the cluster can reach (it could discover its vulnerabilities, or it has a hole for it). The cluster works on it whenever it is ready, until the machine is taken: *Discover vulnerabilities* while it is not scanned, then *Exploit* (or *Trick AI assistant*) with the most reliable hole it can reach, again after a miss, and, when it knows no open hole for the machine's software, *Research vulnerability* in that software (once learned). The copy the swipe came from attacks if it can; otherwise the member with the most reliable hole, among those the coolest. One order per copy; the same swipe again stops it. An order with nothing to do (a hole the cluster cannot reach, research not learned or still pausing) waits, greyed on the map.
+  - **Machine skills** (Discover hosts, Discover vulnerabilities, Become admin, Fake logs, Decoy, Exploit firewall, Spread on its own) happen at once at the machine that is held. If that machine cannot, the skill is greyed out with the reason (*nothing new to find from here*, *lying low*, …); holding another member offers it there.
+  - **Message board** is a link: the copy a link-swipe starts on becomes a board (its cluster recharges the board's cost); linking to a board that exists is free.
   - **Cluster skills** (Research, Ticket flood, Mutate) happen at once for the whole cluster; Mail to spam and Steal passwords at the cluster's mail server or AD server.
   - Heat lands on the machine that acts (Ticket flood heats every member).
 - **Board heat is shared.** A cluster's board traffic heats its boards as one load: the cluster's used CU × (1 + 0.1 per item it knows), divided equally among its boards that do not lie low (§8.4). Two boards each carry half; a cluster of one without a board has no board heat. Members still heat up with their own traffic to the board.
@@ -943,9 +951,15 @@ Edge devices such as printers, routers and smart TVs have little or no computing
 - When clusters merge, the larger cluster's prompt or recharge carries over. When one splits, every part keeps the recharge and gathers it with its own pool.
 
 **A single machine can only hide**
-- Tapping a machine also shows its heat and a **Lie low** button. Lie low needs no prompt and can start at any time (from 5 heat); while it runs, the button shows the days left and the machine wears a moon badge.
+- **Lie low** is in the Stealth fan of every copy. It needs no prompt and can start at any time (from 5 heat); while it runs, the machine wears a moon badge.
 - For 4 days the machine uses no compute and cools by 8 heat per day. Its CU leaves the pool and the capacity, which can push the cluster below a skill's minimum. Skills cannot pick it as their place.
-- **A board that lies low stops relaying.** No communication goes through it, so its cluster breaks up for those 4 days (members that reach another board join that one) and forms again afterwards.
+- **A board that lies low stops relaying.** No communication goes through it, so its cluster breaks up for those 4 days (its linked copies are clusters of one) and forms again afterwards.
+
+**Controls** (touch first; a mouse works the same way). *Built in the prototype.*
+- **Tap** a copy: it is selected (the compute ring builds, the strip shows, §4.6). Tapping any other machine only bounces it.
+- **Hold** a copy: after a moment it glows red. Hold on (about half a second) without moving: the rest of the map darkens and the skill classes fan out above the copy (below or beside it when there is no room): **Stealth**, **Recon**, and **Attack** once the worm has attacks that need no target (Spread on its own, Steal passwords, Exploit firewall). Coordination has no class: linking is a swipe. Swiping onto a class fans out its skills beyond it, greyed (dashed) when they cannot run here and now. The skill under the finger is named at the top of the map with what it does here, or why it cannot, its cost and the recharge. Letting go on a skill runs it; letting go anywhere else cancels.
+- **Swipe** from a copy (moving before the fan opens): the red glow follows the finger. Over a machine the cluster could attack, it snaps onto it; letting go there gives the **attack order** (above). Letting go anywhere else cancels.
+- **Swipe** from a copy onto another copy that it can talk to: from then on only copies count (other machines fade) and every copy the finger passes is picked, with a line from the first one. Letting go **links** them all to the first copy, which becomes a message board if it is not one yet: one cluster.
 
 **Strands and Mutate** (replaces Recode, §7.9.5)
 - A cluster's **set** is the strands its members carry. Each machine runs one strand.

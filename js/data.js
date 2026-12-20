@@ -86,7 +86,7 @@
     recon: { name: 'Discover hosts', cls: 'recon', kind: 'action', cost: 3, min: 0, price: 0, info: 'Reveals machines in this and linked segments.' },
     scan: { name: 'Discover vulnerabilities', cls: 'recon', kind: 'action', cost: 4, min: 0, price: 0, info: 'Finds the holes on known machines in this and linked segments.' },
     research: { name: 'Research vulnerability', cls: 'recon', kind: 'action', cost: 40, min: 48, price: 1500, info: 'Find a brand-new hole in software scanned nearby.' },
-    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, min: 0, price: 0, info: 'Copies that reach a board form a cluster: they share findings, pool compute and earn more. Boards draw suspicion; several boards in a cluster share it.' },
+    board: { name: 'Message board', cls: 'coord', kind: 'upgrade', cost: 8, min: 0, price: 0, info: 'Copies linked to a board form a cluster: they share findings, pool compute and earn more. Boards draw suspicion; several boards in a cluster share it.' },
     encrypt: { name: 'Encrypt traffic', cls: 'coord', kind: 'passive', cost: 0, price: 400, info: 'Message board traffic raises 40 % less suspicion.' },
     efficient: { name: 'Efficient scheduling', cls: 'coord', kind: 'passive', cost: 0, price: 500, info: '+25 % earned compute.' },
   };

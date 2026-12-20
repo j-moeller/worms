@@ -97,6 +97,9 @@
     try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not supported */ }
   }
   document.addEventListener('pointerdown', tryLockLandscape, { once: true });
+  // the dashed focus ring on machines is for keyboard users: Tab turns it on, a tap or click turns it off
+  document.addEventListener('keydown', (e) => { if (e.key === 'Tab') document.documentElement.classList.add('kbd'); });
+  document.addEventListener('pointerdown', () => document.documentElement.classList.remove('kbd'));
 
   /* every button answers a tap: a ripple spreads from the finger */
   document.addEventListener('pointerdown', (e) => {
@@ -827,10 +830,12 @@
   /* ---------- selection with weight ----------
    * When a machine's menu opens, its compute ring builds itself: the three segments sweep round from the
    * top, and the machine grows in step with them (from wherever it is, still sunk from the press). When the ring
-   * closes, the machine takes the weight and squashes, and a red wave goes out. Tapping it again replays it;
-   * the machine left behind settles back on its CSS spring. Stepped with the frame. */
+   * closes, the machine takes the weight and squashes, and a red wave goes out. Tapping it again replays it.
+   * Letting go plays it backwards: the ring unwinds to the top, last segment first, and the machine shrinks
+   * back in step. Stepped with the frame. */
   const SEL = { id: null, ap: 1, landed: true, retap: false, press: null, segs: [], base: null };
-  const BUILD_MS = 230;
+  const BUILD_MS = 230, UNWIND_MS = 200;
+  const UNW = []; // machines being let go: { id, press, segs, ap, run }
   const LIFT = { s: 1.07, y: -2 }; // the chosen machine grows to this while its ring builds
   // where the machine's growth starts: read when the menu opens, before it is marked selected
   function growFrom(id) {
@@ -852,27 +857,54 @@
     if (SEL.press) SEL.press.style.transform = '';
     for (const g of SEL.segs) { g.c.setAttribute('stroke-dasharray', `${g.L} ${g.C}`); g.c.style.opacity = ''; }
   }
+  // the ring's segments drawn up to e (0 … 1 of the circle, from the top, clockwise)
+  function drawSegs(segs, e, done) {
+    for (const g of segs) {
+      const vis = done ? g.L : Math.max(0, Math.min(g.L, e * g.C - g.at));
+      g.c.setAttribute('stroke-dasharray', `${vis.toFixed(2)} ${g.C}`);
+      g.c.style.opacity = vis < 0.4 ? '0' : ''; // no round-cap dot before it starts
+    }
+  }
+  function unwound(u) {
+    u.press.style.transform = ''; u.press.style.transition = '';
+    for (const g of u.segs) { g.c.setAttribute('stroke-dasharray', `${g.L} ${g.C}`); g.c.style.opacity = ''; g.c.style.display = ''; }
+  }
+  // the selected machine is let go: its ring unwinds from where it got to
+  function letGo() {
+    const press = SEL.press;
+    if (!SEL.id || !press || !press.isConnected || reduceMotion) { selRestore(); return; }
+    const run = press.parentNode.classList.contains('run');
+    if (run) for (const g of SEL.segs) g.c.style.display = 'block'; // it is no longer selected: keep the ring up while it unwinds
+    press.style.transition = 'none'; // shrink exactly in step with the ring, not on the CSS spring
+    UNW.push({ id: SEL.id, press, segs: SEL.segs, ap: Math.min(1, SEL.ap), run });
+  }
   function stepSelector(dt) {
     if (!G || !G.graph) return;
     const p = G.panel, id = p && p.mode === 'node' && !G.aim && G.graph.byId[p.id] ? p.id : null;
     if (id !== SEL.id) {
-      selRestore();
-      Object.assign(SEL, { id, ap: 0, landed: false, retap: false, press: null, segs: [] });
-      if (!id) return;
-      if (!SEL.base) SEL.base = { s: 1, y: 0 };
-      selParts(id);
+      letGo();
+      // picked again while it was still unwinding: build on from there
+      const k = UNW.findIndex((u) => u.id === id);
+      const ap = k >= 0 ? UNW[k].ap : 0;
+      if (k >= 0) { unwound(UNW[k]); UNW.splice(k, 1); }
+      Object.assign(SEL, { id, ap, landed: false, retap: false, press: null, segs: [] });
+      if (id) { if (!SEL.base) SEL.base = { s: 1, y: 0 }; selParts(id); }
+    }
+    for (let i = UNW.length - 1; i >= 0; i--) {
+      const u = UNW[i];
+      if (!u.press.isConnected) { UNW.splice(i, 1); continue; }
+      u.ap = Math.max(0, u.ap - dt / UNWIND_MS);
+      const e = easeInOutQuad(u.ap);
+      if (u.run) drawSegs(u.segs, e, false);
+      u.press.style.transform = `translateY(${(LIFT.y * e).toFixed(2)}px) scale(${(1 + (LIFT.s - 1) * e).toFixed(4)})`;
+      if (u.ap <= 0) { unwound(u); UNW.splice(i, 1); }
     }
     if (!id) return;
     if (SEL.press && !SEL.press.isConnected) { selParts(id); SEL.ap = 1; SEL.landed = true; } // the map was redrawn
     if (reduceMotion) { if (!SEL.landed) { SEL.landed = true; selRestore(); } return; }
     if (SEL.ap < 1) SEL.ap = Math.min(1, SEL.ap + dt / BUILD_MS);
     const e = easeInOutQuad(SEL.ap);
-    // the ring: each segment draws in once the sweep reaches it
-    for (const g of SEL.segs) {
-      const vis = SEL.ap >= 1 ? g.L : Math.max(0, Math.min(g.L, e * g.C - g.at));
-      g.c.setAttribute('stroke-dasharray', `${vis.toFixed(2)} ${g.C}`);
-      g.c.style.opacity = vis < 0.4 ? '0' : ''; // no round-cap dot before it starts
-    }
+    drawSegs(SEL.segs, e, SEL.ap >= 1); // the ring: each segment draws in once the sweep reaches it
     // the machine grows with it, unless a finger is pressing it down (CSS sinks it then)
     if (SEL.press) {
       if (SEL.press.parentNode.hasAttribute('data-pressed')) SEL.press.style.transform = '';

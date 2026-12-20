@@ -177,7 +177,7 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd.l1 .cseg.s0, .nd.l2 .cseg.s0, .nd.l2 .cseg.s1, .nd.l3 .cseg { stroke: var(--poison); }
 .nd .nlabel { fill: var(--muted); font: 600 13px var(--mono); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .nd .sel-ring { fill: none; stroke: #fff; stroke-width: 1.5; stroke-dasharray: 3 3; display: none; }
-.nd:focus-visible:not(.sel) .sel-ring { display: block; }
+.kbd .nd:focus-visible:not(.sel) .sel-ring { display: block; } /* keyboard focus only (ui.js: Tab adds .kbd) */
 /* selection with weight: a machine sinks under the finger, springs up a little when chosen and settles when let go;
  * its compute ring builds itself with the machine growing in step; it squashes when the ring closes (ui.js stepSelector, landFx) */
 .nd { transition: opacity .3s ease; }

@@ -1,0 +1,346 @@
+/* Render: the state, drawn. Every frame the HUD, the map's machines and links, the orders, the bubbles, the
+ * strip or the defenders' panel and the inside of a machine are brought in line with the state (the engine,
+ * the view, the orders, the gesture). Drawing changes nothing in the game; what it remembers between frames
+ * (G.draw) only spares the DOM work. Movement is anim.js, one-shot effects fx.js. */
+(function () {
+  'use strict';
+  const WG = window.WG, game = WG.game;
+  const { $, esc, fmt, fmt1, reduceMotion, now, SVGNS, I, boltIco, shapeIcon, heatColor } = WG.kit;
+  const { LIT, nodeEl, ringR } = game.map;
+  const q = game.q;
+  let G = null, D = null;
+  game.onSession((s) => {
+    G = s; D = null;
+    if (!s) return;
+    if (!s.draw) {
+      s.draw = { cveIdx: {}, cveKey: '', stage: undefined, goalShown: false, bubbles: {}, panelKey: '', panelAt: 0, panelSig: '', panelTouch: false, inside: null };
+      D = s.draw;
+      for (const v of s.sim.malware.exploits) cveColor(v);
+    }
+    D = s.draw;
+  });
+
+  function render() {
+    if (!G || !G.graph) return;
+    const sim = G.sim, d = sim.def, gm = $('#game');
+    // top left: compute connected and goal progress
+    $('#rate').textContent = fmt1(sim.compute.rate);
+    const gp = Math.min(100, (100 * sim.compute.earned) / sim.goal);
+    $('#goal-fill').style.width = gp + '%';
+    $('#goal-txt').textContent = sim.goalReached ? `goal reached · ${fmt(sim.compute.earned)} CU` : `${fmt(sim.compute.earned)} / ${fmt(sim.goal)} CU goal`;
+    $('#goal').classList.toggle('done', sim.goalReached);
+    if (sim.goalReached && !D.goalShown) { D.goalShown = true; $('.compute').classList.add('flash'); }
+    // top right: copies running now, and a countdown per strand the defenders analyse
+    $('#day').textContent = `Day ${Math.floor(sim.day) + 1}`;
+    const act = sim.activeNodes();
+    $('#wcount').textContent = act.filter((n) => q.active(n)).length;
+    renderStrands(sim, act);
+    // bottom: the alert level, one bar with a marker per stage (it never goes back)
+    $('#det-fill').style.width = Math.min(100, d.alert).toFixed(1) + '%';
+    if (D.stage !== d.stage) {
+      const chip = $('#det-state');
+      chip.className = 'state-chip s' + d.stage;
+      chip.textContent = WG.STAGE_NAMES[d.stage];
+      if (D.stage !== undefined && !reduceMotion) { const el = $('#detect'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      D.stage = d.stage;
+    }
+    // what the view and the gesture put the whole map in
+    const it = G.input && G.input.intent;
+    gm.classList.toggle('opening', !!G.view.opening);
+    gm.classList.toggle('clview', !!G.view.strand);
+    gm.classList.toggle('gmode', !!it && it.kind === 'link');
+    const known = wormKnows(sim);
+    renderCves(sim, known);
+    renderGraph(known);
+    renderOrders();
+    renderBubbles();
+    renderPanel();
+    renderInside();
+  }
+
+  /* a countdown per strand under analysis: when it runs out, every copy of that strand is deleted */
+  function renderStrands(sim, act) {
+    const rows = Object.entries(sim.def.analyses).map(([name, a]) => ({ name, left: sim.remaining(a), copies: act.filter((m) => m.strand === name).length }));
+    const el = $('#strands');
+    const key = rows.map((r) => r.name).join('|');
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.innerHTML = rows.map((r) => `<div class="strand" data-strand="${esc(r.name)}" role="button" tabindex="0" aria-label="Show the copies of strand ${esc(r.name)}"><span class="sn">${esc(r.name)}</span><div class="track"><i></i></div><b>${I.worm}<span class="sc"></span></b></div>`).join('');
+    }
+    rows.forEach((r, i) => {
+      const row = el.children[i];
+      row.querySelector('i').style.width = (r.left * 100).toFixed(1) + '%';
+      row.querySelector('.sc').textContent = r.copies;
+      row.classList.toggle('low', r.left < 0.2);
+      row.classList.toggle('on', G.view.strand === r.name);
+    });
+  }
+
+  /* ---------- attack vectors: one colour per vulnerability the worm knows ----------
+   * Clean machines show a pip for every hole the worm could use there (hollow once patched);
+   * the legend counts the machines still open per vulnerability. Colours avoid the map's
+   * meanings (red = worm, yellow = danger, blue = defenders, purple = prompts). */
+  const CVE_COLORS = ['#FF9F45', '#36D6B5', '#8C9BFF', '#F2EEE6', '#FF8FB8', '#C8A27A', '#B7E46B'];
+  function wormKnows(sim) {
+    const out = new Set();
+    for (const n of sim.activeNodes()) if (n.knows) for (const v of n.knows) out.add(v);
+    return out;
+  }
+  function cveColor(vid) {
+    if (!(vid in D.cveIdx)) D.cveIdx[vid] = Object.keys(D.cveIdx).length;
+    const i = D.cveIdx[vid] % CVE_COLORS.length;
+    return `var(--hole${i}, ${CVE_COLORS[i]})`; // a style can swap the hole colours
+  }
+  const pip = (vid, patched) => `<i class="pip${patched ? ' patched' : ''}" style="--c:${cveColor(vid)}" aria-hidden="true"></i>`;
+  // holes the worm knows on this machine: [vid, patched], open ones first
+  function holesOn(sim, n, known) {
+    return [...known].filter((vid) => n.stack.includes(sim.vulns[vid].software))
+      .map((vid) => [vid, n.patched.has(vid)]).sort((a, b) => a[1] - b[1] || D.cveIdx[a[0]] - D.cveIdx[b[0]]);
+  }
+  function pipsSvg(gn, holes) {
+    const R = ringR(gn);
+    return holes.map(([vid, patched], i) => {
+      const a = ((14 + i * 19) * Math.PI) / 180; // along the ring, from the lower right
+      return `<circle class="cpip${patched ? ' patched' : ''}" cx="${(R * Math.cos(a)).toFixed(1)}" cy="${(R * Math.sin(a)).toFixed(1)}" r="3.6" style="--c:${cveColor(vid)}"/>`;
+    }).join('');
+  }
+  function renderCves(sim, known) {
+    for (const v of known) cveColor(v);
+    const rows = [...known].map((vid) => {
+      let open = 0, patched = 0;
+      for (const n of Object.values(sim.nodes)) {
+        if (!sim.isKnown(n) || !sim.isScanned(n) || !n.stack.includes(sim.vulns[vid].software)) continue;
+        if (n.patched.has(vid)) patched++;
+        else if (n.infection === 'clean') open++;
+      }
+      return { vid, open, patched };
+    }).sort((a, b) => D.cveIdx[a.vid] - D.cveIdx[b.vid]);
+    const key = rows.map((r) => `${r.vid}:${r.open}:${r.patched}`).join('|');
+    if (key === D.cveKey) return;
+    D.cveKey = key;
+    const el = $('#cves');
+    el.innerHTML = rows.map((r) => {
+      const gone = !r.open && r.patched;
+      return `<span class="cl${gone ? ' gone' : ''}" title="${esc(sim.vulns[r.vid].name)}: ${r.open} machine${r.open === 1 ? '' : 's'} open · ${r.patched} patched">${pip(r.vid, gone)}${esc(sim.vulns[r.vid].name)}<b>${r.open}</b></span>`;
+    }).join('');
+    $('.legend').classList.toggle('has-cves', rows.length > 0);
+  }
+
+  function renderGraph(known) {
+    const sim = G.sim, v = G.view, gs = G.input;
+    // a strand's copies stand out while its countdown is open; a copy held to the end stays lit
+    const sv = v.strand;
+    const held = gs && gs.phase === 'held' ? gs.id : null;
+    for (const g of document.querySelectorAll('#graph [data-node]')) {
+      const n = sim.nodes[g.dataset.node];
+      const st = q.state(n);
+      const act = q.active(n); // the worm runs there, and the map shows it already
+      const s = st === 'unknown' || !act ? 0 : Math.min(100, n.heat);
+      const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
+      const watched = act && sim.watched(n) ? ' watched' : '';
+      const waits = sim.ai && act && waitsBadge(n) ? ' waits' : '';
+      const clm = act && sv && n.strand === sv ? ' clm' : '';
+      const low = sim.ai && act && sim.lyingLow(n) ? ' low' : '';
+      const run = st === 'captured' ? ` run l${sim.mode !== 'aiWorm' ? 3 : sim.lyingLow(n) ? 0 : LIT[n.setting] || 0}` : '';
+      const cls = `nd ${st}${run}${v.selected === n.id ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${s >= 66 ? ' sus-hi' : ''}${fw}${watched}${waits}${clm}${low}${held === n.id ? ' held' : ''}`;
+      if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
+      // heat fill: the icon fills up with red as a detection gets more likely
+      const frac = st === 'captured' ? s / 100 : 0;
+      const rect = g.querySelector('.fill');
+      const top = +rect.dataset.top, bottom = +rect.dataset.bottom;
+      const h = (bottom - top + 2) * frac;
+      rect.setAttribute('y', (bottom + 1 - h).toFixed(1));
+      rect.setAttribute('height', h.toFixed(1));
+      // attack vectors: holes the worm knows on machines it has not taken yet
+      const holes = st === 'clean' && known && q.scanned(n) ? holesOn(sim, n, known) : [];
+      const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();
+      if (g.dataset.holes !== hk) { g.dataset.holes = hk; g.querySelector('.cves').innerHTML = pipsSvg(G.graph.byId[n.id], holes); }
+    }
+    // edges: red where both ends run the worm, faded towards unknown machines; lit while packets pass
+    const comm = G.traffic && G.traffic.edges;
+    for (const line of document.querySelectorAll('#graph [data-edge]')) {
+      const e = G.graph.edges[+line.dataset.edge];
+      const a = sim.nodes[e.a], b = sim.nodes[e.b];
+      const on = comm && comm.has(e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a);
+      const cls = `edge ${e.type}${q.active(a) && q.active(b) ? ' hot' : ''}${on ? ' comm' : ''}${!q.known(a) || !q.known(b) ? ' fog' : ''}`;
+      if (line.getAttribute('class') !== cls) line.setAttribute('class', cls);
+    }
+  }
+
+  /* ---------- attack orders: a line from the copy to its target ---------- */
+  function renderOrders() {
+    const layer = $('#orders');
+    if (!layer) return;
+    const list = Object.entries(G.orders).filter(([src, o]) => G.graph.byId[src] && G.graph.byId[o.target]);
+    const key = list.map(([src, o]) => `${src}>${o.target}${o.stalled ? '-' : ''}`).join('|');
+    if (layer.dataset.k === key) return;
+    layer.dataset.k = key;
+    layer.innerHTML = list.map(([src, o]) => {
+      const a = G.graph.byId[src], t = G.graph.byId[o.target], R = ringR(t) + 5;
+      return `<g class="order${o.stalled ? ' stalled' : ''}" data-order="${src}"><line class="ord" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}"/>
+        <circle class="ord-t" cx="${t.x.toFixed(1)}" cy="${t.y.toFixed(1)}" r="${R.toFixed(1)}"/></g>`;
+    }).join('');
+  }
+
+  /* ---------- prompt bubbles: one next to every copy that waits for you ---------- */
+  /* A copy that waits for a prompt: a thought bubble pops up and slowly fades away (a notification);
+   * then a small brain badge on the machine says it is still waiting. */
+  const BUBBLE_SHOW = 2000, BUBBLE_FADE = 2600;
+  const waitsBadge = (n) => { const b = D.bubbles[n.id]; return !!b && now() - b.born > BUBBLE_SHOW; };
+  function renderBubbles() {
+    const sim = G.sim, layer = $('#bubbles');
+    if (!layer || !sim.ai) return;
+    const waiting = new Set(sim.waiting().filter((n) => q.active(n)).map((n) => n.id));
+    const t = now();
+    for (const [id, b] of Object.entries(D.bubbles)) {
+      const gone = !waiting.has(id);
+      if (!gone && (b.faded || t - b.born < BUBBLE_SHOW + BUBBLE_FADE)) continue;
+      const el = layer.querySelector(`[data-bubble="${id}"]`);
+      if (el) el.remove();
+      if (gone) delete D.bubbles[id]; else b.faded = true;
+    }
+    const open = G.view.selected;
+    for (const id of waiting) {
+      if (!D.bubbles[id]) {
+        const gn = G.graph.byId[id];
+        const spot = bubbleSpot(gn);
+        D.bubbles[id] = Object.assign(spot, { born: t });
+        const { bx, by, tail } = spot;
+        const g = document.createElementNS(SVGNS, 'g');
+        g.setAttribute('class', 'bubble' + (reduceMotion ? ' still' : ''));
+        g.setAttribute('data-bubble', id);
+        g.setAttribute('role', 'button');
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('aria-label', `${id} waits for a prompt`);
+        g.innerHTML = `<path class="tail" d="${tail}"/><circle class="bub" cx="${bx}" cy="${by}" r="16"/>
+          <g transform="translate(${bx - 7.2} ${by - 7.2}) scale(.6)" fill="none" stroke="#D58CFF" stroke-width="2.6" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
+          <circle class="hit" cx="${bx}" cy="${by}" r="24"/>`;
+        layer.appendChild(g);
+      }
+      const el = layer.querySelector(`[data-bubble="${id}"]`);
+      if (el) el.classList.toggle('open', open === id);
+    }
+  }
+
+  /* Put the bubble where it covers the fewest other machines and stays on the board. */
+  function bubbleSpot(gn) {
+    const sh = WG.shapeOf(gn.icon), dist = sh.r + 30, W = G.graph.W, H = G.graph.H;
+    let best = null;
+    [-45, -135, -90, 0, 180, 45, 135, 90].forEach((deg, order) => {
+      const a = (deg * Math.PI) / 180, bx = gn.x + dist * Math.cos(a), by = gn.y + dist * Math.sin(a);
+      let m = 120;
+      for (const o of G.graph.nodes) {
+        if (o !== gn) m = Math.min(m, Math.hypot(o.x - bx, o.y - by), Math.hypot(o.x - bx, o.y + 26 - by));
+        const lx = o.x + o.label.dx + (o.label.anchor === 'start' ? 14 : o.label.anchor === 'end' ? -14 : 0), ly = o.y + o.label.dy - 4; // names stay readable
+        m = Math.min(m, Math.hypot((lx - bx) * 0.7, ly - by) + 4);
+      }
+      for (const b of Object.values(D.bubbles)) if (!b.faded) m = Math.min(m, Math.hypot(b.bx - bx, b.by - by) - 8); // keep clear of other bubbles
+      const inside = bx > 34 && bx < W - 34 && by > 34 && by < H - 30;
+      const score = m - (inside ? 0 : 300) - order * 2;
+      if (!best || score > best.score) best = { score, bx, by, a };
+    });
+    const { bx, by, a } = best;
+    const ux = -Math.cos(a), uy = -Math.sin(a); // from the bubble towards the machine
+    const px = -uy * 6, py = ux * 6;
+    const tail = `M${(bx + px).toFixed(1)} ${(by + py).toFixed(1)} L${(gn.x - ux * (sh.r + 3)).toFixed(1)} ${(gn.y - uy * (sh.r + 3)).toFixed(1)} L${(bx - px).toFixed(1)} ${(by - py).toFixed(1)}Z`;
+    return { bx: +bx.toFixed(1), by: +by.toFixed(1), tail };
+  }
+
+  /* ---------- the strip (a selected copy) or the defenders' panel ----------
+   * It is rebuilt when what it shows changed: at once for what the player changed (the copy, the setting), at
+   * most every 250 ms for the numbers, and never under a finger (buttons must not swap while pressed). */
+  function renderPanel() {
+    const sim = G.sim, v = G.view, gm = $('#game');
+    const id = v.selected, mode = id ? 'node' : v.defense ? 'defense' : null;
+    const c = id && G.isAI ? sim.clusterFor(sim.nodes[id]) : null;
+    const sig = `${mode}:${id || ''}:${c ? c.setting : ''}`;
+    const panel = $('#panel'), strip = $('#strip');
+    const changed = sig !== D.panelSig;
+    if (changed && (mode || D.panelSig)) {
+      const was = D.panelSig.split(':')[0];
+      if (was !== mode) { // opened, closed or swapped
+        panel.hidden = mode !== 'defense'; strip.hidden = mode !== 'node';
+        if (mode !== 'defense') panel.innerHTML = '';
+        if (mode !== 'node') strip.innerHTML = '';
+        gm.classList.toggle('with-panel', mode === 'defense');
+        gm.classList.toggle('with-strip', mode === 'node');
+      }
+      D.panelSig = sig; D.panelKey = '';
+    }
+    if (!mode || (!changed && (D.panelTouch || performance.now() - D.panelAt < 250))) return;
+    D.panelAt = performance.now();
+    const html = mode === 'node' ? nodeStrip(sim, sim.nodes[id]) : defensePanel(sim);
+    if (html === D.panelKey) return;
+    D.panelKey = html;
+    const el = mode === 'node' ? strip : panel;
+    const f = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
+    const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
+    el.innerHTML = html;
+    if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
+  }
+
+  /* a selected copy: name and type with its cluster, compute power with the cluster's setting, suspicion.
+   * A classic worm's setting is locked at High: it cannot throttle itself. */
+  function nodeStrip(sim, n) {
+    const gn = G.graph.byId[n.id];
+    const c = G.isAI ? sim.clusterFor(n) : null;
+    const used = sim.usedCU(n), frac = n.cu > 0 ? Math.min(1, used / n.cu) : 0;
+    const size = c ? sim.clusterNodes(c).length : 0;
+    const info = c ? `${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU${n.strand ? ' · ' + esc(n.strand) : ''}` : n.strand ? esc(n.strand) : '';
+    const current = c ? c.setting : 'high';
+    const ctl = `<div class="seg-ctl ${G.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, label]) =>
+      `<button data-set="${k}" data-for="${n.id}" aria-pressed="${current === k}" ${G.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>`;
+    return `<div class="s-id">${shapeIcon(gn.icon, 'cap', 22)}<span class="pname"><span class="mono">${esc(n.id)}</span><small>${esc(n.t.name)}${info ? ` · <span class="mono">${info}</span>` : ''}</small></span></div>
+      <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${fmt1(used)} of ${n.cu} CU</span></div><div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
+      ${ctl}
+      <div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar${n.heat >= 66 ? ' sus-hi' : ''}"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>`;
+  }
+
+  function defensePanel(sim) {
+    const d = sim.def;
+    const cms = sim.activeCMs();
+    const timers = Object.values(sim.timers);
+    return `<div class="phead"><h3>Defenders</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
+      <p><span class="state-chip s${d.stage}">${esc(sim.stageName())}</span></p>
+      ${cms.length ? `<div class="small muted">Countermeasures</div><div class="stack">${cms.map((c) => `<span class="chip ice-chip">${esc(c)}</span>`).join('')}</div>` : ''}
+      <div class="small muted">Vulnerabilities in use</div>
+      ${timers.length ? timers.map((t) => {
+        const v = sim.vulns[t.vuln];
+        return `<div class="cve"><b>${t.vuln in D.cveIdx ? pip(t.vuln) : ''}${esc(v.name)}</b><div class="steps">${[1, 2, 3, 4, 5, 6].map((k) => `<i class="${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}"></i>`).join('')}</div>
+          <span class="st">${t.stage === 0 ? 'unknown to the defenders' : v.origin === 'nDay' ? 'public n-day, patch exists' : esc(WG.CVE_STAGES[t.stage])}</span></div>`;
+      }).join('') : '<p class="small muted">None yet.</p>'}`;
+  }
+
+  /* ---------- inside a machine: a blank screen for now, with a way back ----------
+   * It is there while the player is inside (view.inside) and while the map zooms in or out; anim.js opens it
+   * from the copy's ring. */
+  function renderInside() {
+    const want = G.view.inside || (game.anim.zooming() ? D.inside : null);
+    let el = $('#inside');
+    if (want && el && el.dataset.id !== want) { el.remove(); el = null; }
+    if (!want) {
+      if (el) {
+        const back = el.contains(document.activeElement) && D.inside && nodeEl(D.inside);
+        el.remove();
+        if (back) back.focus({ preventScroll: true }); // keyboard focus returns to the copy
+      }
+      D.inside = null;
+      return;
+    }
+    D.inside = want;
+    if (el) return;
+    el = document.createElement('div');
+    el.className = 'inside';
+    el.id = 'inside';
+    el.dataset.id = want;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', `Inside ${want}`);
+    el.style.opacity = '0';
+    el.innerHTML = `<button class="icon-btn" data-exit aria-label="Back">${I.back}</button>`;
+    $('#game').appendChild(el);
+    $('[data-exit]', el).focus({ preventScroll: true });
+  }
+
+  game.render = render;
+  game.draw = { cveColor };
+})();

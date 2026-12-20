@@ -1,6 +1,6 @@
 /* Tutorial: a staged first level that introduces the game one step at a time.
  * No simulation runs here: every step is scripted and waits for the player.
- * Depends on graph.js (machine shapes) and ui.js (screens, WG.ui.show). */
+ * Depends on graph.js (machine shapes), charge.js (the INFECT button) and ui.js (screens, WG.ui.show). */
 (function () {
   'use strict';
   const WG = window.WG;
@@ -661,7 +661,7 @@
   /* INFECT as in the game: held until full, it becomes the glow; resolves when the glow is dropped on n */
   function aimAt(S, btn, n) {
     let unmark = null;
-    return WG.ui.chargeDrag(btn, {
+    return WG.charge.drag(btn, {
       box: S.ui,
       target: () => { const p = S.toScreen(n.x, n.y), o = S.root.getBoundingClientRect(); return { x: o.left + p.x, y: o.top + p.y, r: (n.sh.r + 12) * p.k }; },
       onGlow: () => { if (!unmark && S.alive) unmark = mark(S, n); },

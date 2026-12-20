@@ -628,3 +628,15 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .fan-cap .fc-cost svg { width: 12px; height: 12px; }
 .fan-cap .fc-cost small { font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .fan .fi, .fan .disc { transition: none; } }
+
+/* into a copy (anim.js): the map zooms in on it while everything else fades (--zf); the copy itself goes last
+   (--zn). The inside opens from within its ring and grows past the screen (clip-path, set per frame). */
+.game.zooming .nd:not([data-zoom]), .game.zooming .edge, .game.zooming .seg, .game.zooming #comm, .game.zooming #orders,
+.game.zooming #bubbles, .game.zooming #pops, .game.zooming #fx, .game.zooming .hud, .game.zooming .strands,
+.game.zooming .detect, .game.zooming .strip, .game.zooming .panel,
+.game.zooming .nd[data-zoom] :is(.nlabel, .badge, .cves, .sel-ring) { opacity: calc(1 - var(--zf, 0)) !important; transition: none !important; }
+.game.zooming .nd[data-zoom] { opacity: calc(1 - var(--zn, 0)) !important; }
+.game.zooming .nd { cursor: default; }
+.inside { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: radial-gradient(60% 60% at 50% 50%, rgba(215,38,61,.07), transparent 70%), var(--bg); will-change: clip-path, opacity; }
+.inside.open { pointer-events: auto; }
+.inside [data-exit] { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }

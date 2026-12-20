@@ -15,10 +15,33 @@ For now, progress is kept in memory only: reloading the page starts from scratch
 | `js/data.js` | Catalog (software, node types, vulnerabilities, skills), tunables (§11), scenarios and the six levels |
 | `js/sim.js` | Simulation engine (§7, §8), no DOM: also runs in Node, e.g. for balancing |
 | `js/graph.js` | Network graph: machine kinds and shapes, edges (each machine to its segment's router), force layout fitted to the screen's shape, label placement. No DOM |
-| `js/ui.js` | Screens, graph rendering, game loop, right-hand panel, progress |
+| `js/kit.js` | Shared helpers for every screen: DOM, easing, tweens, icons |
+| `js/charge.js` | The INFECT button (hold to fill, drag the glow), used by the level start and the tutorial |
+| `js/ui.js` | Screens outside a level (start, levels, skills, debrief, drawers), progress, the style picker |
+| `js/game/*.js` | The game screen, one system per file (see *Game screen* below) |
 | `js/tutorial.js` | The staged first tutorial level: a scripted scene with speech bubbles, no simulation |
 | `css/style.css` | Dark "malicious" palette (§3), landscape layout |
 | `css/styles/plan-*.css` | The three colour plans of `concepts/colors.html` (B loads A first). **Plan B is the default** (`index.html` loads it). The palette button at the bottom right of every screen switches between the plans and the original style; the choice lasts until the page reloads |
+
+### Game screen
+
+The game screen keeps apart what is true, what the player does, and what moves:
+
+| File | System | What it does |
+|---|---|---|
+| `state.js` | State | The running level (`WG.game.session`): the engine, the **view** (selected copy, defenders' panel, strand shown, the machine the player is inside, opening, dialogs), the attack **orders**, what the map still holds back (**pending**) and the gesture in progress. Queries every system asks (`game.q`: captured, known, cluster, what a cluster is doing, attackable, joinable). Nothing here draws or listens. |
+| `input.js` | User input | Pointer and key events on the map, turned into `down / move / up / cancel / activate`, each with the machine under it. |
+| `gesture.js` | User input state | One gesture at a time: `press → hold (charging) → held`, `swipe` (the machines passed, the one under the finger), `drift`. Its clock runs with the frame. It knows nothing of the game. |
+| `controls.js` | Controls | What a gesture means: which machines take a hold or a swipe, and which action each step calls. `WG.game.controls.hold` picks what a hold does: `'zoom'` (default) or `'fan'` (the skill fan). |
+| `actions.js` | Actions | Everything the player can make happen: select, open the panel, show a strand, go inside a machine and out, set compute, give an order, link copies, run a skill, lie low, Mutate. They change the state and start effects; they never draw. |
+| `orders.js` | Actions | Carries out the standing attack orders when a cluster is ready. |
+| `render.js` | Drawing | The state, drawn every frame: HUD, machines and links, orders, bubbles, the strip or the panel, the inside of a machine. |
+| `anim.js` | Animation state | What moves over time: press, the selected copy's ring and growth, the bounce, the hold's shake, the gesture's glow, and the zoom into a machine and back. |
+| `fx.js` | Effects | One-shot effects for what the engine decided (captures, radar, probes, pops). |
+| `map.js`, `traffic.js`, `fan.js` | | The map's layout and geometry, the packets on the links, the skill fan. |
+| `screen.js` | | Starts a level, wires the DOM to the systems, runs the frame, the opening, teaching cards, leaving. |
+
+Each frame: the engine ticks (unless the game waits), the gesture's clock, the view follows the engine, effects notice changes, the state is drawn, the animations step.
 
 Headless example:
 
@@ -71,12 +94,13 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - Compute notifications ("+12"): each machine collects its share of the earned compute and shows it on its own random clock, every 3–6 in-game days, so they never pop all at once.
 - **Controls** (made for touch; a mouse works the same way):
   - **Tap** a machine the worm runs on: it sinks under the finger; then its compute ring builds itself in about a quarter of a second (the three segments sweep round from the top) while the machine grows with it, and when the ring closes the machine squashes and a red wave goes out. Tapping it again replays it. Letting go plays it backwards: the ring unwinds to the top, last segment first, while the machine shrinks back (when another machine is picked, both happen at once). A slim **strip** takes the place of the defenders' bar at the bottom: icon, name and type with the cluster (*copies · capacity · strand*), this machine's **compute power** (bar: share of its capacity in use) with the cluster's selector (Low / Medium / High), and its **suspicion**. Worm mode: the selector is locked at High, because a classic worm cannot throttle itself. Any other machine shows nothing: it plays the same grow and squash, then settles back. A tap elsewhere (or Escape) closes the strip; it never opens on its own.
-  - **Hold** a copy (AI-Worm): it glows red. Hold on for half a second: the rest of the map darkens and the skill classes fan out above it (below or beside it when there is no room): **Stealth** and **Recon**, and **Attack** once the worm has an attack that needs no target (*Spread on its own*, *Steal passwords*, *Exploit firewall*). A class is purple while its cluster can run one of its skills now. Swipe onto a class: its skills fan out beyond it (dashed when not possible here and now). The skill under the finger is named at the top of the map: what it does here, or why it cannot, with its cost and the estimated recharge. Let go on a skill to run it; let go anywhere else and nothing happens. *Mutate* opens the skill tree. Machines that lie low wear a moon badge.
+  - **Hold** a copy (both modes): it glows red and starts to tremble, more the longer it is held. After about three quarters of a second the map **zooms into it**: the copy glides to the middle and grows, everything else fades, and the inside of the machine opens from within its ring until it fills the screen. For now the inside is a blank screen with a back button (Escape works too); going back plays the zoom in reverse. The game waits while the player is inside. Letting go before the zoom is a tap.
+  - The **skill fan** is still there behind a switch, for testing: `WG.game.controls.hold = 'fan'` in the browser console makes a hold open it again (AI-Worm). Hold on for about half a second: the rest of the map darkens and the skill classes fan out above the copy (below or beside it when there is no room): **Stealth** and **Recon**, and **Attack** once the worm has an attack that needs no target (*Spread on its own*, *Steal passwords*, *Exploit firewall*). A class is purple while its cluster can run one of its skills now. Swipe onto a class: its skills fan out beyond it (dashed when not possible here and now). The skill under the finger is named at the top of the map: what it does here, or why it cannot, with its cost and the estimated recharge. Let go on a skill to run it; let go anywhere else and nothing happens. *Mutate* opens the skill tree. Machines that lie low wear a moon badge. With the zoom (the default) skills other than the attack orders cannot be run from the map.
   - **Swipe** from a copy towards a machine its cluster can reach: a red glow follows the finger and snaps onto the machine. Let go there and the cluster attacks it from then on (see *Attacks are orders* above). A dotted red line with a turning ring marks the order, grey while the cluster can do nothing about it. One order per copy; the same swipe again stops it.
   - **Swipe** from a copy onto another copy: from then on only copies count (the other machines fade) and every copy the finger passes is picked, with a red line from the first one. Let go and they all relay to the first copy, which becomes a message board (its cluster recharges the board's cost): one cluster.
   - **Hold and drag INFECT** at a level's start: see *Level start* above.
-- AI-Worm prompts: a cluster that starts waiting for a prompt shows a small purple bubble at its board (a lone copy: at the copy) that slowly fades away after a moment; then a small brain badge next to the eye badge marks it as waiting. Tapping the bubble selects its machine; the skills are in the fan of any member (hold it). The skill happens right away (a grey ✕ marks a failed attempt; a light bulb marks a researched hole). While the cluster recharges there is no bubble, no badge and no clock; a new bubble appears when it is ready.
-- No speed controls: the game runs at one fixed pace (Worm levels a bit faster than AI-Worm levels) and only pauses while a teaching card or the leave dialog is open, or the tab is hidden.
+- AI-Worm prompts: a cluster that starts waiting for a prompt shows a small purple bubble at its board (a lone copy: at the copy) that slowly fades away after a moment; then a small brain badge next to the eye badge marks it as waiting. Tapping the bubble selects its machine; the skills are in the fan of any member (hold it, with the fan switched on). The skill happens right away (a grey ✕ marks a failed attempt; a light bulb marks a researched hole). While the cluster recharges there is no bubble, no badge and no clock; a new bubble appears when it is ready.
+- No speed controls: the game runs at one fixed pace (Worm levels a bit faster than AI-Worm levels) and only pauses while a teaching card or the leave dialog is open, while the player is inside a machine, or the tab is hidden.
 
 ## Not yet / simplified
 

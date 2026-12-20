@@ -400,7 +400,7 @@
       </g>`;
     }).join('');
     return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="selector" class="selector" style="display:none"><circle class="sel-plate"/><circle class="sel-ring2"/><path class="sel-ticks"/></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
+      <defs>${clips}</defs><g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="selector" class="selector" style="display:none"><circle class="sel-plate"/><circle class="sel-ring2"/><path class="sel-ticks"/><circle class="sel-head" r="2.6"/></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
   function startGame(level, opts) {
@@ -752,6 +752,7 @@
   const easeOut = (t) => 1 - Math.pow(1 - t, 3);
   const easeGentle = (t) => 1 - (1 - t) * (1 - t); // a steadier ease-out, for the radar
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
   const easeBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   function tween(ms, fn, ease = easeOut) {
     return new Promise((res) => {
@@ -824,49 +825,71 @@
   }
 
   /* ---------- selection with weight ----------
-   * One ring for the whole map. It drops onto the machine whose menu opens, bounces once and settles; the
-   * machine squashes as it lands. Tapping another machine, the ring glides over (tightening while it moves)
-   * and lands again. When the menu closes, it lifts off and fades. Springs, stepped with the frame. */
-  const SEL = { el: null, id: null, x: 0, y: 0, r: 0, o: 0, rot: 0, vx: 0, vy: 0, vr: 0, vrot: 0, tx: 0, ty: 0, tr: 0, to: 0, landed: true, glide: false };
+   * One ring for the whole map. When a machine's menu opens, the ring drops onto it and builds itself: an arc
+   * sweeps round from the top with a bright tip, and the four ticks snap out as it passes them. When the circle
+   * closes, the machine takes its weight and squashes. Tapping another machine, the ring winds down to a short
+   * arc, whirls over (tightening while it moves) and builds again where it lands. When the menu closes, it
+   * unwinds and fades. Springs and easing, stepped with the frame. */
+  const SEL = { el: null, id: null, x: 0, y: 0, r: 0, o: 0, rot: 0, arc: 0, ap: 1, a0: 0, vx: 0, vy: 0, vr: 0, vrot: 0, tx: 0, ty: 0, tr: 0, to: 0, arcT: 0, landed: true, arrived: true, glide: false };
+  const TICKS = [0.125, 0.375, 0.625, 0.875]; // where the ticks sit along the arc (from the top, clockwise)
+  const BUILD_MS = 380;
+  const build = () => Object.assign(SEL, { arcT: 1, ap: 0, a0: SEL.arc }); // the arc sweeps round from where it is
   function stepSelector(dt) {
     const el = app.querySelector('#selector');
     if (!el || !G || !G.graph) return;
-    if (el !== SEL.el) Object.assign(SEL, { el, id: null, o: 0, landed: true }); // a fresh map: start over
+    if (el !== SEL.el) Object.assign(SEL, { el, id: null, o: 0, arc: 0, landed: true }); // a fresh map: start over
     const p = G.panel, id = p && p.mode === 'node' && !G.aim && G.graph.byId[p.id] ? p.id : null;
     if (id !== SEL.id) {
       if (id) {
         const gn = G.graph.byId[id], R = WG.shapeOf(gn.icon).r + ARC_GAP + 5;
         const glide = !!SEL.id && SEL.o > 0.3;
-        if (!glide) Object.assign(SEL, { x: gn.x, y: gn.y, r: R + 16, rot: -50, vx: 0, vy: 0, vr: 0, vrot: 0, o: 0 });
-        else SEL.vrot -= 260; // a little spin as it leaves
-        Object.assign(SEL, { tx: gn.x, ty: gn.y, tr: R, to: 1, landed: false, glide });
-      } else Object.assign(SEL, { tr: SEL.r + 12, to: 0, landed: true });
+        if (!glide) Object.assign(SEL, { x: gn.x, y: gn.y, r: R + 9, rot: -40, arc: 0, vx: 0, vy: 0, vr: 0, vrot: 0, o: 0 });
+        else SEL.vrot -= 420; // it whirls off
+        Object.assign(SEL, { tx: gn.x, ty: gn.y, tr: R, to: 1, arcT: 0.18, ap: 1, landed: false, arrived: !glide, glide });
+        if (!glide) build();
+      } else Object.assign(SEL, { tr: SEL.r + 8, to: 0, arcT: 0, landed: true });
       SEL.id = id;
     }
-    if (reduceMotion) Object.assign(SEL, { x: SEL.tx, y: SEL.ty, r: SEL.tr, rot: 0, o: SEL.to, landed: true });
+    if (reduceMotion) Object.assign(SEL, { x: SEL.tx, y: SEL.ty, r: SEL.tr, rot: 0, o: SEL.to, arc: SEL.arcT ? 1 : 0, landed: true, arrived: true });
     else {
       for (let t = Math.min(0.05, dt / 1000); t > 1e-6;) {
         const h = Math.min(t, 1 / 240); t -= h;
         SEL.vx += (190 * (SEL.tx - SEL.x) - 21 * SEL.vx) * h; SEL.x += SEL.vx * h;
         SEL.vy += (190 * (SEL.ty - SEL.y) - 21 * SEL.vy) * h; SEL.y += SEL.vy * h;
         const tight = Math.min(7, Math.hypot(SEL.vx, SEL.vy) / 90); // moving fast: the ring pulls in
-        SEL.vr += (260 * (SEL.tr - tight - SEL.r) - 13 * SEL.vr) * h; SEL.r += SEL.vr * h;
-        SEL.vrot += (150 * -SEL.rot - 17 * SEL.vrot) * h; SEL.rot += SEL.vrot * h;
+        SEL.vr += (260 * (SEL.tr - tight - SEL.r) - 15 * SEL.vr) * h; SEL.r += SEL.vr * h;
+        SEL.vrot += (120 * -SEL.rot - 16 * SEL.vrot) * h; SEL.rot += SEL.vrot * h;
       }
-      SEL.o += (SEL.to - SEL.o) * Math.min(1, dt / (SEL.to ? 70 : 100));
-      if (!SEL.landed && (SEL.glide ? Math.hypot(SEL.tx - SEL.x, SEL.ty - SEL.y) < 2.5 : SEL.r <= SEL.tr + 0.4)) { SEL.landed = true; landFx(SEL.id, SEL.glide); }
+      if (!SEL.arrived && Math.hypot(SEL.tx - SEL.x, SEL.ty - SEL.y) < 3) { SEL.arrived = true; build(); } // landed: build again
+      // the arc builds in a fixed time, picking up speed and easing in as it closes; it winds down quicker
+      if (SEL.ap < 1) { SEL.ap = Math.min(1, SEL.ap + dt / BUILD_MS); SEL.arc = SEL.a0 + (SEL.arcT - SEL.a0) * easeInOutQuad(SEL.ap); }
+      else { SEL.arc += (SEL.arcT - SEL.arc) * Math.min(1, dt / 45); if (Math.abs(SEL.arcT - SEL.arc) < 0.004) SEL.arc = SEL.arcT; }
+      SEL.o += (SEL.to - SEL.o) * Math.min(1, dt / (SEL.to ? 50 : 110));
+      if (!SEL.landed && SEL.arrived && SEL.arc >= 0.97) { SEL.landed = true; landFx(SEL.id, SEL.glide); }
     }
     if (SEL.o < 0.01 && !SEL.to) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
     el.style.display = '';
     el.setAttribute('transform', `translate(${SEL.x.toFixed(2)} ${SEL.y.toFixed(2)})`);
     el.setAttribute('opacity', SEL.o.toFixed(3));
-    const r = Math.max(4, SEL.r);
-    el.children[0].setAttribute('r', (r - 1).toFixed(2));
-    el.children[1].setAttribute('r', r.toFixed(2));
-    el.children[2].setAttribute('d', [45, 135, 225, 315].map((a) => {
-      const q = ((a + SEL.rot) * Math.PI) / 180, c = Math.cos(q), s = Math.sin(q);
-      return `M${((r + 3) * c).toFixed(1)} ${((r + 3) * s).toFixed(1)}L${((r + 7) * c).toFixed(1)} ${((r + 7) * s).toFixed(1)}`;
+    const r = Math.max(4, SEL.r), C = 2 * Math.PI * r, a0 = -90 + SEL.rot, arc = SEL.arc;
+    const [plate, ring, ticks, head] = el.children;
+    plate.setAttribute('r', (r - 1).toFixed(2));
+    plate.setAttribute('opacity', (0.3 + 0.7 * arc).toFixed(2));
+    ring.setAttribute('r', r.toFixed(2));
+    ring.setAttribute('transform', `rotate(${a0.toFixed(1)})`);
+    ring.setAttribute('stroke-dasharray', arc >= 0.999 ? 'none' : `${(arc * C).toFixed(2)} ${C.toFixed(2)}`);
+    ring.style.display = arc < 0.005 ? 'none' : '';
+    // a tick snaps out (with a little overshoot) once the arc has passed it
+    ticks.setAttribute('d', TICKS.map((at) => {
+      const k = Math.max(0, Math.min(1, (arc - at) / 0.1));
+      if (!k) return '';
+      const len = 4 * easeBack(k), q = ((a0 + at * 360) * Math.PI) / 180, c = Math.cos(q), s2 = Math.sin(q);
+      return `M${((r + 3) * c).toFixed(1)} ${((r + 3) * s2).toFixed(1)}L${((r + 3 + len) * c).toFixed(1)} ${((r + 3 + len) * s2).toFixed(1)}`;
     }).join(''));
+    // the tip: bright while the arc is still moving
+    const tip = arc > 0.01 && arc < 0.99 && (SEL.ap < 1 || Math.abs(SEL.arcT - arc) > 0.01) ? 1 : 0, qh = ((a0 + arc * 360) * Math.PI) / 180;
+    head.setAttribute('cx', (r * Math.cos(qh)).toFixed(2)); head.setAttribute('cy', (r * Math.sin(qh)).toFixed(2));
+    head.setAttribute('opacity', tip);
   }
   // the machine takes the ring's weight: a squash from the ground up, a faint wave, a tick on phones
   function landFx(id, glide) {

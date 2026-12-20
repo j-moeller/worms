@@ -326,12 +326,13 @@
     S.atEl = (el, side) => () => { const r = el.getBoundingClientRect(), o = root.getBoundingClientRect(); return { x: r.left + r.width / 2 - o.left, y: (side === 'top' ? r.top : r.bottom) - o.top }; };
 
     /* a big action button at the bottom */
-    S.action = async (label, ico) => {
+    S.action = async (label, ico, setup) => {
       const btn = document.createElement('button');
       btn.className = 'tact';
       btn.innerHTML = `${ico}<span>${esc(label)}</span>`;
       btn.hit = S.clicked(btn); // a tap while it is still rising counts
       ui.appendChild(btn);
+      if (setup) setup(btn);
       const rise = btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduce ? 1 : 560, easing: SPRING });
       rise.finished.then(() => S.relayout(), () => {});
       await S.wait(380);
@@ -379,16 +380,13 @@
     // a moment to read, then the focus moves to the button
     await S.wait(1300);
     b.dim();
-    const go = await S.action('INFECT', ICO.infect);
-    await go.hit;
+    // held until full, INFECT turns into the glow; dropped on the laptop, the worm is in
+    const go = await S.action('INFECT', ICO.infect, (btn) => { btn.drop = aimAt(S, btn, lap); });
+    const glow = await go.drop;
     buzz(12);
-    const r = go.getBoundingClientRect(), o = S.root.getBoundingClientRect();
-    const from = { x: r.left + r.width / 2 - o.left, y: r.top + r.height / 2 - o.top };
-    b.close(); S.collapse(go);
-    // then the machine: infecting always means picking the target on the map
-    await pick(S, lap);
-    buzz(12);
-    await infect(S, lap, from);
+    b.close(); go.remove();
+    await glow.sink();
+    await hitNode(S, lap);
 
     // the network around it, still unknown
     await unknownNeighbours(S);
@@ -422,14 +420,13 @@
 
     // infect the server: the button, then the machine
     S.spot([lap, srv]);
-    const go2 = await S.action('INFECT', ICO.infect);
-    await go2.hit;
+    const go2 = await S.action('INFECT', ICO.infect, (btn) => { btn.drop = aimAt(S, btn, srv); });
+    const glow2 = await go2.drop;
     buzz(12);
-    S.collapse(go2);
-    await pick(S, srv);
-    buzz(12);
+    go2.remove();
     S.spot(null);
     await sendWorm(S, [lap, rt, srv]);
+    quiet(glow2.fade());
     await hitNode(S, srv);
 
     // compute: what it is all for
@@ -528,22 +525,6 @@
     S.ring(n.x + px, n.y + py, 3, 22, 'hole', 650, 2);
   }
 
-  /* the worm travels from the button to the laptop and takes it over */
-  async function infect(S, n, from) {
-    const p0 = S.toMap(from.x, from.y), p1 = { x: n.x, y: n.y };
-    const c = { x: (p0.x + p1.x) / 2 + 70, y: Math.min(p0.y, p1.y) - 110 };
-    const dot = svgEl('circle', { class: 'tpkt', r: 7, cx: p0.x, cy: p0.y });
-    S.fx.appendChild(dot);
-    let last = 0;
-    await S.tween(640, (t) => {
-      const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x;
-      const y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y;
-      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
-      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'ttrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }); S.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
-    }, ease.in);
-    dot.remove();
-    await hitNode(S, n);
-  }
   // impact: the machine is taken over
   async function hitNode(S, n) {
     buzz(25);
@@ -666,8 +647,8 @@
     })));
   }
 
-  /* pick a machine on the map: a still ring with a pulse behind the machine; resolves on a tap on it */
-  function pick(S, n) {
+  /* the machine to drop the glow on: a still ring with a pulse behind it */
+  function mark(S, n) {
     n.el.classList.add('aim');
     const r = n.sh.r + 12;
     const pulse = svgEl('circle', { class: 'tpulse', r: n.sh.r.toFixed(1) });
@@ -675,33 +656,19 @@
     const ring = svgEl('circle', { class: 'taim', cx: n.x, cy: n.y, r: r.toFixed(1) });
     S.fx.appendChild(ring);
     ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 300, easing: 'ease-out' });
-    const lbl = document.createElement('div');
-    lbl.className = 'tclick';
-    lbl.textContent = 'click me';
-    S.ui.appendChild(lbl);
-    // above the ring; under the name when it would hit the top bar
-    const place = () => {
-      const p = S.toScreen(n.x, n.y), above = p.y - (r + 4) * p.k;
-      const below = above - 22 < S.limits(p.x - 40, 80).top;
-      lbl.classList.toggle('below', below);
-      lbl.style.left = p.x + 'px';
-      lbl.style.top = (below ? p.y + (n.sh.r + ARC_GAP + 24) * p.k : above) + 'px';
-    };
-    place();
-    S.placed.add(place);
-    // "click me" fades in after a few seconds without a tap or click
-    let idle = 0;
-    const arm = () => { clearTimeout(idle); if (!lbl.classList.contains('hint')) idle = setTimeout(() => lbl.classList.add('hint'), 3000); };
-    arm();
-    S.root.addEventListener('pointerdown', arm);
-    return S.clicked(n.el).finally(() => {
-      clearTimeout(idle);
-      S.root.removeEventListener('pointerdown', arm);
-      n.el.classList.remove('aim');
-      pulse.remove();
-      ring.remove();
-      S.placed.delete(place);
-      lbl.remove();
+    return () => { n.el.classList.remove('aim'); pulse.remove(); ring.remove(); };
+  }
+  /* INFECT as in the game: held until full, it becomes the glow; resolves when the glow is dropped on n */
+  function aimAt(S, btn, n) {
+    let unmark = null;
+    return WG.ui.chargeDrag(btn, {
+      box: S.ui,
+      target: () => { const p = S.toScreen(n.x, n.y), o = S.root.getBoundingClientRect(); return { x: o.left + p.x, y: o.top + p.y, r: (n.sh.r + 12) * p.k }; },
+      onGlow: () => { if (!unmark && S.alive) unmark = mark(S, n); },
+    }).then((glow) => {
+      if (unmark) unmark();
+      if (!S.alive) throw CANCEL;
+      return glow;
     });
   }
 

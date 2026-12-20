@@ -415,7 +415,6 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tut .nd { cursor: default; }
 .tut .nd .hit { fill: transparent; }
 .tut .tfx { pointer-events: none; }
-.tut .nd.aim { cursor: pointer; }
 /* spotlight: everything but the machines in focus dims */
 .tut .nd, .tut .edge { transition: opacity .35s, stroke .7s; }
 .tut-map.spot .nd:not(.focus) { opacity: .22; }
@@ -479,6 +478,19 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tact.ready { animation: tglow 1.8s ease-in-out infinite; }
 .tact.ready svg { animation: tspin 5s linear infinite; }
 @keyframes tglow { 50% { box-shadow: 0 0 0 1px var(--blood-light), 0 0 0 9px rgba(255,77,94,.14), 0 16px 50px -8px rgba(215,38,61,.95); } }
+/* INFECT: empty until held; the red rises like a machine's compute; full, it turns into the glow (.corb) */
+.tact.charge { isolation: isolate; overflow: hidden; background: rgba(18,20,24,.92); color: #F2EEE6; box-shadow: inset 0 0 0 1.5px var(--blood-light), 0 12px 40px -14px rgba(215,38,61,.55);
+  touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .16s ease, opacity .16s ease; }
+.tact.charge::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--blood); transform-origin: 50% 100%; transform: scaleY(var(--fill, 0)); }
+.tact.charge:hover { background: rgba(18,20,24,.92); }
+.tact.charge:active { transform: translate(-50%, 0) scale(.97); }
+.tact.charge.ready { animation: tglowE 1.8s ease-in-out infinite; }
+@keyframes tglowE { 50% { box-shadow: inset 0 0 0 1.5px var(--blood-light), 0 0 0 7px rgba(255,77,94,.12), 0 12px 40px -14px rgba(215,38,61,.55); } }
+.tact.charge.gone { transform: translate(-50%, 0) scale(.4); opacity: 0; pointer-events: none; }
+.corb, .corb-core { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; border-radius: 50%; will-change: transform; mix-blend-mode: screen; }
+.corb { width: 100px; height: 100px; background: radial-gradient(closest-side, rgba(255,77,94,.9), rgba(215,38,61,.42) 50%, rgba(215,38,61,0));
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--cap-light) 90%, transparent), color-mix(in srgb, var(--cap) 42%, transparent) 50%, transparent); }
+.corb-core { width: 7px; height: 7px; background: var(--cap-light); }
 /* speech bubbles */
 .tbub { z-index: 3; position: absolute; max-width: min(330px, 78vw); display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #F2EEE6; color: #121418;
   font-size: 15.5px; line-height: 1.45; font-weight: 500; box-shadow: 0 18px 40px -12px rgba(0,0,0,.75); transform-origin: var(--tail) 100%; }
@@ -496,15 +508,9 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tbub .tnext { justify-self: end; min-height: 38px; padding: 0 15px; background: #121418; color: #F2EEE6; opacity: 0; transform: translateY(6px); pointer-events: none; position: relative; z-index: 1; }
 .tbub .tnext.show { opacity: 1; transform: none; pointer-events: auto; }
 .tbub .tnext.show:active { transform: scale(.94); }
-/* pick a machine: "click me" above it (tutorial and the game's opening) */
-.tclick { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font: 700 12px var(--mono); letter-spacing: .06em; color: var(--blood-light); pointer-events: none; opacity: 0; transition: opacity .8s ease; }
-.tclick.below { transform: translate(-50%, 0); }
-.tclick.hint { opacity: 1; }
-/* the game's opening: INFECT at the bottom of the map, then the first machine */
+/* the game's opening: INFECT at the bottom of the map */
 .stage > .tact { bottom: 18px; z-index: 4; }
-.stage > .tclick { z-index: 4; }
 .game.opening .nd { cursor: default; }
-.game.opening .nd.pick { cursor: pointer; }
 /* compute bar (top left) and the compute flying into it */
 .tut-cu { position: absolute; top: max(12px, env(safe-area-inset-top)); left: var(--sl); display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 7px; row-gap: 6px; padding: 8px 14px 10px; border-radius: 14px;
   background: rgba(18,20,24,.88); border: 1px solid var(--line); backdrop-filter: blur(6px); }

@@ -456,7 +456,7 @@
       svg.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const b = e.target.closest('[data-bubble]'), g = e.target.closest('[data-node]');
-        if (G && G.opening) { if (G.opening.pick && g && g.dataset.node === G.opening.id) { e.preventDefault(); G.opening.pick(); } return; }
+        if (G && G.opening) return;
         if (b) { e.preventDefault(); tapNode(b.dataset.bubble); } else if (g) { e.preventDefault(); tapNode(g.dataset.node); }
       });
       $('#leave').onclick = leaveDrawer;
@@ -467,12 +467,10 @@
       on(panel, '[data-pclose]', 'click', () => closePanel());
       on(strip, '[data-set]', 'click', (b) => { if (!G || !G.isAI) return; const n = G.sim.nodes[b.dataset.for], c = n && G.sim.active(n) && G.sim.clusterFor(n); if (c) G.sim.setSetting(c.id, b.dataset.set); renderPanel(true); });
       for (const el of [panel, strip]) el.addEventListener('pointerdown', () => { if (G) G.pointerInPanel = true; });
-      // the opening: only INFECT, then the first machine (and leaving) take a tap
+      // the opening: only INFECT (and leaving) take a tap
       $('#game').addEventListener('click', (e) => {
         if (!G || !G.opening || e.target.closest('#leave, #infect')) return;
         e.stopPropagation();
-        const g = e.target.closest('#graph-wrap [data-node]');
-        if (G.opening.pick && g && g.dataset.node === G.opening.id) G.opening.pick();
       }, true);
       // the click the browser sends after a hold or a swipe is not a tap
       $('#game').addEventListener('click', (e) => { if (G && G.noClickUntil > now()) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -692,11 +690,10 @@
       const fw = sim.ai && sim.def.firewall && G.graph.byId[n.id].isRouter ? (sim.hasHole(n) ? ' fw fw-open' : ' fw') : '';
       const watched = act && sim.watched(n) ? ' watched' : '';
       const waits = sim.ai && act && waitsBadge(n) ? ' waits' : '';
-      const aim = G.opening && G.opening.pick && G.opening.id === n.id ? ' pick' : '';
       const clm = act && sv && n.strand === sv ? ' clm' : '';
       const low = sim.ai && act && sim.lyingLow(n) ? ' low' : '';
       const run = st.startsWith('captured') ? ` run l${sim.mode !== 'aiWorm' ? 3 : sim.lyingLow(n) ? 0 : LIT[n.setting] || 0}` : '';
-      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${s >= 66 ? ' sus-hi' : ''}${fw}${watched}${waits}${aim}${clm}${low}${held === n.id ? ' held' : ''}`;
+      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${s >= 66 ? ' sus-hi' : ''}${fw}${watched}${waits}${clm}${low}${held === n.id ? ' held' : ''}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // heat fill: the icon fills up with red as a detection gets more likely
       const frac = st.startsWith('captured') ? s / 100 : 0;
@@ -954,7 +951,7 @@
     const g = e.target.closest('[data-node]');
     if (!g || !G || G.gest || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const id = g.dataset.node;
-    if (G.opening) { if (G.opening.pick && id === G.opening.id) { unpressAll(); g.setAttribute('data-pressed', ''); } return; }
+    if (G.opening) return;
     unpressAll(); g.setAttribute('data-pressed', ''); // it sinks under the finger
     const live = G.isAI && vActive(G.sim, G.sim.nodes[id]);
     const gs = G.gest = { id, pid: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, phase: 'press', live, glow: false,
@@ -1230,8 +1227,8 @@
     fxShake(player);
     pop(id, 'infect');
   }
-  /* ---------- the opening, as in the tutorial: INFECT, then a tap on the first machine; the worm flies in ----------
-   * The engine has placed patient zero already; until the tap the map shows it clean and the game waits. */
+  /* ---------- the opening, as in the tutorial: hold INFECT, drag its glow onto the first machine ----------
+   * The engine has placed patient zero already; until the glow lands the map shows it clean and the game waits. */
   const SPRING = 'cubic-bezier(.2,1.4,.4,1)';
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
   const later = (ms) => new Promise((res) => setTimeout(res, reduceMotion ? 0 : ms));
@@ -1249,7 +1246,7 @@
     const g0 = G, op = G.opening, alive = () => G === g0;
     await later(450);
     if (!alive()) return;
-    // the button rises from the bottom
+    // the button rises from the bottom, empty
     const btn = document.createElement('button');
     btn.className = 'tact';
     btn.id = 'infect';
@@ -1257,80 +1254,187 @@
     $('.stage').appendChild(btn);
     btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING });
     setTimeout(() => btn.classList.add('ready'), reduceMotion ? 0 : 380);
-    await new Promise((res) => { btn.onclick = res; });
+    // held until full, it becomes the glow; dropped on the first machine, the worm is in
+    let unmark = null;
+    const glow = await chargeDrag(btn, {
+      box: $('.stage'),
+      target: () => {
+        const gn = G === g0 && G.graph && G.graph.byId[op.id], s = $('.stage');
+        if (!gn || !s) return null;
+        const p = stagePt(gn.x, gn.y), r = s.getBoundingClientRect();
+        return { x: r.left + p.x, y: r.top + p.y, r: (WG.shapeOf(gn.icon).r + 12) * p.k };
+      },
+      onGlow: () => { if (!unmark && alive()) unmark = markFirst(op); },
+    });
     if (!alive()) return;
     buzz(12);
-    const r = btn.getBoundingClientRect();
-    const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    btn.classList.remove('ready');
-    btn.disabled = true;
-    btn.animate([{ transform: 'translate(-50%, 0) scale(1)', opacity: 1 }, { transform: 'translate(-50%, 0) scale(1.15)', opacity: 0.9, offset: 0.35 }, { transform: 'translate(-50%, 30%) scale(.5)', opacity: 0 }],
-      { duration: reduceMotion ? 1 : 340, easing: 'ease-in', fill: 'forwards' }).finished.then(() => btn.remove(), () => btn.remove());
-    // then the machine: infecting always means picking the target on the map
-    await pickFirst(op);
-    if (!alive()) return;
-    buzz(12);
-    await flyIn(from, op.id);
+    btn.remove();
+    if (unmark) unmark();
+    await glow.sink();
     if (!alive()) return;
     landFirst(op.id);
     await later(600);
     if (alive()) G.opening = null; // the game runs
   }
-  // the first machine: a still ring and a pulse behind it; "click me" fades in after a few seconds without a tap
-  function pickFirst(op) {
-    return new Promise((res) => {
-      const stage = $('.stage');
-      const lbl = document.createElement('div');
-      lbl.className = 'tclick';
-      lbl.textContent = 'click me';
-      stage.appendChild(lbl);
-      let marks = [];
-      op.marks = () => {
-        marks.forEach((el) => el.remove());
-        const gn = G.graph.byId[op.id], el = nodeEl(op.id), sh = WG.shapeOf(gn.icon), R = sh.r + 12;
-        const pulse = svgEl('circle', { class: 'tpulse', r: sh.r.toFixed(1) });
-        el.insertBefore(pulse, el.firstChild);
-        const ring = svgEl('circle', { class: 'taim', cx: gn.x, cy: gn.y, r: R.toFixed(1) });
-        fxLayer().appendChild(ring);
-        if (!reduceMotion) ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
-        marks = [pulse, ring];
-        // above the ring; under the name when it would leave the map at the top
-        const p = stagePt(gn.x, gn.y), above = p.y - (R + 4) * p.k, below = above - 22 < 0;
-        lbl.classList.toggle('below', below);
-        lbl.style.left = p.x + 'px';
-        lbl.style.top = (below ? p.y + (sh.r + ARC_GAP + 24) * p.k : above) + 'px';
+  // the first machine: a still ring and a pulse behind it, until the glow lands
+  function markFirst(op) {
+    let marks = [];
+    op.marks = (first) => {
+      marks.forEach((el) => el.remove());
+      const gn = G.graph.byId[op.id], el = nodeEl(op.id), sh = WG.shapeOf(gn.icon), R = sh.r + 12;
+      const pulse = svgEl('circle', { class: 'tpulse', r: sh.r.toFixed(1) });
+      el.insertBefore(pulse, el.firstChild);
+      const ring = svgEl('circle', { class: 'taim', cx: gn.x, cy: gn.y, r: R.toFixed(1) });
+      fxLayer().appendChild(ring);
+      if (first && !reduceMotion) ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+      marks = [pulse, ring];
+    };
+    op.marks(true);
+    return () => { marks.forEach((el) => el.remove()); op.marks = null; };
+  }
+
+  /* ---------- INFECT: hold to fill the button; full, it turns into the glow on the finger ----------
+   * Dropped on the target, the glow stays there until the caller lets it sink in or fade; dropped
+   * anywhere else, it flies back into the button, which empties again. Keyboard: hold Enter or
+   * Space; full, the glow goes to the target by itself. The game's opening and the tutorial use it.
+   *   box     positioned element the glow is drawn in
+   *   target  () => { x, y, r } of the machine in client px (r: its ring), or null
+   *   onGlow  called whenever the glow appears */
+  const FILL_MS = 650, UNFILL_MS = 420, SINK_MS = 200, FADE_MS = 260;
+  function chargeDrag(btn, { box, target, onGlow }) {
+    return new Promise((resolve) => {
+      btn.classList.add('charge');
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      let phase = 'button', fill = 0, held = false, pid = null, kbd = false, raf = 0, last = 0, endT = 0, endMs = 0, ended = null;
+      let fx = 0, fy = 0; // the finger, client px
+      const o = { x: 0, y: 0, r: 0, a: 0, snap: false };
+      let glowEl = null, coreEl = null;
+      const mid = () => { const r = btn.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      const drop = () => { if (glowEl) { glowEl.remove(); coreEl.remove(); glowEl = coreEl = null; } };
+      const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; unlisten(); drop(); };
+      const start = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
+      const glow = {
+        sink: () => end('sink', SINK_MS),
+        fade: () => end('fade', FADE_MS),
       };
-      op.marks();
-      let idle = 0;
-      const arm = () => { clearTimeout(idle); if (!lbl.classList.contains('hint')) idle = setTimeout(() => lbl.classList.add('hint'), 3000); };
-      arm();
-      const game = $('#game');
-      game.addEventListener('pointerdown', arm);
-      op.pick = () => {
-        clearTimeout(idle);
-        game.removeEventListener('pointerdown', arm);
-        marks.forEach((el) => el.remove());
-        lbl.remove();
-        op.pick = op.marks = null;
-        res();
+      function end(kind, ms) {
+        if (ended) return ended.p;
+        let res; ended = { p: new Promise((r) => { res = r; }) };
+        ended.res = res; phase = kind; endT = 0; endMs = reduceMotion ? 1 : ms;
+        o.r0 = o.r; o.a0 = o.a;
+        start();
+        return ended.p;
+      }
+      function full() {
+        phase = kbd ? 'auto' : 'drag';
+        held = false;
+        btn.classList.add('gone');
+        const c = mid();
+        Object.assign(o, { x: c.x, y: c.y, r: 10, a: 0, snap: false });
+        if (!kbd && reduceMotion) Object.assign(o, { x: fx, y: fy });
+        buzz(12);
+        if (onGlow) onGlow();
+      }
+      function landed() { phase = 'hit'; resolve(glow); }
+      function tick(t) {
+        raf = 0;
+        if (!box.isConnected) { stop(); return; } // the screen was left
+        const dt = last ? Math.min(50, t - last) : 16; last = t;
+        const k = (tau) => (reduceMotion ? 1 : 1 - Math.exp(-dt / tau));
+        if (phase === 'button') {
+          fill = Math.max(0, Math.min(1, fill + (held ? dt / FILL_MS : -dt / UNFILL_MS)));
+          btn.style.setProperty('--fill', fill.toFixed(3));
+          if (held && fill >= 1) full();
+          else if (!held && fill <= 0) return; // empty again: rest
+        }
+        const tg = target();
+        if (phase === 'drag' || phase === 'auto') {
+          const was = o.snap;
+          if (phase === 'drag') o.snap = !!tg && Math.hypot(fx - tg.x, fy - tg.y) < tg.r + (was ? 44 : 28);
+          else o.snap = !!tg && Math.hypot(o.x - tg.x, o.y - tg.y) < tg.r;
+          if (o.snap && !was) buzz(6);
+          const to = phase === 'auto' ? tg || mid() : o.snap ? tg : { x: fx, y: fy }, f = k(phase === 'auto' ? 90 : o.snap ? 45 : 12);
+          o.x += (to.x - o.x) * f; o.y += (to.y - o.y) * f;
+          o.r += ((o.snap ? tg.r + 14 : 22) - o.r) * k(60);
+          o.a += (1 - o.a) * k(50);
+          if (phase === 'auto' && tg && Math.hypot(o.x - tg.x, o.y - tg.y) < 1.5) landed();
+        } else if (phase === 'back') { // into the button, which takes it back
+          const c = mid(), f = k(55);
+          o.x += (c.x - o.x) * f; o.y += (c.y - o.y) * f;
+          o.r += (10 - o.r) * k(60);
+          o.snap = false;
+          if (Math.hypot(c.x - o.x, c.y - o.y) < 3) {
+            phase = 'button'; fill = 1; drop();
+            btn.classList.remove('gone');
+          }
+        } else if (phase === 'hit' && tg) { // it stays on the machine
+          const f = k(45);
+          o.x += (tg.x - o.x) * f; o.y += (tg.y - o.y) * f;
+          o.r += (tg.r + 14 - o.r) * k(60);
+        } else if (phase === 'sink' || phase === 'fade') {
+          endT = Math.min(1, endT + dt / endMs);
+          if (phase === 'sink' && tg) { o.x += (tg.x - o.x) * k(30); o.y += (tg.y - o.y) * k(30); o.r = o.r0 * (1 - endT * endT); }
+          else o.a = o.a0 * (1 - endT);
+          if (endT >= 1) { stop(); ended.res(); return; }
+        }
+        if (phase !== 'button') draw();
+        raf = requestAnimationFrame(tick);
+      }
+      function draw() {
+        if (!glowEl) {
+          glowEl = document.createElement('i'); glowEl.className = 'corb';
+          coreEl = document.createElement('i'); coreEl.className = 'corb-core';
+          box.append(glowEl, coreEl);
+        }
+        const b = box.getBoundingClientRect(), x = (o.x - b.left).toFixed(1), y = (o.y - b.top).toFixed(1);
+        glowEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${(Math.max(0, o.r) / 50).toFixed(3)})`;
+        glowEl.style.opacity = o.a.toFixed(2);
+        coreEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        coreEl.style.opacity = (o.snap || phase === 'sink' ? 0 : o.a).toFixed(2);
+      }
+      // the finger
+      const move = (e) => { if (e.pointerId === pid) { fx = e.clientX; fy = e.clientY; } };
+      const up = (e) => {
+        if (e.pointerId !== pid) return;
+        pid = null; held = false;
+        unlisten();
+        if (phase !== 'drag') return; // let go before it was full: it empties
+        swallowClick();
+        if (o.snap && e.type === 'pointerup') landed(); else phase = 'back';
+        start();
       };
+      function unlisten() {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+      }
+      btn.addEventListener('pointerdown', (e) => {
+        if (phase !== 'button' || pid !== null || kbd || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        e.preventDefault();
+        pid = e.pointerId; held = true; fx = e.clientX; fy = e.clientY;
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+        start();
+      });
+      // the keyboard: hold Enter or Space
+      const key = (e) => e.key === 'Enter' || e.key === ' ';
+      btn.addEventListener('keydown', (e) => {
+        if (!key(e)) return;
+        e.preventDefault();
+        if (e.repeat || phase !== 'button' || pid !== null) return;
+        kbd = true; held = true; start();
+      });
+      const letGo = () => { if (!kbd) return; kbd = false; if (phase === 'button') { held = false; start(); } };
+      btn.addEventListener('keyup', (e) => { if (key(e)) { e.preventDefault(); letGo(); } });
+      btn.addEventListener('blur', letGo);
     });
   }
-  // the worm travels from the button to the machine, on a curve
-  function flyIn(from, id) {
-    const gn = G.graph.byId[id], L = fxLayer();
-    if (reduceMotion || !L) return Promise.resolve();
-    const p0 = mapPt(from.x, from.y), p1 = { x: gn.x, y: gn.y };
-    const c = { x: (p0.x + p1.x) / 2 + 70, y: Math.min(p0.y, p1.y) - 110 };
-    const dot = svgEl('circle', { class: 'tpkt', r: 7, cx: p0.x, cy: p0.y });
-    L.appendChild(dot);
-    let last = 0;
-    return tween(640, (t) => {
-      const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x;
-      const y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y;
-      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
-      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'ttrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }); L.appendChild(tr); setTimeout(() => tr.remove(), 500); }
-    }, (t) => t * t * t).then(() => dot.remove());
+  // the click a browser sends after a drag that ends off the button is not a tap
+  function swallowClick() {
+    const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
+    window.addEventListener('click', eat, true);
+    setTimeout(() => window.removeEventListener('click', eat, true), 400);
   }
   // impact: the machine is taken; its hole is used up; for an AI-worm, what it sees appears around it
   function landFirst(id) {
@@ -1964,6 +2068,6 @@
   }
   stylePicker();
 
-  WG.ui = { startScreen, show, get game() { return G; }, get progress() { return P; }, openPanel, setStyle };
+  WG.ui = { startScreen, show, get game() { return G; }, get progress() { return P; }, openPanel, setStyle, chargeDrag };
   startScreen();
 })();

@@ -832,12 +832,21 @@
    * unwinds and fades. Springs and easing, stepped with the frame. */
   const SEL = { el: null, id: null, x: 0, y: 0, r: 0, o: 0, rot: 0, arc: 0, ap: 1, a0: 0, vx: 0, vy: 0, vr: 0, vrot: 0, tx: 0, ty: 0, tr: 0, to: 0, arcT: 0, landed: true, arrived: true, glide: false };
   const TICKS = [0.125, 0.375, 0.625, 0.875]; // where the ticks sit along the arc (from the top, clockwise)
-  const BUILD_MS = 380;
+  const BUILD_MS = 230;
+  const LIFT = { s: 1.07, y: -2 }; // the chosen machine grows to this while the arc builds
   const build = () => Object.assign(SEL, { arcT: 1, ap: 0, a0: SEL.arc }); // the arc sweeps round from where it is
+  // the machine grows from wherever it is now (still sunk from the press, or a tap on it again)
+  function growFrom(id) {
+    const pr = nodeEl(id) && nodeEl(id).querySelector('.press');
+    const m = pr && /matrix\(([^)]+)\)/.exec(getComputedStyle(pr).transform);
+    const v = m ? m[1].split(',').map(Number) : [1, 0, 0, 1, 0, 0];
+    SEL.base = { s: v[0], y: v[5] };
+    if (SEL.id === id && SEL.o > 0.3) { build(); SEL.landed = false; SEL.retap = true; } // the same machine again: grow and land again
+  }
   function stepSelector(dt) {
     const el = app.querySelector('#selector');
     if (!el || !G || !G.graph) return;
-    if (el !== SEL.el) Object.assign(SEL, { el, id: null, o: 0, arc: 0, landed: true }); // a fresh map: start over
+    if (el !== SEL.el) Object.assign(SEL, { el, id: null, o: 0, arc: 0, landed: true, press: null }); // a fresh map: start over
     const p = G.panel, id = p && p.mode === 'node' && !G.aim && G.graph.byId[p.id] ? p.id : null;
     if (id !== SEL.id) {
       if (id) {
@@ -847,8 +856,12 @@
         else SEL.vrot -= 420; // it whirls off
         Object.assign(SEL, { tx: gn.x, ty: gn.y, tr: R, to: 1, arcT: 0.18, ap: 1, landed: false, arrived: !glide, glide });
         if (!glide) build();
+        SEL.retap = false;
       } else Object.assign(SEL, { tr: SEL.r + 8, to: 0, arcT: 0, landed: true });
       SEL.id = id;
+      if (SEL.press) SEL.press.style.transform = ''; // the last machine settles back (CSS spring)
+      SEL.press = id ? nodeEl(id) && nodeEl(id).querySelector('.press') : null;
+      if (!SEL.base) SEL.base = { s: 1, y: 0 };
     }
     if (reduceMotion) Object.assign(SEL, { x: SEL.tx, y: SEL.ty, r: SEL.tr, rot: 0, o: SEL.to, arc: SEL.arcT ? 1 : 0, landed: true, arrived: true });
     else {
@@ -865,7 +878,15 @@
       if (SEL.ap < 1) { SEL.ap = Math.min(1, SEL.ap + dt / BUILD_MS); SEL.arc = SEL.a0 + (SEL.arcT - SEL.a0) * easeInOutQuad(SEL.ap); }
       else { SEL.arc += (SEL.arcT - SEL.arc) * Math.min(1, dt / 45); if (Math.abs(SEL.arcT - SEL.arc) < 0.004) SEL.arc = SEL.arcT; }
       SEL.o += (SEL.to - SEL.o) * Math.min(1, dt / (SEL.to ? 50 : 110));
-      if (!SEL.landed && SEL.arrived && SEL.arc >= 0.97) { SEL.landed = true; landFx(SEL.id, SEL.glide); }
+      // the machine grows in step with the arc; when the arc closes, it squashes
+      if (SEL.press && SEL.id) {
+        if (SEL.press.parentNode.hasAttribute('data-pressed')) SEL.press.style.transform = ''; // under the finger: CSS sinks it
+        else {
+          const e = SEL.arrived ? easeInOutQuad(SEL.ap) : 0, b = SEL.base;
+          SEL.press.style.transform = `translateY(${(b.y + (LIFT.y - b.y) * e).toFixed(2)}px) scale(${(b.s + (LIFT.s - b.s) * e).toFixed(4)})`;
+        }
+      }
+      if (!SEL.landed && SEL.arrived && SEL.ap >= 1) { SEL.landed = true; landFx(SEL.id, SEL.glide || SEL.retap); }
     }
     if (SEL.o < 0.01 && !SEL.to) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
     el.style.display = '';
@@ -1460,6 +1481,7 @@
   /* ---------- right-side panel ---------- */
   function openPanel(p) {
     if (!G) return;
+    if (p.mode === 'node') growFrom(p.id);
     const was = G.panel;
     G.panel = p; G.panelKey = '';
     const el = $('#panel');

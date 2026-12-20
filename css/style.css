@@ -183,8 +183,8 @@ svg.graph { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .nd { transition: opacity .3s ease; }
 .nd .press { transform-box: fill-box; transform-origin: 50% 50%; transition: transform .55s cubic-bezier(.3,1.8,.45,1); }
 .nd[data-pressed] .press { transform: scale(.86); transition: transform .09s ease-out; }
-.nd.sel .press { transform: translateY(-2px) scale(1.07); }
-.nd.sel[data-pressed] .press { transform: scale(.94); }
+.nd.sel .press { transform: translateY(-2px) scale(1.07); transition: none; } /* ui.js grows it in step with the ring */
+.nd.sel[data-pressed] .press { transform: scale(.94); transition: transform .09s ease-out; }
 .nd .land { transform-box: fill-box; transform-origin: 50% 100%; }
 .selector { pointer-events: none; }
 .sel-plate { fill: rgba(255,255,255,.05); }

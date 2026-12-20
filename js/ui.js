@@ -13,6 +13,7 @@
 
   /* ---------- icons (inline SVG, no emoji) ---------- */
   const I = {
+    palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8l-.4-.9c-.5-1 .3-2.3 1.4-2.3H17a4 4 0 004-4c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7" r="1.2" fill="currentColor"/><circle cx="15.5" cy="7.5" r="1.2" fill="currentColor"/></svg>',
     menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
     exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',
@@ -642,7 +643,8 @@
   }
   function cveColor(vid) {
     if (!(vid in G.cveIdx)) G.cveIdx[vid] = Object.keys(G.cveIdx).length;
-    return CVE_COLORS[G.cveIdx[vid] % CVE_COLORS.length];
+    const i = G.cveIdx[vid] % CVE_COLORS.length;
+    return `var(--hole${i}, ${CVE_COLORS[i]})`; // a style can swap the hole colours
   }
   const pip = (vid, patched) => `<i class="pip${patched ? ' patched' : ''}" style="--c:${cveColor(vid)}" aria-hidden="true"></i>`;
   // holes the worm knows on this machine: [vid, patched], open ones first
@@ -707,7 +709,7 @@
       const clm = act && (sv ? n.strand === sv : view && sim.ai.clusterOf[n.id] === view) ? ' clm' : '';
       const low = sim.ai && act && sim.lyingLow(n) ? ' low' : '';
       const run = st.startsWith('captured') ? ` run l${sim.mode !== 'aiWorm' ? 3 : sim.lyingLow(n) ? 0 : LIT[n.setting] || 0}` : '';
-      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
+      const cls = `nd ${st}${run}${sel ? ' sel' : ''}${n.board && act ? ' board' : ''}${n.admin && act ? ' admin' : ''}${s >= 1 ? ' hot' : ''}${s >= 66 ? ' sus-hi' : ''}${fw}${watched}${waits}${aim}${clm}${low}`;
       if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
       // heat fill: the icon fills up with red as a detection gets more likely
       const frac = st.startsWith('captured') ? s / 100 : 0;
@@ -1482,7 +1484,7 @@
       <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${active ? fmt1(used) + ' of ' : ''}${n.cu} CU</span></div>
         ${active ? `<div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>` : ''}</div>
       ${computeCtl}
-      ${active ? `<div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>` : ''}</div>`;
+      ${active ? `<div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar${n.heat >= 66 ? ' sus-hi' : ''}"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>` : ''}</div>`;
   }
 
   function defensePanel(sim) {
@@ -1580,6 +1582,35 @@
     });
   }
 
-  WG.ui = { startScreen, show, get game() { return G; }, get progress() { return P; }, openPanel };
+  /* ---------- styles: the colour plans (css/styles/), picked at the bottom right ---------- */
+  const STYLES = [['now', '–', 'Current'], ['a', 'A', 'One colour, one meaning'], ['b', 'B', 'Quiet map, loud signals'], ['c', 'C', 'Two sides']];
+  let styleNow = 'now';
+  function setStyle(id) {
+    styleNow = id;
+    let link = document.getElementById('style-plan');
+    if (id === 'now') { if (link) link.remove(); }
+    else {
+      if (!link) { link = document.createElement('link'); link.id = 'style-plan'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+      link.href = `css/styles/plan-${id}.css`;
+    }
+    document.documentElement.dataset.style = id;
+    for (const b of document.querySelectorAll('.style-pick [data-style]')) b.setAttribute('aria-checked', String(b.dataset.style === id));
+  }
+  function stylePicker() {
+    const el = document.createElement('div');
+    el.className = 'style-pick';
+    el.innerHTML = `<div class="sp-menu" role="menu" aria-label="Style" hidden>${STYLES.map(([id, k, name]) => `<button role="menuitemradio" data-style="${id}" aria-checked="${id === styleNow}"><b>${k}</b>${esc(name)}</button>`).join('')}</div>
+      <button class="sp-btn" aria-label="Style" aria-haspopup="menu" aria-expanded="false">${I.palette}</button>`;
+    const menu = $('.sp-menu', el), btn = $('.sp-btn', el);
+    const toggle = (open) => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+    btn.onclick = () => toggle(menu.hidden);
+    on(el, '[data-style]', 'click', (b) => setStyle(b.dataset.style));
+    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !el.contains(e.target)) toggle(false); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { e.stopImmediatePropagation(); toggle(false); btn.focus(); } }, true);
+    document.body.appendChild(el);
+  }
+  stylePicker();
+
+  WG.ui = { startScreen, show, get game() { return G; }, get progress() { return P; }, openPanel, setStyle };
   startScreen();
 })();

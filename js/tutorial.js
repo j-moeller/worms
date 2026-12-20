@@ -8,7 +8,7 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const HOLE = '#FF9F45'; // the first hole colour on the map
+  const HOLE = 'var(--hole0, #FF9F45)'; // the first hole colour on the map (a style can swap it)
   const ARC_GAP = 7;
   // the network: the first laptop, then what reconnaissance finds
   const NET = [

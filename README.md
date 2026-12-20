@@ -18,6 +18,7 @@ For now, progress is kept in memory only: reloading the page starts from scratch
 | `js/ui.js` | Screens, graph rendering, game loop, right-hand panel, progress |
 | `js/tutorial.js` | The staged first tutorial level: a scripted scene with speech bubbles, no simulation |
 | `css/style.css` | Dark "malicious" palette (§3), landscape layout |
+| `css/styles/plan-*.css` | The three colour plans of `concepts/colors.html` (B loads A first). The palette button at the bottom right of every screen switches between them and the current style; the choice lasts until the page reloads |
 
 Headless example:
 

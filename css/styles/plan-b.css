@@ -1,6 +1,7 @@
+@import url("plan-a.css");
 /* Plan B: quiet map, loud signals. The network recedes into a few greys; colour is spent only where the player
  * should look: filled = act now, outlined = a state, grey = structure. Includes Plan A's meaning fixes. */
-/* (loaded on top of plan-a.css) */
+
 
 /* structure: greys from the tokens only; links read above the segment boxes */
 .edge { stroke: var(--grey); stroke-opacity: .55; stroke-width: 1.6; }

@@ -564,3 +564,17 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .btn:active, .icon-btn:active, .level:active, .opt-btn:not(:disabled):active, .cls-btn:not(:disabled):active { transform: scale(.96); }
 .pane { transition: transform .15s, filter .15s; } .pane:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .tut, .tut::before, .tw, .tact.ready, .tact.ready svg, .tping, .tv-pip.ping::after, .tut .nd.unknown .fog-ring, .rip { animation: none !important; } .tpulse { display: none; } }
+
+/* style picker: the colour plans (css/styles/), bottom right on every screen */
+.style-pick { position: fixed; right: max(6px, env(safe-area-inset-right)); bottom: max(5px, env(safe-area-inset-bottom)); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.sp-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+.sp-btn svg { width: 16px; height: 16px; }
+.sp-btn:hover, .sp-btn[aria-expanded="true"] { color: var(--text); border-color: var(--grey); }
+.sp-menu { display: grid; gap: 2px; min-width: 230px; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+.sp-menu[hidden] { display: none; }
+.sp-menu button { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 13px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.sp-menu button b { width: 22px; height: 22px; flex: none; border-radius: 6px; display: grid; place-items: center; font: 700 12px var(--mono); background: var(--surface-2); color: var(--muted); }
+.sp-menu button:hover { color: var(--text); }
+.sp-menu button[aria-checked="true"] { background: var(--surface-2); color: var(--text); }
+.sp-menu button[aria-checked="true"] b { background: var(--text); color: var(--bg); }
+.detect { padding-right: calc(var(--sr) + 34px); } /* room for the style picker */

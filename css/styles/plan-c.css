@@ -9,7 +9,7 @@
 .nd .badge.brd path { stroke: var(--cap-light); }
 .nd .badge.adm path { fill: var(--cap-light); }
 
-/* suspicion: yellow, orange from two thirds (map fill and menu bar; the render sets .sus-hi) */
+/* suspicion: yellow, orange from two thirds (map fill and menu bar; .sus-hi from 66 %) */
 .nd .fill { fill: var(--danger); }
 .nd.sus-hi .fill { fill: var(--orange); }
 #panel .bar:not(.cu) i { background: var(--danger) !important; }
@@ -30,6 +30,5 @@
 .strand .track i, .strand.low .track i { background: var(--ice); }
 .strand.low { border-color: var(--ice); }
 
-/* holes: orange now means "they know", so the hole colours start with teal (the render recolours hole 1) */
-.cpip { fill: #36D6B5 !important; }
-.pip:not(.patched) { background: #36D6B5 !important; }
+/* holes: orange now means "they know", so the hole colours start with teal; the orange one comes last */
+:root { --hole0: #36D6B5; --hole1: #8C9BFF; --hole2: #F2EEE6; --hole3: #FF8FB8; --hole4: #C8A27A; --hole5: #B7E46B; --hole6: #FF9F45; }

@@ -2,7 +2,9 @@
  * learns the picked skill for the whole worm and splits into two new strands. Its recharge cost grows with the
  * skill. Learning posts 'learn', the back button 'closeMenu'; it closes when the menu does (menu:closed). The
  * game waits while it is open (view.menu). */
-import { esc, I, skIco, days } from '../kit.ts';
+import { days } from '../kit.ts';
+import { h } from '../dom.ts';
+import { icon, skIcon } from '../icons.ts';
 import { SKILLS } from '../data.ts';
 import type { ClusterId, Parts, SkillOption } from '../types.ts';
 import type { GameState } from './state.ts';
@@ -59,15 +61,14 @@ export class MutateTree {
   draw(): void {
     const { ui, tab, sel } = this, sim = this.state.sim;
     const cost = sel && this.st(sel) === 'open' ? sim.mutateCost(this.copies, sel) : 0;
-    const foot = !sel ? '' : this.st(sel) === 'own' ? '<div class="sk-buy"><span></span><span class="chip owned">Owned</span></div>'
-      : cost ? `<div class="sk-buy"><span class="sk-cost"><span class="price">${I.bolt}${cost}</span><small>recharge ${esc(days(cost, this.rate))}</small></span><button class="btn buy" data-learn="${sel}">Learn</button></div>` : '';
-    this.el!.innerHTML = `<div class="screen skills-screen" role="dialog" aria-modal="true" aria-label="Mutate">
-          <div class="top"><button class="icon-btn" data-mback aria-label="Back">${I.back}</button><h2><span class="ico skills-ico">${skIco('mutate')}</span>Mutate</h2></div>
-          ${ui.skTabs(tab)}
-          <div class="sk-body">
-            <div class="sk-area">${ui.treeHTML(tab, sel, (id: string) => this.st(id))}</div>
-            ${sel ? `<aside class="sk-detail">${ui.skInfo(sel)}${foot}</aside>` : ''}
-          </div></div>`;
+    const foot = !sel ? null : this.st(sel) === 'own' ? h('div', { class: 'sk-buy' }, h('span'), h('span', { class: 'chip owned' }, 'Owned'))
+      : cost ? h('div', { class: 'sk-buy' }, h('span', { class: 'sk-cost' }, h('span', { class: 'price' }, icon('bolt'), cost), h('small', null, `recharge ${days(cost, this.rate)}`)), h('button', { class: 'btn buy', 'data-learn': sel }, 'Learn')) : null;
+    this.el!.replaceChildren(h('div', { class: 'screen skills-screen', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mutate' },
+      h('div', { class: 'top' }, h('button', { class: 'icon-btn', 'data-mback': true, 'aria-label': 'Back' }, icon('back')), h('h2', null, h('span', { class: 'ico skills-ico' }, skIcon('mutate')), 'Mutate')),
+      ui.skTabs(tab),
+      h('div', { class: 'sk-body' },
+        h('div', { class: 'sk-area' }, ui.skillTree(tab, sel, (id: string) => this.st(id))),
+        sel && h('aside', { class: 'sk-detail' }, ui.skInfo(sel), foot))));
   }
   click(e: MouseEvent): void {
     const b = (e.target as Element).closest('button');

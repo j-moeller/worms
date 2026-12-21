@@ -11,7 +11,9 @@ import { MapSurface } from './game/map.ts';
 import { MapFx } from './game/fx.ts';
 import { GlowView } from './game/tracks/glow.ts';
 import { Renderer } from './game/render.ts';
-import { esc, svgEl, setA, swallowClick, buzz, reduceMotion, SPRING, I, shapeIcon, actionButton, easeOut, easeIn, easeInOut, easeBack, type Ease } from './kit.ts';
+import { setA, swallowClick, buzz, reduceMotion, SPRING, actionButton, easeOut, easeIn, easeInOut, easeBack, type Ease } from './kit.ts';
+import { h, svgEl } from './dom.ts';
+import { icon as uiIcon, shapeIcon } from './icons.ts';
 import type { Charge, Provided } from './types.ts';
 
 interface NetNode { id: string; icon: string; x: number; y: number }
@@ -57,11 +59,6 @@ const WELCOME = [
   'But first, let’s start off easy.',
 ];
 
-const ICO = {
-  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
-  radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg>',
-  scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.2" fill="currentColor"/></svg>',
-};
 
 // what ends a run: once the player has left, whatever the script waits on next throws it
 const CANCEL = Symbol('cancel');
@@ -98,14 +95,11 @@ export class Tutorial {
    * the start screen; any other screen shown does the same): what is still playing stops at its next step.
    */
   start() {
-    this.ui.show(`
-      <div class="tut" id="tut">
-        <div class="graph-wrap" id="tut-map"></div>
-        <div class="tut-ui" id="tut-ui">
-          <button class="icon-btn tut-exit" id="tut-exit" aria-label="Leave tutorial">${I.exit}</button>
-          <i class="tsafe" aria-hidden="true"></i>
-        </div>
-      </div>`, () => {
+    this.ui.show(h('div', { class: 'tut', id: 'tut' },
+      h('div', { class: 'graph-wrap', id: 'tut-map' }),
+      h('div', { class: 'tut-ui', id: 'tut-ui' },
+        h('button', { class: 'icon-btn tut-exit', id: 'tut-exit', 'aria-label': 'Leave tutorial' }, uiIcon('exit')),
+        h('i', { class: 'tsafe', 'aria-hidden': 'true' }))), () => {
       const stage = new TutorialStage({ charge: this.charge });
       const onResize = () => stage.relayout();
       window.addEventListener('resize', onResize);
@@ -277,15 +271,10 @@ class TutorialStage {
   /* speech bubble: anchored to a map point or an element; the text types itself */
   async say(anchor: () => Anchor, dir: 'up' | 'down', parts: BubbleText,
     { next = true, room = false, clear = null, align = 'center' }: { next?: boolean; room?: boolean | 'up'; clear?: TutNode | null; align?: 'center' | 'start' } = {}): Promise<Bubble> {
-    const b = document.createElement('div');
-    b.className = `tbub ${dir}`;
-    b.setAttribute('role', 'status');
-    const html = parts.map((p) => {
-      if (typeof p === 'string') return [...p].map((ch) => `<span class="ch">${esc(ch)}</span>`).join('');
-      if (p.em) return `<b class="tem">${[...p.em].map((ch) => `<span class="ch">${esc(ch)}</span>`).join('')}</b>`;
-      return `<span class="ch tico">${shapeIcon(p.icon!)}</span>`;
-    }).join('');
-    b.innerHTML = `<p>${html}</p>${next ? `<button class="tbtn tnext">Next ${ICO.next}</button>` : ''}`;
+    const typed = (text: string) => [...text].map((ch) => h('span', { class: 'ch' }, ch)); // they type themselves
+    const b = h('div', { class: `tbub ${dir}`, role: 'status' },
+      h('p', null, parts.map((p) => typeof p === 'string' ? typed(p) : p.em ? h('b', { class: 'tem' }, typed(p.em)) : h('span', { class: 'ch tico' }, shapeIcon(p.icon!)))),
+      next && h('button', { class: 'tbtn tnext' }, 'Next ', uiIcon('next')));
     b.style.visibility = 'hidden';
     this.ui.appendChild(b);
     const where = () => {
@@ -374,7 +363,7 @@ class TutorialStage {
   /* ---------- buttons ---------- */
 
   /* a big action button at the bottom */
-  async action(label: string, ico: string, setup?: (btn: ActionButton) => void): Promise<ActionButton> {
+  async action(label: string, ico: Node, setup?: (btn: ActionButton) => void): Promise<ActionButton> {
     const { btn: b, rise } = actionButton(this.ui, label, ico), btn = b as ActionButton;
     btn.hit = this.clicked(btn); // a tap while it is still rising counts
     if (setup) setup(btn);
@@ -423,7 +412,7 @@ class TutorialStage {
     await this.wait(1300);
     b.dim();
     // held until full, INFECT turns into the glow; dropped on the laptop, the worm is in
-    const go = await this.action('INFECT', I.infect, (btn) => { btn.drop = this.aimAt(btn, lap); });
+    const go = await this.action('INFECT', uiIcon('infect'), (btn) => { btn.drop = this.aimAt(btn, lap); });
     const glow = await go.drop!;
     buzz(12);
     void b.close(); go.remove();
@@ -434,7 +423,7 @@ class TutorialStage {
     await this.unknownNeighbours();
     await this.wait(800);
     b = await this.say(this.atNode(lap), 'up', ['You infected your first computer! Do ', em('reconnaissance'), ' to find out more about the network.'], { next: false });
-    const disc = await this.action('DISCOVER NEW HOSTS', ICO.radar);
+    const disc = await this.action('DISCOVER NEW HOSTS', uiIcon('radar'));
     await disc.hit;
     buzz(10);
     void b.close(); void this.collapse(disc);
@@ -443,7 +432,7 @@ class TutorialStage {
 
     // which of them have the same hole?
     await this.wait(500);
-    const scanB = await this.action('SCAN HOSTS', ICO.scan);
+    const scanB = await this.action('SCAN HOSTS', uiIcon('scan'));
     b = await this.say(this.atEl(scanB, 'top'), 'up', ['Test whether the other devices have the same ', em('vulnerability'), '.'], { next: false });
     await scanB.hit;
     buzz(10);
@@ -481,23 +470,19 @@ class TutorialStage {
 
   /* the welcome card: one short page at a time */
   async welcome() {
-    const m = document.createElement('div');
-    m.className = 'tut-modal';
-    m.innerHTML = `<div class="tcard" role="dialog" aria-modal="true" aria-labelledby="tw-h">
-      <h1 id="tw-h">Welcome</h1>
-      <div class="tpage"><p></p></div>
-      <div class="tfoot"><span class="tdots">${WELCOME.map(() => '<i></i>').join('')}</span><button class="tbtn primary" id="tw-next">Next ${ICO.next}</button></div>
-    </div>`;
+    const dots = WELCOME.map(() => h('i')), page = h('div', { class: 'tpage' }, h('p'));
+    const btn = h('button', { class: 'tbtn primary', id: 'tw-next' }, 'Next ', uiIcon('next'));
+    const card = h('div', { class: 'tcard', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tw-h' },
+      h('h1', { id: 'tw-h' }, 'Welcome'), page, h('div', { class: 'tfoot' }, h('span', { class: 'tdots' }, dots), btn));
+    const m = h('div', { class: 'tut-modal' }, card);
     this.ui.appendChild(m);
-    const card = m.querySelector('.tcard')!, page = m.querySelector('.tpage')!, btn = m.querySelector<HTMLButtonElement>('#tw-next')!, dots = [...m.querySelectorAll('.tdots i')];
     m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduceMotion ? 1 : 320 });
     card.animate([{ opacity: 0, transform: 'translateY(30px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: reduceMotion ? 1 : 620, easing: SPRING });
     for (let i = 0; i < WELCOME.length; i++) {
-      const p = document.createElement('p');
-      p.innerHTML = WELCOME[i].split(' ').map((w, j) => `<span class="tw" style="--i:${j}">${esc(w)}</span>`).join(' ');
+      const p = h('p', null, WELCOME[i].split(' ').map((w, j) => [j > 0 && ' ', h('span', { class: 'tw', style: `--i:${j}` }, w)]));
       page.replaceChildren(p);
       dots.forEach((d, j) => { d.classList.toggle('on', j <= i); d.classList.toggle('cur', j === i); });
-      btn.innerHTML = i === WELCOME.length - 1 ? `Start ${ICO.next}` : `Next ${ICO.next}`;
+      btn.replaceChildren(i === WELCOME.length - 1 ? 'Start ' : 'Next ', uiIcon('next'));
       btn.focus({ preventScroll: true });
       // the words fade in one after another: a tap outside the card shows them all
       const words = () => (p.getAnimations ? p.getAnimations({ subtree: true }).filter((a) => a.playState !== 'finished') : []);
@@ -522,9 +507,7 @@ class TutorialStage {
 
   /* the vulnerability bar slides in; the laptop shows the hole */
   async vulnBar() {
-    const bar = document.createElement('div');
-    bar.className = 'tut-vulns';
-    bar.innerHTML = `<span class="lbl">Vulnerabilities</span><span class="tv"><i class="tv-pip" style="--c:${HOLE}"></i>Floodgate</span>`;
+    const bar = h('div', { class: 'tut-vulns' }, h('span', { class: 'lbl' }, 'Vulnerabilities'), h('span', { class: 'tv' }, h('i', { class: 'tv-pip', style: `--c:${HOLE}` }), 'Floodgate'));
     this.ui.appendChild(bar);
     await bar.animate([{ transform: 'translate(-50%, -140%)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING }).finished;
     bar.querySelector('.tv-pip')!.classList.add('ping');
@@ -859,12 +842,10 @@ class ComputeBar {
 
   /** @param ui the layer it goes in */
   constructor(ui: HTMLElement) {
-    this.el = document.createElement('div');
-    this.el.className = 'tut-cu';
-    this.el.innerHTML = `<span class="ico">${I.bolt}</span><b>0</b><span class="track"><i></i></span>`;
+    this.num = h('b', null, '0');
+    this.fill = h('i');
+    this.el = h('div', { class: 'tut-cu' }, h('span', { class: 'ico' }, uiIcon('bolt')), this.num, h('span', { class: 'track' }, this.fill));
     ui.appendChild(this.el);
-    this.num = this.el.querySelector('b')!;
-    this.fill = this.el.querySelector<HTMLElement>('.track i')!;
     this.value = 0;
   }
 

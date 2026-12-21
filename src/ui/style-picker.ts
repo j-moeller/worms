@@ -1,5 +1,7 @@
 /* ---------- styles: the colour plans (css/styles/), picked at the bottom right ---------- */
-import { $, esc, on, I } from '../kit.ts';
+import { on } from '../kit.ts';
+import { h } from '../dom.ts';
+import { icon } from '../icons.ts';
 
 /** The plans' stylesheets: files beside the page, or, in the single-file build (scripts/build.ts), data: URLs the
  * build puts in through the constant WORMLAB_PLANS. */
@@ -41,11 +43,10 @@ export class StylePicker {
   /** the picker: a button at the bottom right that opens the list of plans */
   mount() {
     document.documentElement.dataset.style = this.now;
-    const el = (this.el = document.createElement('div'));
-    el.className = 'style-pick';
-    el.innerHTML = `<div class="sp-menu" role="menu" aria-label="Style" hidden>${STYLES.map(([id, k, name]) => `<button role="menuitemradio" data-style="${id}" aria-checked="${id === this.now}"><b>${k}</b>${esc(name)}</button>`).join('')}</div>
-      <button class="sp-btn" aria-label="Style" aria-haspopup="menu" aria-expanded="false">${I.palette}</button>`;
-    const menu = (this.menu = $('.sp-menu', el)), btn = (this.btn = $('.sp-btn', el));
+    const menu = (this.menu = h('div', { class: 'sp-menu', role: 'menu', 'aria-label': 'Style', hidden: true },
+      STYLES.map(([id, k, name]) => h('button', { role: 'menuitemradio', 'data-style': id, 'aria-checked': String(id === this.now) }, h('b', null, k), name))));
+    const btn = (this.btn = h('button', { class: 'sp-btn', 'aria-label': 'Style', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon('palette')));
+    const el = (this.el = h('div', { class: 'style-pick' }, menu, btn));
     btn.onclick = () => this.toggle(menu.hidden as boolean);
     on(el, '[data-style]', 'click', (b) => this.set(b.dataset.style!));
     document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !el.contains(e.target as Node)) this.toggle(false); }, true);

@@ -2,7 +2,7 @@
  * A teaching card shows when the engine has one and the modes allow cards (only while playing); it is the teach
  * mode while it is open (the game waits). The leave dialog opens when leaving is asked (leave:asked) and posts
  * 'leave' or 'closeMenu'. */
-import { $, esc } from '../kit.ts';
+import { h } from '../dom.ts';
 import type { Card } from '../sim.js'; // a teaching card, as the engine has it (sim.cards)
 import type { Bus } from './core/bus.ts';
 import type { GameState } from './state.ts';
@@ -43,12 +43,10 @@ export class Dialogs {
     this.modes.enter('teach', { card: cd.id });
     const seen = this.ui.progress.cards;
     if (!seen.includes(cd.id)) seen.push(cd.id);
-    const el = document.createElement('div');
+    const btn = h('button', { class: 'btn primary' }, 'Got it');
+    const el = h('div', { class: 'teach' }, h('div', { class: 'inner', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'k' }, 'LEARN'), h('h3', null, cd.title), h('p', null, cd.body), btn));
     this.card = el;
-    el.className = 'teach';
-    el.innerHTML = `<div class="inner" role="dialog" aria-modal="true"><div class="k">LEARN</div><h3>${esc(cd.title)}</h3><p>${esc(cd.body)}</p><button class="btn primary">Got it</button></div>`;
     document.body.appendChild(el);
-    const btn = $('button', el);
     btn.focus();
     const close = () => { el.remove(); if (this.card === el) this.card = null; this.modes.leave('teach'); };
     btn.onclick = close;
@@ -58,9 +56,10 @@ export class Dialogs {
   /* the leave dialog */
   askLeave(): void {
     const ui = this.ui, bus = this.bus;
-    const el = ui.openDrawer(ui.drawerHead('Leave this level?') + `<div class="dbody"><p class="muted">The round ends now. Compute you earned so far still counts.</p>
-        <div class="row"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="really">Leave</button></div></div>`, null, () => bus.post('closeMenu'));
-    $('#really', el).onclick = () => { ui.closeDrawer(true); bus.post('leave'); };
+    const really = h('button', { class: 'btn primary', id: 'really' }, 'Leave');
+    ui.openDrawer([ui.drawerHead('Leave this level?'), h('div', { class: 'dbody' }, h('p', { class: 'muted' }, 'The round ends now. Compute you earned so far still counts.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', 'data-close': true }, 'Keep playing'), really))], null, () => bus.post('closeMenu'));
+    really.onclick = () => { ui.closeDrawer(true); bus.post('leave'); };
   }
 
   dispose(): void { if (this.card) { this.card.remove(); this.card = null; } }

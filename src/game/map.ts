@@ -3,7 +3,9 @@
  * MapSurface draws a layout and answers the geometry; the tutorial draws its own small network with it.
  * MapView, the game's part, lays the level's network out for the stage's shape (mount): a new layout says
  * 'map:mounted', a size that keeps the layout says 'map:resized'. Nothing here changes the state. */
-import { $, esc } from '../kit.ts';
+import { $ } from '../kit.ts';
+import { svgEl } from '../dom.ts';
+import type { Attrs, Kid } from '../dom.ts';
 import { Graph, shapeOf } from '../graph.ts';
 import type { GraphNode } from '../graph.ts';
 import type { NodeId, Parts, Scenario } from '../types.ts';
@@ -11,9 +13,9 @@ import type { GameState } from './state.ts';
 import type { Bus } from './core/bus.ts';
 
 /* the compute ring: three segments from the top, clockwise; Low lights one, Medium two, High all three */
-function ringSegs(R: number): string {
+function ringSegs(R: number): SVGCircleElement[] {
   const C = 2 * Math.PI * R, gap = 8, L = C / 3 - gap, off = (gap / 2 / C) * 360;
-  return [0, 1, 2].map((i) => `<circle class="cseg s${i}" r="${R.toFixed(1)}" transform="rotate(${(-90 + i * 120 + off).toFixed(1)})" stroke-dasharray="${L.toFixed(1)} ${C.toFixed(1)}"/>`).join('');
+  return [0, 1, 2].map((i) => svgEl('circle', { class: `cseg s${i}`, r: R.toFixed(1), transform: `rotate(${(-90 + i * 120 + off).toFixed(1)})`, 'stroke-dasharray': `${L.toFixed(1)} ${C.toFixed(1)}` }));
 }
 
 /* graph space for a stage of w × h pixels: bigger networks get more room */
@@ -26,55 +28,63 @@ function layoutFor(scn: Scenario, w: number, h: number): Graph {
   return Graph.build(scn, { W, H });
 }
 
+const BRAIN = 'M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1';
+/* a badge on a machine (what it is or what happens to it): a disc of radius r at x, y with its mark */
+const badge = (cls: string, x: number, y: number, mark: Attrs, r = 7) =>
+  svgEl('g', { class: `badge ${cls}`, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` }, svgEl('circle', { r }), svgEl('path', mark));
+
 /* One machine. pose: the whole machine but its name tag and badges, for effects that move it as one (a drop, a pop,
  * a flip); press and land: the press and the landing squash. focusable: a button the keyboard reaches. */
-function nodeSvg(gn: GraphNode, focusable: boolean): string {
-  const sh = shapeOf(gn.icon);
+function nodeSvg(gn: GraphNode, focusable: boolean): SVGGElement {
+  const sh = shapeOf(gn.icon), k = sh.r * 0.85;
   const R = sh.r + MapSurface.ARC_GAP;
-  return `<g class="nd clean" data-node="${esc(gn.id)}" transform="translate(${gn.x.toFixed(1)} ${gn.y.toFixed(1)})"${focusable ? ` role="button" tabindex="0" aria-label="${esc(gn.id)}"` : ''}>
-        <circle class="hit" r="${(R + 10).toFixed(1)}"/>
-        <circle class="sel-ring" r="${(R + 5).toFixed(1)}"/>
-        <g class="pose">
-        <g class="press"><g class="land">
-        <circle class="arc-track" r="${R.toFixed(1)}"/>
-        ${ringSegs(R)}
-        <g class="icon" transform="scale(${sh.scale})">
-          <path class="body" d="${sh.sil}"/>
-          <rect class="fill" clip-path="url(#clip-${gn.icon})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0" data-top="${sh.top}" data-bottom="${sh.bottom}"/>
-          <path class="outline" d="${sh.line}"/>
-          <path class="detail" d="${sh.detail}"/>
-        </g>
-        </g></g>
-        <circle class="fog-ring" r="15"/>
-        <text class="unknown-mark" y="5">?</text>
-        <g class="cves"></g>
-        </g>
-        <text class="nlabel" x="${gn.label.dx.toFixed(1)}" y="${gn.label.dy.toFixed(1)}" text-anchor="${gn.label.anchor}">${esc(gn.id)}</text>
-        <g class="badge wat" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z"/></g>
-        <g class="badge brn" transform="translate(${(sh.r * 0.85 + 15).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path transform="translate(-4.8 -4.6) scale(.4)" d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
-        <g class="badge det" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0-3.5v3.6M0 2.6v.4"/></g>
-        <g class="badge low" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle r="7"/><path transform="translate(-5.4 -5.4) scale(.45)" d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></g>
-        <g class="badge adm" transform="translate(${(sh.r * 0.85).toFixed(1)} ${(sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M-4 3l-.8-5.2 2.6 1.9L0-4l2.2 3.7 2.6-1.9L4 3z"/></g>
-        <g class="badge brd" transform="translate(${(-sh.r * 0.85).toFixed(1)} ${(-sh.r * 0.85).toFixed(1)})"><circle r="7"/><path d="M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4"/></g>
-        ${gn.isRouter ? `<g class="badge fwb" transform="translate(${(-sh.r * 0.95).toFixed(1)} ${(sh.r * 0.8).toFixed(1)})"><circle r="9"/><path d="M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z"/></g>` : ''}
-      </g>`;
+  return svgEl('g', { class: 'nd clean', 'data-node': gn.id, transform: `translate(${gn.x.toFixed(1)} ${gn.y.toFixed(1)})`, role: focusable && 'button', tabindex: focusable && 0, 'aria-label': focusable && gn.id },
+    svgEl('circle', { class: 'hit', r: (R + 10).toFixed(1) }),
+    svgEl('circle', { class: 'sel-ring', r: (R + 5).toFixed(1) }),
+    svgEl('g', { class: 'pose' },
+      svgEl('g', { class: 'press' }, svgEl('g', { class: 'land' },
+        svgEl('circle', { class: 'arc-track', r: R.toFixed(1) }),
+        ringSegs(R),
+        svgEl('g', { class: 'icon', transform: `scale(${sh.scale})` },
+          svgEl('path', { class: 'body', d: sh.sil }),
+          svgEl('rect', { class: 'fill', 'clip-path': `url(#clip-${gn.icon})`, x: -sh.ext, y: sh.bottom, width: 2 * sh.ext, height: 0, 'data-top': sh.top, 'data-bottom': sh.bottom }),
+          svgEl('path', { class: 'outline', d: sh.line }),
+          svgEl('path', { class: 'detail', d: sh.detail })))),
+      svgEl('circle', { class: 'fog-ring', r: 15 }),
+      svgEl('text', { class: 'unknown-mark', y: 5 }, '?'),
+      svgEl('g', { class: 'cves' })),
+    svgEl('text', { class: 'nlabel', x: gn.label.dx.toFixed(1), y: gn.label.dy.toFixed(1), 'text-anchor': gn.label.anchor }, gn.id),
+    badge('wat', k, -k, { d: 'M-4 0C-2.8-2.1-1.5-2.8 0-2.8S2.8-2.1 4 0C2.8 2.1 1.5 2.8 0 2.8S-2.8 2.1-4 0z' }),
+    badge('brn', k + 15, -k, { transform: 'translate(-4.8 -4.6) scale(.4)', d: BRAIN }),
+    badge('det', k, -k, { d: 'M0-3.5v3.6M0 2.6v.4' }),
+    badge('low', -k, k, { transform: 'translate(-5.4 -5.4) scale(.45)', d: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z' }),
+    badge('adm', k, k, { d: 'M-4 3l-.8-5.2 2.6 1.9L0-4l2.2 3.7 2.6-1.9L4 3z' }),
+    badge('brd', -k, -k, { d: 'M0 4V0M-2.8-3.2a4 4 0 000 5.4M2.8-3.2a4 4 0 010 5.4' }),
+    gn.isRouter && badge('fwb', -sh.r * 0.95, sh.r * 0.8, { d: 'M0-5.6l4.4 1.7v2.9c0 2.9-1.9 4.8-4.4 5.9-2.5-1.1-4.4-3-4.4-5.9v-2.9z' }, 9));
 }
 
-function graphSvg(graph: Graph, focusable: boolean): string {
+function graphSvg(graph: Graph, focusable: boolean): SVGSVGElement {
   const icons = [...new Set(graph.nodes.map((gn) => gn.icon))];
-  const clips = icons.map((k) => `<clipPath id="clip-${k}"><path d="${shapeOf(k).sil}"/></clipPath>`).join('');
+  const f = (v: number) => v.toFixed(1);
   const edges = graph.edges.map((e, i) => {
     const a = graph.byId[e.a], b = graph.byId[e.b];
-    return `<line class="edge ${e.type}" data-edge="${i}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`;
-  }).join('');
+    return svgEl('line', { class: `edge ${e.type}`, 'data-edge': i, x1: f(a.x), y1: f(a.y), x2: f(b.x), y2: f(b.y) });
+  });
   // network segments: dashed rounded boxes, the name on the top border
-  const segs = graph.boxes.map((b) => `<g class="seg" data-seg="${esc(b.seg)}"><rect class="seg-box" x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" rx="16"/>
-      <rect class="seg-tab" x="${(b.x + 12).toFixed(1)}" y="${(b.y - 7).toFixed(1)}" width="${b.lw.toFixed(1)}" height="14" rx="4"/>
-      <text class="seg-label" x="${(b.x + 18).toFixed(1)}" y="${(b.y + 4).toFixed(1)}">${esc(b.name)}</text></g>`).join('');
-  const nodes = graph.nodes.map((gn) => nodeSvg(gn, focusable)).join('');
-  return `<svg id="graph" class="graph" viewBox="0 0 ${graph.W} ${graph.H}" preserveAspectRatio="xMidYMid meet" aria-label="Network graph">
-      <defs>${clips}<radialGradient id="glowG"><stop offset="0" style="stop-color:var(--cap-light);stop-opacity:.9"/><stop offset=".5" style="stop-color:var(--cap);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--cap);stop-opacity:0"/></radialGradient></defs>
-      <g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="orders"></g><g id="gest"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
+  const segs = graph.boxes.map((b) => svgEl('g', { class: 'seg', 'data-seg': b.seg },
+    svgEl('rect', { class: 'seg-box', x: f(b.x), y: f(b.y), width: f(b.w), height: f(b.h), rx: 16 }),
+    svgEl('rect', { class: 'seg-tab', x: f(b.x + 12), y: f(b.y - 7), width: f(b.lw), height: 14, rx: 4 }),
+    svgEl('text', { class: 'seg-label', x: f(b.x + 18), y: f(b.y + 4) }, b.name)));
+  const g = (at: Attrs, ...kids: Kid[]) => svgEl('g', at, ...kids);
+  return svgEl('svg', { id: 'graph', class: 'graph', viewBox: `0 0 ${graph.W} ${graph.H}`, preserveAspectRatio: 'xMidYMid meet', 'aria-label': 'Network graph' },
+    svgEl('defs', null,
+      icons.map((k) => svgEl('clipPath', { id: `clip-${k}` }, svgEl('path', { d: shapeOf(k).sil }))),
+      svgEl('radialGradient', { id: 'glowG' },
+        svgEl('stop', { offset: 0, style: 'stop-color:var(--cap-light);stop-opacity:.9' }),
+        svgEl('stop', { offset: '.5', style: 'stop-color:var(--cap);stop-opacity:.42' }),
+        svgEl('stop', { offset: 1, style: 'stop-color:var(--cap);stop-opacity:0' }))),
+    g({ class: 'segs' }, segs), g({ class: 'edges' }, edges), g({ id: 'comm' }), g({ id: 'orders' }), g({ id: 'gest' }),
+    g({ class: 'nodes' }, graph.nodes.map((gn) => nodeSvg(gn, focusable))), g({ id: 'fx' }), g({ id: 'bubbles' }), g({ id: 'pops' }));
 }
 
 /**
@@ -103,10 +113,11 @@ export class MapSurface {
    * @param focusable whether the machines are buttons the keyboard reaches
    */
   draw(wrap: Element, graph: Graph, { focusable = true }: { focusable?: boolean } = {}): SVGSVGElement {
-    wrap.innerHTML = graphSvg(graph, focusable);
+    const svg = graphSvg(graph, focusable);
+    wrap.replaceChildren(svg);
     this.graph = graph;
     this.paths = {};
-    return (this.svg = wrap.querySelector('svg')!);
+    return (this.svg = svg);
   }
 
   /** the svg, while it is on the page */

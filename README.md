@@ -27,7 +27,9 @@ For now, progress is kept in memory only: reloading the page starts from scratch
 | `src/data.ts` | Catalog (software, node types, vulnerabilities, skills), tunables (§11), scenarios and the six levels |
 | `src/sim.js` | Simulation engine (`Sim`, §7, §8), no DOM: also runs in Node, e.g. for balancing. The one JavaScript file; its types are declared in `src/sim.d.ts` |
 | `src/graph.ts` | Network graph (`Graph`): machine kinds and shapes, edges (each machine to its segment's router), force layout fitted to the screen's shape, label placement. No DOM |
-| `src/kit.ts` | Shared helpers for every screen: DOM, easing, tweens, icons |
+| `src/dom.ts` | Builds the page in code: `h` (an HTML element), `svgEl` (an SVG element), with attributes and children; text is always text. No HTML strings anywhere (see *Building the page* in `docs/ARCHITECTURE.md`) |
+| `src/icons.ts` | The icons, kept as data and built as SVG elements (`icon`, `skIcon`, `shapeIcon`, …) |
+| `src/kit.ts` | Shared helpers for every screen: DOM lookups and writes, easing, tweens, the action button |
 | `src/charge.ts` | The INFECT button (`ChargeDrag`: hold to fill, drag the glow), used by the level start and the tutorial |
 | `src/ui/` | Screens outside a level (`Ui`: start, levels, skills, debrief, drawers), progress (`Progress`), the style picker |
 | `src/game/`, `src/game/tracks/` | A level: the launcher (`Games`), the game screen, one part per file, and its animation tracks (see *Game screen* below) |
@@ -75,7 +77,7 @@ Each part is a class with a `static key` (the name it is built under) and `stati
 | `opening.ts` | `opening` (`Opening`) | state, bus, map, charge | The INFECT opening, then posts `begin` (not in a replay: the recording begins the game) |
 | `haptics.ts` | `haptics` (`Haptics`) | bus, buzz | Vibration, from events only |
 | `loop.ts` | `loop` (`Loop`) | state, bus, clock, gesture, traffic, watch, dialogs, render, anim | The frame |
-| `screen.ts` | | | The game screen (`GameScreen`): puts up the markup, wires the buttons (each only posts a command), starts the loop and the opening; at `level:over` the launcher keeps the recording and shows the debrief |
+| `screen.ts` | | | The game screen (`GameScreen`): builds its elements, wires the buttons (each only posts a command), starts the loop and the opening; at `level:over` the launcher keeps the recording and shows the debrief |
 
 **Modes.** What the screen is in is a stack: `play` at the bottom, then `opening`, `replay`, `teach`, `mutate`, `leave`, `inside`, `zoom` while they last. Each mode is a row of settings in `modes.ts`:
 

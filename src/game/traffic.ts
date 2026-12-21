@@ -3,7 +3,8 @@
  * firewall is strict, traffic that would cross segments stops at the router with a blue flash. Lines in use are
  * tinted (lit(a, b); also the only cue when motion is reduced). Stepped with the frame while the game runs. A new
  * layout drops the packets on the old one. */
-import { $, reduceMotion, SVGNS } from '../kit.ts';
+import { $, reduceMotion } from '../kit.ts';
+import { SVGNS } from '../dom.ts';
 import { shapeOf } from '../graph.ts';
 import type { NodeId, Parts } from '../types.ts';
 import type { GameState } from './state.ts';

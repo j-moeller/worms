@@ -1,9 +1,13 @@
 /* Drawers slide in from the right (menus, confirmations). One at a time: opening one closes the last. A tap on
  * the scrim around it, or on anything marked data-close in it, closes it. */
-import { on, I } from '../kit.ts';
+import { on } from '../kit.ts';
+import { h } from '../dom.ts';
+import type { Kid } from '../dom.ts';
+import { icon } from '../icons.ts';
 
-/** a drawer's header: its title, extra markup, and the close button */
-export const drawerHead = (title: string, extra = ''): string => `<div class="dhead"><h2>${title}</h2>${extra}<button class="icon-btn" data-close aria-label="Close">${I.close}</button></div>`;
+/** a drawer's header: its title, anything extra, and the close button */
+export const drawerHead = (title: string, extra?: Kid): HTMLDivElement =>
+  h('div', { class: 'dhead' }, h('h2', null, title), extra, h('button', { class: 'icon-btn', 'data-close': true, 'aria-label': 'Close' }, icon('close')));
 
 export class Drawer {
   /** the open drawer (its scrim) */
@@ -20,13 +24,11 @@ export class Drawer {
   /** a drawer is open */
   get isOpen() { return !!this.el; }
 
-  /** Opens a drawer with html in it; bind(el) wires it. onClose: called when it closes (not when silently). */
-  open(html: string, bind?: ((el: HTMLElement) => void) | null, onClose?: () => void): HTMLElement {
+  /** Opens a drawer with content in it; bind(el) wires it. onClose: called when it closes (not when silently). */
+  open(content: Kid, bind?: ((el: HTMLElement) => void) | null, onClose?: () => void): HTMLElement {
     this.close(true);
     this.onClose = onClose || null;
-    const drawer = (this.el = document.createElement('div'));
-    drawer.className = 'scrim';
-    drawer.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true">${html}</aside>`;
+    const drawer = (this.el = h('div', { class: 'scrim' }, h('aside', { class: 'drawer', role: 'dialog', 'aria-modal': 'true' }, content)));
     drawer.addEventListener('click', (e) => { if (e.target === this.el) this.close(); });
     document.body.appendChild(drawer);
     on(drawer, '[data-close]', 'click', () => this.close());

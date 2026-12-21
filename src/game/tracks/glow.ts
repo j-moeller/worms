@@ -3,7 +3,8 @@
  * to the copy, lines to the copies picked. The game's GlowTrack drives it from the gesture in progress; it fades out
  * after the gesture, and a copy the map zooms into (the zoom mode) keeps its glow. The tutorial's swipe drives its
  * own GlowView. */
-import { setA, pulse, svgEl } from '../../kit.ts';
+import { setA, pulse } from '../../kit.ts';
+import { svgEl } from '../../dom.ts';
 import { Track } from './track.ts';
 
 interface Pt { x: number; y: number }

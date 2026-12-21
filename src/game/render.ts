@@ -5,7 +5,10 @@
  * only written where it shows something else (setText, setAttr, setStyle; keys for the larger pieces). It hears when a finger is on the strip or the panel (panel:touch) and when the map is
  * laid out again (map:mounted).
  * Movement is anim.ts, one-shot effects fx.ts. */
-import { $, esc, fmt, fmt1, reduceMotion, now, SVGNS, I, boltIco, shapeIcon, heatColor, setText, setAttr, setStyle } from '../kit.ts';
+import { $, fmt, fmt1, reduceMotion, now, heatColor, setText, setAttr, setStyle } from '../kit.ts';
+import { h, svgEl, fill } from '../dom.ts';
+import type { Kid } from '../dom.ts';
+import { icon, boltIco, shapeIcon } from '../icons.ts';
 import { STAGE_NAMES, CVE_STAGES } from '../data.ts';
 import { shapeOf } from '../graph.ts';
 import type { GraphNode } from '../graph.ts';
@@ -40,7 +43,7 @@ export class Renderer {
   goalShown = false;
   /** the prompt bubbles, by copy */
   bubbles: Record<NodeId, Bubble> = {};
-  panelKey = ''; // the markup the strip or the panel shows
+  panelKey: HTMLElement | null = null; // what the strip or the panel shows (a copy, to compare with)
   panelAt = 0; // when it was last built
   panelSig = ''; // what it is for: 'node:id:setting', 'defense::' …
   panelTouch = false; // a finger is on it
@@ -103,7 +106,8 @@ export class Renderer {
     const key = rows.map((r) => r.name).join('|');
     if (el.dataset.key !== key) {
       el.dataset.key = key;
-      el.innerHTML = rows.map((r) => `<div class="strand" data-strand="${esc(r.name)}" role="button" tabindex="0" aria-label="Show the copies of strand ${esc(r.name)}"><span class="sn">${esc(r.name)}</span><div class="track"><i></i></div><b>${I.worm}<span class="sc"></span></b></div>`).join('');
+      fill(el, rows.map((r) => h('div', { class: 'strand', 'data-strand': r.name, role: 'button', tabindex: 0, 'aria-label': `Show the copies of strand ${r.name}` },
+        h('span', { class: 'sn' }, r.name), h('div', { class: 'track' }, h('i')), h('b', null, icon('worm'), h('span', { class: 'sc' })))));
     }
     rows.forEach((r, i) => {
       const row = el.children[i];
@@ -133,17 +137,17 @@ export class Renderer {
     return `var(--hole${k}, ${Renderer.CVE_COLORS[k]})`;
   }
   /** patched: truthy when patched */
-  pip(vid: string, patched?: boolean | number): string { return `<i class="pip${patched ? ' patched' : ''}" style="--c:${this.cveColor(vid)}" aria-hidden="true"></i>`; }
+  pip(vid: string, patched?: boolean | number): HTMLElement { return h('i', { class: `pip${patched ? ' patched' : ''}`, style: `--c:${this.cveColor(vid)}`, 'aria-hidden': 'true' }); }
   // holes the worm knows on this machine: [vid, patched], open ones first
   holesOn(sim: Sim, n: Machine, known: Set<string>): Hole[] {
     return [...known].filter((vid) => n.stack.includes(sim.vulns[vid].software))
       .map((vid): Hole => [vid, n.patched.has(vid)]).sort((a, b) => Number(a[1]) - Number(b[1]) || this.cveIdx[a[0]] - this.cveIdx[b[0]]);
   }
-  pipsSvg(gn: GraphNode, holes: Hole[]): string {
+  pipsSvg(gn: GraphNode, holes: Hole[]): SVGCircleElement[] {
     return holes.map(([vid, patched], i) => {
       const p = this.map.holeAt(gn, i);
-      return `<circle class="cpip${patched ? ' patched' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.6" style="--c:${this.cveColor(vid)}"/>`;
-    }).join('');
+      return svgEl('circle', { class: `cpip${patched ? ' patched' : ''}`, cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: 3.6, style: `--c:${this.cveColor(vid)}` });
+    });
   }
   renderCves(sim: Sim, known: Set<string>): void {
     for (const v of known) this.cveColor(v);
@@ -160,10 +164,10 @@ export class Renderer {
     if (key === this.cveKey) return;
     this.cveKey = key;
     const el = $('#cves');
-    el.innerHTML = rows.map((r) => {
-      const gone = !r.open && r.patched;
-      return `<span class="cl${gone ? ' gone' : ''}" title="${esc(sim.vulns[r.vid].name)}: ${r.open} machine${r.open === 1 ? '' : 's'} open · ${r.patched} patched">${this.pip(r.vid, gone)}${esc(sim.vulns[r.vid].name)}<b>${r.open}</b></span>`;
-    }).join('');
+    fill(el, rows.map((r) => {
+      const gone = !r.open && r.patched, name = sim.vulns[r.vid].name;
+      return h('span', { class: `cl${gone ? ' gone' : ''}`, title: `${name}: ${r.open} machine${r.open === 1 ? '' : 's'} open · ${r.patched} patched` }, this.pip(r.vid, gone), name, h('b', null, r.open));
+    }));
     $('.legend').classList.toggle('has-cves', rows.length > 0);
   }
 
@@ -190,13 +194,13 @@ export class Renderer {
       const frac = st === 'captured' ? s / 100 : 0;
       const rect = g.querySelector('.fill') as SVGRectElement;
       const top = +rect.dataset.top!, bottom = +rect.dataset.bottom!;
-      const h = (bottom - top + 2) * frac;
-      setAttr(rect, 'y', (bottom + 1 - h).toFixed(1));
-      setAttr(rect, 'height', h.toFixed(1));
+      const fh = (bottom - top + 2) * frac;
+      setAttr(rect, 'y', (bottom + 1 - fh).toFixed(1));
+      setAttr(rect, 'height', fh.toFixed(1));
       // attack vectors: holes the worm knows on machines it has not taken yet
       const holes = st === 'clean' && known && q.scanned(n) ? this.holesOn(sim, n, known) : [];
-      const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();
-      if (g.dataset.holes !== hk) { g.dataset.holes = hk; g.querySelector('.cves')!.innerHTML = this.pipsSvg(map.graph!.byId[n.id], holes); }
+      const hk = holes.map((x) => x[0] + (x[1] ? '-' : '+')).join();
+      if (g.dataset.holes !== hk) { g.dataset.holes = hk; g.querySelector('.cves')!.replaceChildren(...this.pipsSvg(map.graph!.byId[n.id], holes)); }
     }
     // edges: red where both ends run the worm, faded towards unknown machines; lit while packets pass
     for (const line of document.querySelectorAll<SVGLineElement>('#graph [data-edge]')) {
@@ -217,11 +221,12 @@ export class Renderer {
     const key = list.map(([src, o]) => `${src}>${o.target}${o.stalled ? '-' : ''}`).join('|');
     if (layer.dataset.k === key) return;
     layer.dataset.k = key;
-    layer.innerHTML = list.map(([src, o]) => {
+    fill(layer, list.map(([src, o]) => {
       const a = map.graph!.byId[src], t = map.graph!.byId[o.target], R = map.ringR(t) + 5;
-      return `<g class="order${o.stalled ? ' stalled' : ''}" data-order="${src}"><line class="ord" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}"/>
-          <circle class="ord-t" cx="${t.x.toFixed(1)}" cy="${t.y.toFixed(1)}" r="${R.toFixed(1)}"/></g>`;
-    }).join('');
+      return svgEl('g', { class: `order${o.stalled ? ' stalled' : ''}`, 'data-order': src },
+        svgEl('line', { class: 'ord', x1: a.x.toFixed(1), y1: a.y.toFixed(1), x2: t.x.toFixed(1), y2: t.y.toFixed(1) }),
+        svgEl('circle', { class: 'ord-t', cx: t.x.toFixed(1), cy: t.y.toFixed(1), r: R.toFixed(1) }));
+    }));
   }
 
   /* ---------- prompt bubbles: one next to every copy that waits for you ---------- */
@@ -248,16 +253,11 @@ export class Renderer {
         const spot = this.bubbleSpot(gn);
         this.bubbles[id] = Object.assign(spot, { born: t });
         const { bx, by, tail } = spot;
-        const g = document.createElementNS(SVGNS, 'g');
-        g.setAttribute('class', 'bubble' + (reduceMotion ? ' still' : ''));
-        g.setAttribute('data-bubble', id);
-        g.setAttribute('role', 'button');
-        g.setAttribute('tabindex', '0');
-        g.setAttribute('aria-label', `${id} waits for a prompt`);
-        g.innerHTML = `<path class="tail" d="${tail}"/><circle class="bub" cx="${bx}" cy="${by}" r="16"/>
-            <g transform="translate(${bx - 7.2} ${by - 7.2}) scale(.6)" fill="none" stroke="#D58CFF" stroke-width="2.6" stroke-linecap="round"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1"/></g>
-            <circle class="hit" cx="${bx}" cy="${by}" r="24"/>`;
-        layer.appendChild(g);
+        layer.appendChild(svgEl('g', { class: 'bubble' + (reduceMotion ? ' still' : ''), 'data-bubble': id, role: 'button', tabindex: 0, 'aria-label': `${id} waits for a prompt` },
+          svgEl('path', { class: 'tail', d: tail }), svgEl('circle', { class: 'bub', cx: bx, cy: by, r: 16 }),
+          svgEl('g', { transform: `translate(${bx - 7.2} ${by - 7.2}) scale(.6)`, fill: 'none', stroke: '#D58CFF', 'stroke-width': 2.6, 'stroke-linecap': 'round' },
+            svgEl('path', { d: 'M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1' })),
+          svgEl('circle', { class: 'hit', cx: bx, cy: by, r: 24 })));
       }
       const el = layer.querySelector(`[data-bubble="${id}"]`);
       if (el) el.classList.toggle('open', open === id);
@@ -304,56 +304,60 @@ export class Renderer {
       const was = this.panelSig.split(':')[0];
       if (was !== mode) { // opened, closed or swapped
         panel.hidden = mode !== 'defense'; strip.hidden = mode !== 'node';
-        if (mode !== 'defense') panel.innerHTML = '';
-        if (mode !== 'node') strip.innerHTML = '';
+        if (mode !== 'defense') panel.replaceChildren();
+        if (mode !== 'node') strip.replaceChildren();
         gm.classList.toggle('with-panel', mode === 'defense');
         gm.classList.toggle('with-strip', mode === 'node');
       }
-      this.panelSig = sig; this.panelKey = '';
+      this.panelSig = sig; this.panelKey = null;
     }
     if (!mode || (!changed && (this.panelTouch || performance.now() - this.panelAt < 250))) return;
     this.panelAt = performance.now();
-    const html = mode === 'node' ? this.nodeStrip(sim, sim.nodes[id!]) : this.defensePanel(sim);
-    if (html === this.panelKey) return;
-    this.panelKey = html;
+    const box = h('div', null, mode === 'node' ? this.nodeStrip(sim, sim.nodes[id!]) : this.defensePanel(sim));
+    if (this.panelKey && box.isEqualNode(this.panelKey)) return; // the same as last time
+    this.panelKey = box.cloneNode(true) as HTMLElement;
     const el = mode === 'node' ? strip : panel;
     const f = (document.activeElement && el.contains(document.activeElement) ? document.activeElement : null) as HTMLElement | null;
     const fsel = f && (f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.hasAttribute('data-pclose') ? '[data-pclose]' : null);
-    el.innerHTML = html;
+    el.replaceChildren(...box.childNodes);
     if (fsel) { const g = $(fsel, el); if (g) g.focus(); }
   }
 
   /* a selected copy: name and type with its cluster, compute power with the cluster's setting, suspicion.
    * A classic worm's setting is locked at High: it cannot throttle itself. */
-  nodeStrip(sim: Sim, n: Machine): string {
+  nodeStrip(sim: Sim, n: Machine): Kid {
     const { state } = this;
     const gn = this.map.graph!.byId[n.id];
     const c = state.isAI ? sim.clusterFor(n) : null;
     const used = sim.usedCU(n), frac = n.cu > 0 ? Math.min(1, used / n.cu) : 0;
     const size = c ? sim.clusterNodes(c).length : 0;
-    const info = c ? `${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU${n.strand ? ' · ' + esc(n.strand) : ''}` : n.strand ? esc(n.strand) : '';
+    const info = c ? `${size} cop${size === 1 ? 'y' : 'ies'} · ${sim.capacity(c)} CU${n.strand ? ' · ' + n.strand : ''}` : n.strand || '';
     const current = c ? c.setting : 'high';
-    const ctl = `<div class="seg-ctl ${state.isAI ? '' : 'locked'}" role="group" aria-label="Compute power">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, label]) =>
-      `<button data-set="${k}" data-for="${n.id}" aria-pressed="${current === k}" ${state.isAI ? '' : 'disabled'}>${label}</button>`).join('')}</div>`;
-    return `<div class="s-id">${shapeIcon(gn.icon, 'cap', 22)}<span class="pname"><span class="mono">${esc(n.id)}</span><small>${esc(n.t.name)}${info ? ` · <span class="mono">${info}</span>` : ''}</small></span></div>
-        <div class="meter"><div class="mrow"><span>${boltIco()} Compute power</span><span class="mono">${fmt1(used)} of ${n.cu} CU</span></div><div class="bar cu"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>
-        ${ctl}
-        <div class="meter"><div class="mrow"><span>Suspicion</span><span class="mono">${Math.floor(n.heat)} %</span></div><div class="bar${n.heat >= 66 ? ' sus-hi' : ''}"><i style="width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}"></i></div></div>`;
+    const ctl = h('div', { class: `seg-ctl ${state.isAI ? '' : 'locked'}`, role: 'group', 'aria-label': 'Compute power' }, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, label]) =>
+      h('button', { 'data-set': k, 'data-for': n.id, 'aria-pressed': String(current === k), disabled: !state.isAI }, label)));
+    const meter = (label: Kid, value: string, bar: HTMLElement) => h('div', { class: 'meter' }, h('div', { class: 'mrow' }, h('span', null, label), h('span', { class: 'mono' }, value)), bar);
+    return [
+      h('div', { class: 's-id' }, shapeIcon(gn.icon, 'cap', 22), h('span', { class: 'pname' }, h('span', { class: 'mono' }, n.id), h('small', null, n.t.name, info && [' · ', h('span', { class: 'mono' }, info)]))),
+      meter([boltIco(), ' Compute power'], `${fmt1(used)} of ${n.cu} CU`, h('div', { class: 'bar cu' }, h('i', { style: `width:${(frac * 100).toFixed(0)}%` }))),
+      ctl,
+      meter('Suspicion', `${Math.floor(n.heat)} %`, h('div', { class: `bar${n.heat >= 66 ? ' sus-hi' : ''}` }, h('i', { style: `width:${n.heat.toFixed(0)}%;background:${heatColor(n.heat)}` })))];
   }
 
-  defensePanel(sim: Sim): string {
+  defensePanel(sim: Sim): Kid {
     const d = sim.def;
     const cms = sim.activeCMs();
     const timers = Object.values(sim.timers);
-    return `<div class="phead"><h3>Defenders</h3><button class="icon-btn" data-pclose aria-label="Close">${I.close}</button></div>
-        <p><span class="state-chip s${d.stage}">${esc(sim.stageName())}</span></p>
-        ${cms.length ? `<div class="small muted">Countermeasures</div><div class="stack">${cms.map((c) => `<span class="chip ice-chip">${esc(c)}</span>`).join('')}</div>` : ''}
-        <div class="small muted">Vulnerabilities in use</div>
-        ${timers.length ? timers.map((t) => {
-          const v = sim.vulns[t.vuln];
-          return `<div class="cve"><b>${t.vuln in this.cveIdx ? this.pip(t.vuln) : ''}${esc(v.name)}</b><div class="steps">${[1, 2, 3, 4, 5, 6].map((k) => `<i class="${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}"></i>`).join('')}</div>
-            <span class="st">${t.stage === 0 ? 'unknown to the defenders' : v.origin === 'nDay' ? 'public n-day, patch exists' : esc(CVE_STAGES[t.stage])}</span></div>`;
-        }).join('') : '<p class="small muted">None yet.</p>'}`;
+    return [
+      h('div', { class: 'phead' }, h('h3', null, 'Defenders'), h('button', { class: 'icon-btn', 'data-pclose': true, 'aria-label': 'Close' }, icon('close'))),
+      h('p', null, h('span', { class: `state-chip s${d.stage}` }, sim.stageName())),
+      cms.length > 0 && [h('div', { class: 'small muted' }, 'Countermeasures'), h('div', { class: 'stack' }, cms.map((c) => h('span', { class: 'chip ice-chip' }, c)))],
+      h('div', { class: 'small muted' }, 'Vulnerabilities in use'),
+      timers.length ? timers.map((t) => {
+        const v = sim.vulns[t.vuln];
+        return h('div', { class: 'cve' }, h('b', null, t.vuln in this.cveIdx && this.pip(t.vuln), v.name),
+          h('div', { class: 'steps' }, [1, 2, 3, 4, 5, 6].map((k) => h('i', { class: `${t.stage >= k ? 'on' : ''} ${k === 6 ? 'last' : ''}` }))),
+          h('span', { class: 'st' }, t.stage === 0 ? 'unknown to the defenders' : v.origin === 'nDay' ? 'public n-day, patch exists' : CVE_STAGES[t.stage]));
+      }) : h('p', { class: 'small muted' }, 'None yet.')];
   }
 
   /* ---------- inside a machine: a blank screen for now, with a way back ----------
@@ -375,15 +379,9 @@ export class Renderer {
     }
     this.inside = want;
     if (el) return;
-    el = document.createElement('div');
-    el.className = 'inside';
-    el.id = 'inside';
-    el.dataset.id = want;
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', `Inside ${want}`);
-    el.style.opacity = '0';
-    el.innerHTML = `<button class="icon-btn" data-exit aria-label="Back">${I.back}</button>`;
+    const back = h('button', { class: 'icon-btn', 'data-exit': true, 'aria-label': 'Back' }, icon('back'));
+    el = h('div', { class: 'inside', id: 'inside', 'data-id': want, role: 'dialog', 'aria-label': `Inside ${want}`, style: 'opacity:0' }, back);
     $('#game').appendChild(el);
-    $('[data-exit]', el).focus({ preventScroll: true });
+    back.focus({ preventScroll: true });
   }
 }

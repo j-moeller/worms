@@ -11,7 +11,10 @@
  *   selected · poked · swipe:picked · linked     a machine takes weight: a squash and a wave
  *   order:given        a wave on the target
  *   opening:*          the first machine's marks, and the first infection's impact */
-import { $, fmt1, reduceMotion, now, svgEl, tween, easeOut, easeGentle, easeInOut, easeBack, SVGNS } from '../kit.ts';
+import { $, fmt1, reduceMotion, now, tween, easeOut, easeGentle, easeInOut, easeBack } from '../kit.ts';
+import { svgEl } from '../dom.ts';
+import { build } from '../icons.ts';
+import type { Part } from '../icons.ts';
 import type { Ease } from '../kit.ts';
 import { shapeOf } from '../graph.ts';
 import type { GraphNode } from '../graph.ts';
@@ -21,18 +24,18 @@ import type { Bus } from './core/bus.ts';
 import type { MapSurface, MapView } from './map.ts';
 
 /* small SVG glyphs for the rising icons, drawn in a 20 × 20 box centred on 0,0 */
-const GLYPH: Record<string, { bg: string; fg: string; d: string }> = {
-  infect: { bg: '#D7263D', fg: '#fff', d: '<path d="M0-6v12M-6 0h12" stroke-width="2.6"/>' },
-  detect: { bg: '#FFC233', fg: '#0A0B0D', d: '<path d="M0-6v6" stroke-width="2.8"/><circle cx="0" cy="5" r="1.6" fill="#0A0B0D" stroke="none"/>' },
-  isolate: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<rect x="-5" y="-1" width="10" height="7" rx="1.5"/><path d="M-3-1v-2.5a3 3 0 016 0V-1"/>' },
-  clean: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M-5 0l3.5 3.5L5.5-4" stroke-width="2.4"/>' },
-  patch: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0-6l6 2.5v3.5c0 3.5-2.6 5.6-6 6.5-3.4-.9-6-3-6-6.5v-3.5z"/>' },
-  board: { bg: '#4FC3F7', fg: '#0A0B0D', d: '<path d="M0 6V-1M-4.5-5.5a6.5 6.5 0 000 9M4.5-5.5a6.5 6.5 0 010 9"/><circle cx="0" cy="-1" r="1.6" fill="#0A0B0D" stroke="none"/>' },
-  mutate: { bg: '#FF4D5E', fg: '#0A0B0D', d: '<path d="M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4"/>' },
-  learn: { bg: '#FF4D5E', fg: '#0A0B0D', d: '<path d="M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z"/>' },
-  hush: { bg: '#FF4D5E', fg: '#0A0B0D', d: '<path d="M0-6v11M-4 1l4 4 4-4" stroke-width="2.4"/>' },
-  notice: { bg: '#FFC233', fg: '#0A0B0D', d: '<path d="M-6.5 0C-4.6-3.4-2.4-4.6 0-4.6S4.6-3.4 6.5 0C4.6 3.4 2.4 4.6 0 4.6S-4.6 3.4-6.5 0z"/><circle r="1.8" fill="#0A0B0D" stroke="none"/>' },
-  fail: { bg: '#3A3F48', fg: '#E8E6E3', d: '<path d="M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2" stroke-width="2.4"/>' },
+const GLYPH: Record<string, { bg: string; fg: string; d: readonly Part[] }> = {
+  infect: { bg: '#D7263D', fg: '#fff', d: [['path', { d: 'M0-6v12M-6 0h12', 'stroke-width': 2.6 }]] },
+  detect: { bg: '#FFC233', fg: '#0A0B0D', d: [['path', { d: 'M0-6v6', 'stroke-width': 2.8 }], ['circle', { cx: 0, cy: 5, r: 1.6, fill: '#0A0B0D', stroke: 'none' }]] },
+  isolate: { bg: '#4FC3F7', fg: '#0A0B0D', d: [['rect', { x: -5, y: -1, width: 10, height: 7, rx: 1.5 }], ['path', { d: 'M-3-1v-2.5a3 3 0 016 0V-1' }]] },
+  clean: { bg: '#4FC3F7', fg: '#0A0B0D', d: [['path', { d: 'M-5 0l3.5 3.5L5.5-4', 'stroke-width': 2.4 }]] },
+  patch: { bg: '#4FC3F7', fg: '#0A0B0D', d: [['path', { d: 'M0-6l6 2.5v3.5c0 3.5-2.6 5.6-6 6.5-3.4-.9-6-3-6-6.5v-3.5z' }]] },
+  board: { bg: '#4FC3F7', fg: '#0A0B0D', d: [['path', { d: 'M0 6V-1M-4.5-5.5a6.5 6.5 0 000 9M4.5-5.5a6.5 6.5 0 010 9' }], ['circle', { cx: 0, cy: -1, r: 1.6, fill: '#0A0B0D', stroke: 'none' }]] },
+  mutate: { bg: '#FF4D5E', fg: '#0A0B0D', d: [['path', { d: 'M5-2.5A5.5 5.5 0 00-5-1M-5 2.5A5.5 5.5 0 005 1M5-6v4h-4M-5 6V2h4' }]] },
+  learn: { bg: '#FF4D5E', fg: '#0A0B0D', d: [['path', { d: 'M-3 3.5h6M-2 6h4M0-6.5a4.5 4.5 0 00-2.8 8V3h5.6V1.5A4.5 4.5 0 000-6.5z' }]] },
+  hush: { bg: '#FF4D5E', fg: '#0A0B0D', d: [['path', { d: 'M0-6v11M-4 1l4 4 4-4', 'stroke-width': 2.4 }]] },
+  notice: { bg: '#FFC233', fg: '#0A0B0D', d: [['path', { d: 'M-6.5 0C-4.6-3.4-2.4-4.6 0-4.6S4.6-3.4 6.5 0C4.6 3.4 2.4 4.6 0 4.6S-4.6 3.4-6.5 0z' }], ['circle', { r: 1.8, fill: '#0A0B0D', stroke: 'none' }]] },
+  fail: { bg: '#3A3F48', fg: '#E8E6E3', d: [['path', { d: 'M-3.6-3.6l7.2 7.2M3.6-3.6l-7.2 7.2', 'stroke-width': 2.4 }]] },
 };
 
 /** How effects keep time. Neither promise rejects. */
@@ -307,20 +310,12 @@ export class MapFx {
     setTimeout(() => used.delete(slot), 1300);
     const sh = shapeOf(gn.icon);
     const dx = SLOTS[slot];
-    const outer = document.createElementNS(SVGNS, 'g');
-    outer.setAttribute('transform', `translate(${(gn.x + dx).toFixed(1)} ${(gn.y - sh.r - 16).toFixed(1)})`);
-    const inner = document.createElementNS(SVGNS, 'g');
-    inner.setAttribute('class', 'pop' + (reduceMotion ? ' still' : ''));
-    if (kind === 'earn') {
-      const earn = svgEl('g', { class: 'pop-earn' }), t = svgEl('text', { x: 0, y: 4 });
-      t.textContent = '+' + (text ?? '');
-      earn.append(svgEl('path', { transform: 'translate(-14 -7) scale(.6)', d: 'M13 2L4 14h7l-1 8 9-12h-7z' }), t);
-      inner.appendChild(earn);
-    } else {
-      const gl = GLYPH[kind];
-      inner.innerHTML = `<circle r="10" ${kind === 'infect' ? 'class="cap-fill"' : `fill="${gl.bg}"`}/><g fill="none" stroke="${gl.fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${gl.d}</g>`;
-    }
-    outer.appendChild(inner);
+    const gl = GLYPH[kind];
+    const inner = svgEl('g', { class: 'pop' + (reduceMotion ? ' still' : '') }, kind === 'earn'
+      ? svgEl('g', { class: 'pop-earn' }, svgEl('path', { transform: 'translate(-14 -7) scale(.6)', d: 'M13 2L4 14h7l-1 8 9-12h-7z' }), svgEl('text', { x: 0, y: 4 }, '+' + (text ?? '')))
+      : [svgEl('circle', kind === 'infect' ? { r: 10, class: 'cap-fill' } : { r: 10, fill: gl.bg }),
+        svgEl('g', { fill: 'none', stroke: gl.fg, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, gl.d.map(build))]);
+    const outer = svgEl('g', { transform: `translate(${(gn.x + dx).toFixed(1)} ${(gn.y - sh.r - 16).toFixed(1)})` }, inner);
     layer.appendChild(outer);
     setTimeout(() => outer.remove(), 2300);
   }

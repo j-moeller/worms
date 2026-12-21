@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Trusted Types with no policy: the browser refuses any string as HTML or script (innerHTML, eval …); the game
+     builds every element in code (src/dom.ts) -->
+<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; trusted-types 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="screen-orientation" content="landscape">
 <title>Wormlab: worm game prototype</title>

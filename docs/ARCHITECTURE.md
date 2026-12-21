@@ -7,7 +7,8 @@ the engine, `src/sim.js`, typed by the declaration `src/sim.d.ts` (see *TypeScri
 ## Layout
 
 ```
-index.html            the page; it loads app.js, the bundle (the development server makes it on request)
+index.html            the page; it loads app.js, the bundle (the development server makes it on request), and turns
+                      on Trusted Types (see Building the page)
 css/                  styles, and the colour plans (css/styles/)
 src/
   main.ts             entry point: builds the app (class App) and the console handle (window.WG)
@@ -16,7 +17,9 @@ src/
   sim.js              the engine (class Sim), JavaScript. No DOM: runs in the browser and in Node
   sim.d.ts            the engine's types: what the rest of the game uses of it
   graph.ts            the network graph's layout and the machine shapes (class Graph)
-  kit.ts              helpers: DOM, text, easing, icons (functions and constants)
+  dom.ts              building elements in code: h (HTML), svgEl (SVG); no HTML strings
+  icons.ts            the icons, as data, built as SVG elements
+  kit.ts              helpers: DOM lookups and writes, text, easing, the action button (functions and constants)
   charge.ts           the INFECT widget (class ChargeDrag)
   tutorial.ts         the staged first level (class Tutorial)
   ui/                 screens outside a level (class Ui, class Progress, …)
@@ -24,7 +27,7 @@ src/
     core/             the plumbing: Bus, Container, ErrorReporter, fingerprint
     games.ts          the launcher: builds a level's parts, starts, ends, replays and verifies levels (class Games)
     parts.ts          the part classes in build order, and the rules in the fingerprint
-    screen.ts         the game screen: the markup of a level, wired to its parts (class GameScreen)
+    screen.ts         the game screen: a level's elements, wired to its parts (class GameScreen)
     *.ts              the parts, one class each (table below)
     tracks/           the animation tracks (class Track and its subclasses)
 scripts/              build.ts (dist/, and the single file dist/wormlab.html), serve.ts (development server),
@@ -113,7 +116,7 @@ events (`emit` → any listeners). Their names and what they carry are the `Comm
   level's parts (`current`) and the last recording (`lastLog`).
 - `Tutorial` (tutorial.ts), `ChargeDrag` (charge.ts), `Graph` (graph.ts).
 - The tutorial runs no level and no engine: its steps are scripted. What it shows is drawn by the game's own screen
-  code, used without a level: `MapSurface` (game/map.ts) draws its four machines with the game's markup and answers
+  code, used without a level: `MapSurface` (game/map.ts) draws its four machines as the game draws its own and answers
   the geometry (which machine is under the finger, the path between two); `MapFx` (game/fx.ts) plays the game's
   effects on it (capture, radar, probes, reveal, the worm travelling, the marks, rising icons) on a clock the tutorial
   gives it, so a tap can hurry them; `GlowView` (game/tracks/glow.ts) is the swipe's glow, driven by the tutorial's
@@ -121,6 +124,29 @@ events (`emit` → any listeners). Their names and what they carry are the `Comm
   `Renderer.holeColor`); the action button is `kit.actionButton`, as INFECT at a level's start. The game's parts
   are these classes with the level wired in: `MapView extends MapSurface`, `Effects extends MapFx`, and `GlowTrack`
   drives a `GlowView`.
+
+## Building the page
+
+- Nothing is ever built from a string of HTML. Every element is made in code, with its attributes and children:
+  `h('button', { class: 'btn', id: 'again' }, 'Play again')`, `svgEl('circle', { r: 4 })` (src/dom.ts). A string
+  child becomes a text node, so a name, a number or a message from the engine shows as text whatever it holds; there
+  is nothing to escape and no `esc()`. Attributes are set one by one (`true` sets an empty one, `false`, `null` and
+  `undefined` leave it out); a handler is set on the element (`btn.onclick = …`), never as an `on…` attribute.
+- The icons are data (src/icons.ts): an icon is its `<svg>`'s attributes and its shapes, `[tag, attributes, …shapes
+  inside]`, built as elements each time one is shown (`icon('back')`, `skIcon(id)`, `shapeIcon(kind)`). The map's
+  machines, badges and the rising glyphs (game/map.ts, game/fx.ts) are built the same way.
+- A screen is an element: `ui.show(screen, bind)`, `ui.openDrawer(content, bind, onClose)`. What changes in place is
+  replaced child by child (`replaceChildren`, `fill(el, …kids)`). Where the renderer must know whether a rebuilt
+  piece differs from the last one (the strip, the defenders' panel), it compares the elements themselves
+  (`isEqualNode`) against a copy of what it last put in.
+- **Lint** (eslint.config.js) bans every way of giving the browser markup or code as a string: `innerHTML`,
+  `outerHTML`, `insertAdjacentHTML`, `createContextualFragment`, `DOMParser`/`parseFromString`, `setHTMLUnsafe`,
+  `srcdoc`, `document.write`, `eval`, `new Function` and strings passed to timers.
+- **Trusted Types** (the browser): `index.html` carries the policy
+  `require-trusted-types-for 'script'; trusted-types 'none'`. With it the browser throws on any of those sinks given
+  a plain string, and no policy can be created to get round it, so a missed one fails at once instead of quietly
+  parsing HTML. It covers the built page and `dist/wormlab.html` (the build copies `index.html`). Browsers without
+  Trusted Types ignore it; the lint ban still holds for the source.
 
 ## TypeScript
 

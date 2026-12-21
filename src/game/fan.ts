@@ -2,7 +2,9 @@
  * rest of the map darkens. It opens and closes when the controls say so (fan:open, fan:close), follows the
  * finger (gesture:heldMove) and says what the finger points at (fan:aim { cls, item, what }: what is 'cls' or
  * 'item' when that just changed). What a release does is the controls' business. */
-import { $, esc, clsIco, skIco, boltIco, days } from '../kit.ts';
+import { $, days } from '../kit.ts';
+import { h, fill } from '../dom.ts';
+import { clsIco, skIcon, boltIco } from '../icons.ts';
 import { TUN, SKILLS, SKILL_CLASSES } from '../data.ts';
 import type { SkillClass } from '../data.ts';
 import type { GestureState, NodeId, Parts } from '../types.ts';
@@ -56,11 +58,9 @@ export class Fan {
     const x = Math.max(M, Math.min(F.W - M, F.x + r * Math.cos(a))), y = Math.max(M, Math.min(F.H - M, F.y + r * Math.sin(a)));
     return { dx: x - F.x, dy: y - F.y };
   }
-  disc(cls: string, ico: string, label: string, p: Spot, from: Spot): HTMLElement {
-    const el = document.createElement('div');
-    el.className = cls;
-    el.style.cssText = `--x:${p.dx.toFixed(1)}px;--y:${p.dy.toFixed(1)}px;--fx:${from.dx.toFixed(1)}px;--fy:${from.dy.toFixed(1)}px`;
-    el.innerHTML = `<span class="disc">${ico}</span>${label ? `<span class="lbl">${esc(label)}</span>` : ''}`;
+  disc(cls: string, ico: Node, label: string, p: Spot, from: Spot): HTMLElement {
+    const el = h('div', { class: cls, style: `--x:${p.dx.toFixed(1)}px;--y:${p.dy.toFixed(1)}px;--fx:${from.dx.toFixed(1)}px;--fy:${from.dy.toFixed(1)}px` },
+      h('span', { class: 'disc' }, ico), label && h('span', { class: 'lbl' }, label));
     this.F!.el.appendChild(el);
     return el;
   }
@@ -104,7 +104,7 @@ export class Fan {
     const step = Math.min(40, (2 * Math.asin(Math.min(1, 30 / F.r2)) * 180) / Math.PI); // about a disc and a gap apart
     list.forEach((it, j) => {
       const at = this.pos(c.ang + (j - (list.length - 1) / 2) * step, F.r2);
-      F.sk[it.id] = Object.assign(at, { it, el: this.disc(`fi sk${it.why ? ' off' : ''}`, skIco(it.id), '', at, c) });
+      F.sk[it.id] = Object.assign(at, { it, el: this.disc(`fi sk${it.why ? ' off' : ''}`, skIcon(it.id), '', at, c) });
     });
     void F.el.offsetWidth;
     for (const s of Object.values(F.sk)) s.el.classList.add('in');
@@ -129,17 +129,23 @@ export class Fan {
   caption(): void {
     const F = this.F!;
     const sim = this.state.sim, a = F.aim, s = a.item && F.sk[a.item];
-    let html = '';
+    let title = '', sub: string | null | undefined = null, cost = 0, recharge = '', plus = '';
     if (s) {
       const { id, o, why } = s.it, c = sim.clusterFor(sim.nodes[F.id]);
       const t = id === 'lieLow' ? { title: SKILLS.lieLow.name, sub: why || `${TUN.lieLowDays} d` } : why || !o ? { title: SKILLS[id].name, sub: why } : sim.describe(o);
-      const plus = id === 'mutate' ? '+' : '';
-      const cost = !why && o && o.cost && c ? `<span class="fc-cost">${boltIco()}${o.cost}${plus} <small>recharge ${esc(days(o.cost, sim.pool(c)))}${plus}</small></span>` : '';
-      html = `<b>${esc(t.title)}</b>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}${cost}`;
-    } else if (a.cls) html = `<b>${esc(SKILL_CLASSES[a.cls as SkillClass].name)}</b>`;
+      title = t.title;
+      sub = t.sub;
+      plus = id === 'mutate' ? '+' : '';
+      if (!why && o && o.cost && c) { cost = o.cost; recharge = days(o.cost, sim.pool(c)); }
+    } else if (a.cls) title = SKILL_CLASSES[a.cls as SkillClass].name;
     F.cap.classList.toggle('off', !!(s && s.it.why));
-    if (F.cap.dataset.k !== html) { F.cap.dataset.k = html; F.cap.innerHTML = html; }
-    F.cap.hidden = !html;
+    const key = JSON.stringify([title, sub, cost, recharge, plus]);
+    if (F.cap.dataset.k !== key) {
+      F.cap.dataset.k = key;
+      fill(F.cap, title && h('b', null, title), sub && h('small', null, sub),
+        cost > 0 && h('span', { class: 'fc-cost' }, boltIco(), `${cost}${plus} `, h('small', null, `recharge ${recharge}${plus}`)));
+    }
+    F.cap.hidden = !title;
   }
   close(): void {
     const gm = $('#game');

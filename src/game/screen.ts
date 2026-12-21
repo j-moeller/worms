@@ -2,7 +2,9 @@
  * posts a command; keys go to the controls; the map's pointer events go through input to the gesture machine.
  * Nothing here knows how the parts work. The parts themselves are built by Games (games.ts). */
 import { STAGE_NAMES, TUN as T } from '../data.ts';
-import { $, esc, on, I } from '../kit.ts';
+import { $, on } from '../kit.ts';
+import { h } from '../dom.ts';
+import { icon } from '../icons.ts';
 import type { Sim } from '../sim.js';
 import type { Ui } from '../ui/ui.ts';
 import type { Built, Commands, Timer } from '../types.ts';
@@ -40,33 +42,26 @@ export class GameScreen {
     this.ui.show(this.markup(this.parts.state.isAI), () => this.wire());
   }
 
-  markup(isAI: boolean): string {
-    return `
-      <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
-        <header class="hud">
-          <div class="compute" title="Compute connected right now (CU per day)">
-            <span class="ico poison">${I.bolt}</span><b id="rate">0</b>
-            <div class="goal" id="goal"><div class="track"><i id="goal-fill"></i></div><span id="goal-txt"></span></div>
-          </div>
-          <div class="legend"><span class="cve-legend" id="cves" aria-label="Holes the worm knows: machines still open"></span></div>
-          <div class="ctrl">
-            <span class="worms" id="worms" title="Copies running now">${I.worm}<b id="wcount">1</b></span>
-            <span class="day" id="day">Day 1</span>
-            <button class="icon-btn" id="leave" aria-label="Leave level">${I.exit}</button>
-          </div>
-        </header>
-        <main class="stage">
-          <div class="graph-wrap" id="graph-wrap"></div>
-          <div class="strands" id="strands"></div>
-          <aside class="panel" id="panel" aria-live="polite" hidden></aside>
-        </main>
-        <footer class="detect" id="detect" role="button" tabindex="0" aria-label="Defenders: details">
-          <span class="lbl">Defenders</span>
-          <span class="state-chip s0" id="det-state">${esc(STAGE_NAMES[0])}</span>
-          <div class="abar"><i id="det-fill"></i>${T.alertAt.slice(1).map((v) => `<b style="left:${v}%"></b>`).join('')}</div>
-        </footer>
-        <div class="strip" id="strip" aria-live="polite" hidden></div>
-      </div>`;
+  markup(isAI: boolean): HTMLElement {
+    return h('div', { class: `game ${isAI ? 'ai' : 'worm'}`, id: 'game' },
+      h('header', { class: 'hud' },
+        h('div', { class: 'compute', title: 'Compute connected right now (CU per day)' },
+          h('span', { class: 'ico poison' }, icon('bolt')), h('b', { id: 'rate' }, '0'),
+          h('div', { class: 'goal', id: 'goal' }, h('div', { class: 'track' }, h('i', { id: 'goal-fill' })), h('span', { id: 'goal-txt' }))),
+        h('div', { class: 'legend' }, h('span', { class: 'cve-legend', id: 'cves', 'aria-label': 'Holes the worm knows: machines still open' })),
+        h('div', { class: 'ctrl' },
+          h('span', { class: 'worms', id: 'worms', title: 'Copies running now' }, icon('worm'), h('b', { id: 'wcount' }, '1')),
+          h('span', { class: 'day', id: 'day' }, 'Day 1'),
+          h('button', { class: 'icon-btn', id: 'leave', 'aria-label': 'Leave level' }, icon('exit')))),
+      h('main', { class: 'stage' },
+        h('div', { class: 'graph-wrap', id: 'graph-wrap' }),
+        h('div', { class: 'strands', id: 'strands' }),
+        h('aside', { class: 'panel', id: 'panel', 'aria-live': 'polite', hidden: true })),
+      h('footer', { class: 'detect', id: 'detect', role: 'button', tabindex: 0, 'aria-label': 'Defenders: details' },
+        h('span', { class: 'lbl' }, 'Defenders'),
+        h('span', { class: 'state-chip s0', id: 'det-state' }, STAGE_NAMES[0]),
+        h('div', { class: 'abar' }, h('i', { id: 'det-fill' }), T.alertAt.slice(1).map((v) => h('b', { style: `left:${v}%` })))),
+      h('div', { class: 'strip', id: 'strip', 'aria-live': 'polite', hidden: true }));
   }
 
   listen<E extends keyof (WindowEventMap & DocumentEventMap)>(el: Window | Document, ev: E, fn: (e: (WindowEventMap & DocumentEventMap)[E]) => void): void {

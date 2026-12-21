@@ -41,15 +41,13 @@
   const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
   const easeBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  // The glow on the finger (a swipe's orb, the INFECT glow) beats like a heart: two beats a cycle, lub-dub, each
-  // a fast rise and a slow release, then a rest. ms: since it began (it begins at rest), amp 0..1 (it eases in
-  // and out). Gives what to multiply the glow's radius, its dot's radius and its opacity by. Still with reduced
-  // motion.
-  const HEART = { cycle: 1000, lead: 120, second: 300, rise: 60, release: 220, dub: 0.8 };
-  const beat = (t) => (t < 0 ? 0 : t < HEART.rise ? 1 - (1 - t / HEART.rise) ** 2 : Math.exp(-(t - HEART.rise) / HEART.release));
+  // The glow on the finger (a swipe's orb, the INFECT glow) beats: a fast rise, then a slow release that lasts
+  // until the next beat, in a loop. ms: since it began (it begins at rest), amp 0..1 (it eases in and out).
+  // Gives what to multiply the glow's radius, its dot's radius and its opacity by. Still with reduced motion.
+  const HEART = { cycle: 1000, lead: 120, rise: 60 };
   const heart = (ms) => {
-    const C = HEART.cycle, t = (((ms - HEART.lead) % C) + C) % C;
-    return Math.max(beat(t), HEART.dub * beat(t - HEART.second), HEART.dub * beat(t + C - HEART.second)); // the last term: the dub's tail across the cycle
+    const C = HEART.cycle, R = HEART.rise, t = (((ms - HEART.lead) % C) + C) % C;
+    return t < R ? 1 - (1 - t / R) ** 2 : (1 - (t - R) / (C - R)) ** 3; // back to 0 just as the next beat starts
   };
   const STILL = Object.freeze({ orb: 1, core: 1, a: 1 });
   const pulse = (ms, amp = 1) => {

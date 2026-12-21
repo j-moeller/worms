@@ -125,8 +125,12 @@ export class Renderer {
   }
   cveColor(vid: string): string {
     if (!(vid in this.cveIdx)) this.cveIdx[vid] = Object.keys(this.cveIdx).length;
-    const i = this.cveIdx[vid] % Renderer.CVE_COLORS.length;
-    return `var(--hole${i}, ${Renderer.CVE_COLORS[i]})`; // a style can swap the hole colours
+    return Renderer.holeColor(this.cveIdx[vid]);
+  }
+  /** the i-th vulnerability's colour (a style can swap the hole colours) */
+  static holeColor(i: number): string {
+    const k = i % Renderer.CVE_COLORS.length;
+    return `var(--hole${k}, ${Renderer.CVE_COLORS[k]})`;
   }
   /** patched: truthy when patched */
   pip(vid: string, patched?: boolean | number): string { return `<i class="pip${patched ? ' patched' : ''}" style="--c:${this.cveColor(vid)}" aria-hidden="true"></i>`; }
@@ -136,10 +140,9 @@ export class Renderer {
       .map((vid): Hole => [vid, n.patched.has(vid)]).sort((a, b) => Number(a[1]) - Number(b[1]) || this.cveIdx[a[0]] - this.cveIdx[b[0]]);
   }
   pipsSvg(gn: GraphNode, holes: Hole[]): string {
-    const R = this.map.ringR(gn);
     return holes.map(([vid, patched], i) => {
-      const a = ((14 + i * 19) * Math.PI) / 180; // along the ring, from the lower right
-      return `<circle class="cpip${patched ? ' patched' : ''}" cx="${(R * Math.cos(a)).toFixed(1)}" cy="${(R * Math.sin(a)).toFixed(1)}" r="3.6" style="--c:${this.cveColor(vid)}"/>`;
+      const p = this.map.holeAt(gn, i);
+      return `<circle class="cpip${patched ? ' patched' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.6" style="--c:${this.cveColor(vid)}"/>`;
     }).join('');
   }
   renderCves(sim: Sim, known: Set<string>): void {

@@ -393,10 +393,7 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .sk-cost { display: grid; gap: 2px; }
 .sk-cost small { color: var(--muted); font-size: 12px; }
 
-/* the tutorial's target ring */
-.nd.aim .sel-ring { display: block; stroke: var(--cap-light); stroke-width: 2; stroke-dasharray: none; animation: aimPulse 1.1s ease-in-out infinite; }
-@keyframes aimPulse { 50% { stroke-opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .nd.aim .sel-ring { animation: none; } .nd .press, .nd, svg.graph { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nd .press, .nd, svg.graph { transition: none; } }
 
 /* ---------- tutorial: a staged first level ---------- */
 .tut { position: relative; height: 100dvh; overflow: hidden; overflow: clip; background: radial-gradient(70% 70% at 50% 45%, rgba(215,38,61,.07), transparent 70%), var(--bg); animation: tutIn .6s ease-out; }
@@ -405,20 +402,18 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .tut.hit::after { box-shadow: inset 0 0 180px 30px rgba(215,38,61,.38); transition: box-shadow .06s; }
 @keyframes tutIn { from { opacity: 0; transform: scale(1.03); } }
 @keyframes tgrid { to { transform: translate(30px, 30px); } }
-.tut-map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-.tut.shake .tut-map { animation: tshake .3s ease-out; }
+/* the map is the game's (svg.graph in a .graph-wrap) */
+.tut.shake .graph-wrap { animation: tshake .3s ease-out; }
 /* a capture: a subtle shake (tutorial and game) */
 @keyframes tshake { 20%, 80% { transform: translate(1px, -.5px); } 40%, 60% { transform: translate(-1.5px, .5px); } 50% { transform: translate(1.5px, 0); } }
 .game.shake .graph-wrap { animation: tshake .3s ease-out; }
 .stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 0 rgba(215,38,61,0); transition: box-shadow .7s; }
 .game.hit .stage::after { box-shadow: inset 0 0 140px 20px rgba(215,38,61,.28); transition: box-shadow .06s; }
 .tut .nd { cursor: default; }
-.tut .nd .hit { fill: transparent; }
-.tut .tfx { pointer-events: none; }
 /* spotlight: everything but the machines in focus dims */
 .tut .nd, .tut .edge { transition: opacity .35s, stroke .7s; }
-.tut-map.spot .nd:not(.focus) { opacity: .22; }
-.tut-map.spot .edge { opacity: .3; }
+.tut .graph.spot .nd:not(.focus) { opacity: .22; }
+.tut .graph.spot .edge { opacity: .3; }
 .tut .nd .fill { transition: none; }
 .tut .edge { stroke: #3A404B; }
 .tut .edge.fog { stroke: #4A515D; stroke-dasharray: 5 6; }
@@ -448,10 +443,7 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 @keyframes ttrail { to { opacity: 0; transform: scale(.2); } }
 /* the swipe: a ghost finger shows the way along a dashed line; the player's glow is the game's (under the machines) */
 .tut .nd.tgrab { cursor: grab; }
-.tgest, .tfinger { pointer-events: none; }
-.tgest .thalo, .tgest .torb { fill: url(#tglowG); }
-.tgest .ttether { stroke: var(--cap-light); stroke-width: 3; stroke-linecap: round; stroke-opacity: .6; }
-.tgest .torb-core { fill: var(--cap-light); }
+.tfinger { pointer-events: none; }
 .tguide { stroke: rgba(255,255,255,.5); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: .1 9; transition: opacity .25s; }
 .tguide.off { opacity: 0; }
 .tfinger .tf-dot { fill: rgba(255,255,255,.88); filter: drop-shadow(0 0 6px rgba(255,255,255,.55)); }
@@ -460,7 +452,6 @@ ul.lessons { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
   .tguide { animation: tflow .9s linear infinite; }
   @keyframes tflow { to { stroke-dashoffset: -9.1; } }
 }
-.tplus circle { fill: var(--blood); stroke: var(--bg); stroke-width: 2; } .tplus path { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
 .tping { fill: none; stroke: var(--c); stroke-width: 1.6; transform-box: fill-box; transform-origin: center; animation: tping 1.5s ease-out infinite; }
 @keyframes tping { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.8); opacity: 0; } }
 /* welcome card */

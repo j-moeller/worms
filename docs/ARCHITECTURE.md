@@ -112,6 +112,15 @@ events (`emit` → any listeners). Their names and what they carry are the `Comm
 - `Games` (game/games.ts): starts a level (`start`), ends it, replays and verifies recordings; it owns the running
   level's parts (`current`) and the last recording (`lastLog`).
 - `Tutorial` (tutorial.ts), `ChargeDrag` (charge.ts), `Graph` (graph.ts).
+- The tutorial runs no level and no engine: its steps are scripted. What it shows is drawn by the game's own screen
+  code, used without a level: `MapSurface` (game/map.ts) draws its four machines with the game's markup and answers
+  the geometry (which machine is under the finger, the path between two); `MapFx` (game/fx.ts) plays the game's
+  effects on it (capture, radar, probes, reveal, the worm travelling, the marks, rising icons) on a clock the tutorial
+  gives it, so a tap can hurry them; `GlowView` (game/tracks/glow.ts) is the swipe's glow, driven by the tutorial's
+  finger instead of the game's gesture; holes sit where the game's renderer puts them (`map.holeAt`,
+  `Renderer.holeColor`); the action button is `kit.actionButton`, as INFECT at a level's start. The game's parts
+  are these classes with the level wired in: `MapView extends MapSurface`, `Effects extends MapFx`, and `GlowTrack`
+  drives a `GlowView`.
 
 ## TypeScript
 

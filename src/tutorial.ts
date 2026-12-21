@@ -1,15 +1,22 @@
 /* Tutorial: a staged first level that introduces the game one step at a time.
- * No simulation runs here: every step is scripted and waits for the player.
- * Tutorial shows the screen; a TutorialStage is one run of it: the stage (timing, camera, coordinates, effects,
- * bubbles and buttons) and the script played on it. Uses graph.ts (machine shapes), the INFECT widget (charge,
- * from charge.ts) and the Ui (screens, ui.show). */
-import { shapeOf, type Shape } from './graph.ts';
-import { esc, svgEl, setA, pulse, swallowClick, buzz, reduceMotion, SPRING, easeOut, easeIn, easeGentle, easeInOut, easeBack, type Ease } from './kit.ts';
+ * No simulation runs here: every step is scripted and waits for the player. What it shows is drawn by the game's
+ * own screen code: the map (MapSurface, game/map.ts), the effects on it (MapFx, game/fx.ts), the swipe's glow
+ * (GlowView, game/tracks/glow.ts), the holes (where and in which colour, as the game's renderer has them), the action
+ * button (kit.actionButton) and the INFECT widget (charge, from charge.ts). The tutorial's own are the script, the
+ * camera, the speech bubbles, the welcome card, the vulnerability bar and the compute bar.
+ * Tutorial shows the screen (through the Ui, ui.show); a TutorialStage is one run of it: the stage (timing, camera,
+ * coordinates, bubbles and buttons) and the script played on it. */
+import { Graph, shapeOf, type GraphNode, type Shape } from './graph.ts';
+import { MapSurface } from './game/map.ts';
+import { MapFx } from './game/fx.ts';
+import { GlowView } from './game/tracks/glow.ts';
+import { Renderer } from './game/render.ts';
+import { esc, svgEl, setA, swallowClick, buzz, reduceMotion, SPRING, I, shapeIcon, actionButton, easeOut, easeIn, easeInOut, easeBack, type Ease } from './kit.ts';
 import type { Charge, Provided } from './types.ts';
 
 interface NetNode { id: string; icon: string; x: number; y: number }
-/** a machine on the stage, with its element and shape */
-type TutNode = NetNode & { el: SVGGElement; sh: Shape };
+/** a machine on the stage: as the map has it, with its element and shape */
+type TutNode = GraphNode & { el: SVGGElement; sh: Shape };
 /** the camera: the svg viewBox */
 interface Cam { x: number; y: number; w: number; h: number }
 /** where a bubble points, px in the tutorial's box (below: under the machine) */
@@ -30,8 +37,8 @@ interface Waiting { r: () => void; timer?: number }
 /** a tween a tap outside the bubble can make jump to its end */
 interface Running { done: boolean; end?: () => void }
 
-const HOLE = 'var(--hole0, #FF9F45)'; // the first hole colour on the map (a style can swap it)
-const ARC_GAP = 7;
+const HOLE = Renderer.holeColor(0); // the first hole colour on the map (a style can swap it)
+const ARC_GAP = MapSurface.ARC_GAP;
 // the network: the first laptop, then what reconnaissance finds
 const NET: NetNode[] = [
   { id: 'lap-01', icon: 'laptop', x: 300, y: 300 },
@@ -51,48 +58,30 @@ const WELCOME = [
 ];
 
 const ICO = {
-  exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
-  infect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/></svg>',
   radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/></svg>',
   scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.2" fill="currentColor"/></svg>',
-  bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
 };
 
 // what ends a run: once the player has left, whatever the script waits on next throws it
 const CANCEL = Symbol('cancel');
 const quiet = (p: Promise<unknown>) => p.catch((e: unknown) => { if (e !== CANCEL) throw e; }); // effects may outlive the screen
 
-function shapeIcon(icon: string) {
-  const sh = shapeOf(icon), r = sh.r + 1;
-  return `<svg class="shape-ico" viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true"><g transform="scale(${sh.scale})"><path class="b" d="${sh.sil}"/><path class="o" d="${sh.line}"/><path class="dt" d="${sh.detail}"/></g></svg>`;
-}
 // bubble text: plain strings, {em: '…'} for a highlighted word, {icon: key} for a machine icon
 const em = (t: string) => ({ em: t });
 const icon = (k: string) => ({ icon: k });
 
-function nodeSvg(n: NetNode) {
-  const sh = shapeOf(n.icon), R = sh.r + ARC_GAP;
-  return `<g class="nd clean" data-tn="${n.id}" transform="translate(${n.x} ${n.y})" opacity="0">
-      <g class="tin">
-        <circle class="fog-ring" r="15"/><text class="unknown-mark" y="5">?</text>
-        <g class="icon" transform="scale(${sh.scale})">
-          <path class="body" d="${sh.sil}"/>
-          <rect class="fill" clip-path="url(#tclip-${n.icon})" x="${-sh.ext}" y="${sh.bottom}" width="${2 * sh.ext}" height="0"/>
-          <path class="outline" d="${sh.line}"/>
-          <path class="detail" d="${sh.detail}"/>
-        </g>
-        <g class="cves"></g>
-      </g>
-      <text class="nlabel" y="${(R + 18).toFixed(1)}" text-anchor="middle">${esc(n.id)}</text>
-      <circle class="hit" r="${(R + 6).toFixed(1)}"/>
-    </g>`;
-}
-
-// where a machine's hole sits: on its ring, lower right
-function holeAt(n: TutNode) {
-  const R = n.sh.r + ARC_GAP, a = (14 * Math.PI) / 180;
-  return { x: n.x + R * Math.cos(a), y: n.y + R * Math.sin(a), dx: R * Math.cos(a), dy: R * Math.sin(a) };
+/** the network as the game's map draws it: the machines where they stand, each name below its machine */
+function network(): Graph {
+  const nodes = NET.map((n): GraphNode => ({
+    id: n.id, kind: n.icon, icon: n.icon, seg: null, segs: [], isRouter: n.icon === 'router', anchor: { x: n.x, y: n.y }, x: n.x, y: n.y,
+    label: { dx: 0, dy: shapeOf(n.icon).r + ARC_GAP + 18, anchor: 'middle' },
+  }));
+  return new Graph({
+    W: FULL.w, H: FULL.h, nodes, boxes: [], hub: {},
+    edges: LINKS.map(([a, b]) => ({ a, b, type: 'lan' as const })),
+    byId: Object.fromEntries(nodes.map((gn) => [gn.id, gn])),
+  });
 }
 
 export class Tutorial {
@@ -109,18 +98,11 @@ export class Tutorial {
    * the start screen; any other screen shown does the same): what is still playing stops at its next step.
    */
   start() {
-    const icons = [...new Set(NET.map((n) => n.icon))];
     this.ui.show(`
       <div class="tut" id="tut">
-        <svg class="tut-map" id="tut-map" viewBox="${FULL.x} ${FULL.y} ${FULL.w} ${FULL.h}" preserveAspectRatio="xMidYMid meet" aria-label="Network">
-          <defs>${icons.map((k) => `<clipPath id="tclip-${k}"><path d="${shapeOf(k).sil}"/></clipPath>`).join('')}<radialGradient id="tglowG"><stop offset="0" style="stop-color:var(--cap-light);stop-opacity:.9"/><stop offset=".5" style="stop-color:var(--cap);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--cap);stop-opacity:0"/></radialGradient></defs>
-          <g class="edges">${LINKS.map(([a, b]) => { const p = NET.find((n) => n.id === a)!, q = NET.find((n) => n.id === b)!; return `<line class="edge fog" data-tl="${a}|${b}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" opacity="0"/>`; }).join('')}</g>
-          <g class="tgest"></g>
-          <g class="nodes">${NET.map(nodeSvg).join('')}</g>
-          <g class="tfx"></g>
-        </svg>
+        <div class="graph-wrap" id="tut-map"></div>
         <div class="tut-ui" id="tut-ui">
-          <button class="icon-btn tut-exit" id="tut-exit" aria-label="Leave tutorial">${ICO.exit}</button>
+          <button class="icon-btn tut-exit" id="tut-exit" aria-label="Leave tutorial">${I.exit}</button>
           <i class="tsafe" aria-hidden="true"></i>
         </div>
       </div>`, () => {
@@ -129,7 +111,7 @@ export class Tutorial {
       window.addEventListener('resize', onResize);
       document.getElementById('tut-exit')!.onclick = () => this.ui.startScreen();
       void stage.script().catch((e: unknown) => { if (e !== CANCEL) throw e; });
-      return () => { stage.alive = false; window.removeEventListener('resize', onResize); };
+      return () => { stage.end(); window.removeEventListener('resize', onResize); };
     });
   }
 }
@@ -141,13 +123,15 @@ class TutorialStage {
   readonly charge: Charge;
   alive: boolean;
   readonly root: HTMLElement;
+  /** the map: the network, drawn as the game draws it */
+  readonly map: MapSurface;
   readonly svg: SVGSVGElement;
+  /** the effects on the map, as the game's, on the tutorial's clock (a tap hurries them) */
+  readonly fx: MapFx;
   /** the layer over the map: bubbles, buttons and bars */
   readonly ui: HTMLElement;
-  /** the effects on the map */
-  readonly fx: SVGGElement;
-  /** a swipe's glow and guide line, under the machines (as the game's gesture layer) */
-  readonly gest: SVGGElement;
+  /** the links between the machines */
+  readonly edges: SVGLineElement[];
   cam: Cam;
   /** what places itself again after a new layout (the bubbles) */
   readonly placed: Set<() => void>;
@@ -165,18 +149,26 @@ class TutorialStage {
     this.charge = charge;
     this.alive = true;
     this.root = document.getElementById('tut')!;
-    this.svg = document.getElementById('tut-map') as Element as SVGSVGElement;
     this.ui = document.getElementById('tut-ui')!;
-    this.fx = this.svg.querySelector<SVGGElement>('.tfx')!;
-    this.gest = this.svg.querySelector<SVGGElement>('.tgest')!;
-    this.cam = Object.assign({}, CLOSE_UP);
-    this.placed = new Set();
-    this.node = {};
-    for (const n of NET) this.node[n.id] = Object.assign({ el: this.svg.querySelector<SVGGElement>(`[data-tn="${n.id}"]`)!, sh: shapeOf(n.icon) }, n);
-
     // waits and tweens a tap outside the bubble can cut short (ambient ones, like compute, keep going)
     this.waits = new Set();
     this.tweens = new Set();
+
+    // the map, all of it hidden: the machines and links appear as the script goes
+    const graph = network();
+    this.map = new MapSurface();
+    this.svg = this.map.draw(document.getElementById('tut-map')!, graph, { focusable: false });
+    this.fx = new MapFx(this.map, { clock: { tween: (ms, fn, e) => this.run(ms, fn, e), wait: (ms) => this.sleep(ms) }, shakes: () => this.root });
+    this.edges = [...this.svg.querySelectorAll<SVGLineElement>('.edge')];
+    for (const ln of this.edges) { ln.classList.add('fog'); ln.setAttribute('opacity', '0'); }
+    this.node = {};
+    for (const gn of graph.nodes) {
+      const el = this.map.nodeEl(gn.id)!;
+      el.setAttribute('opacity', '0');
+      this.node[gn.id] = Object.assign({ el, sh: shapeOf(gn.icon) }, gn);
+    }
+    this.cam = Object.assign({}, CLOSE_UP);
+    this.placed = new Set();
 
     this.typing = null;
     this.pendingNext = null;
@@ -191,21 +183,30 @@ class TutorialStage {
     this.setCam(this.cam);
   }
 
+  /** the screen has gone: what is still playing stops at its next step */
+  end() { this.alive = false; this.fx.dispose(); }
+
   /* ---------- timing ---------- */
 
   // after every wait: the player may have left meanwhile
   // eslint-disable-next-line @typescript-eslint/only-throw-error -- CANCEL is a sentinel, not an error: it ends the run
   check() { if (!this.alive) throw CANCEL; }
   /** resolves after ms; a tap outside the bubble cuts it short (an ambient one keeps going) */
-  wait(ms: number, { ambient = false }: { ambient?: boolean } = {}): Promise<void> {
+  wait(ms: number, { ambient = false }: { ambient?: boolean } = {}): Promise<void> { return this.sleep(ms, { ambient }).then(() => this.check()); }
+  /** wait, but it resolves also once the player has left (the effects' clock) */
+  sleep(ms: number, { ambient = false }: { ambient?: boolean } = {}): Promise<void> {
     return new Promise<void>((r) => {
       const w: Waiting = { r };
-      w.timer = setTimeout(() => { this.waits.delete(w); r(); }, reduceMotion ? Math.min(ms, 40) : ms);
+      w.timer = setTimeout(() => { this.waits.delete(w); r(); }, reduceMotion && !ambient ? Math.min(ms, 40) : ms); // reduced motion shortens waits for an animation, not the pace of compute
       if (!ambient) this.waits.add(w);
-    }).then(() => this.check());
+    });
   }
   /** fn(eased progress 0..1) every frame for ms; a tap outside the bubble makes it jump to its end (not an ambient one) */
   tween(ms: number, fn: (t: number) => void, e: Ease = easeOut, { ambient = false }: { ambient?: boolean } = {}): Promise<void> {
+    return this.run(ms, fn, e, { ambient }).then(() => this.check());
+  }
+  /** tween, but it resolves also once the player has left (the effects' clock) */
+  run(ms: number, fn: (t: number) => void, e: Ease = easeOut, { ambient = false }: { ambient?: boolean } = {}): Promise<void> {
     return new Promise<void>((res) => {
       if (reduceMotion || ms <= 0) { fn(1); res(); return; }
       const tw: Running = { done: false };
@@ -221,7 +222,7 @@ class TutorialStage {
         if (t < 1) requestAnimationFrame(tick); else stop();
       };
       requestAnimationFrame(tick);
-    }).then(() => this.check());
+    });
   }
   clicked(el: Element): Promise<void> { return new Promise<void>((res) => { el.addEventListener('click', () => res(), { once: true }); }).then(() => this.check()); }
   // a Next button a tap outside the bubble presses
@@ -237,7 +238,7 @@ class TutorialStage {
       for (const a of this.root.getAnimations({ subtree: true })) {
         const effect = a.effect as KeyframeEffect;
         if (a.playState === 'finished' || !isFinite(effect.getComputedTiming().endTime as number)) continue;
-        if (effect.target && effect.target.closest('.tamb')) continue; // compute keeps its own pace
+        if (effect.target && effect.target.closest('#pops')) continue; // the icons rising from machines keep their own pace
         try { a.finish(); } catch (e) { /* not finishable */ }
       }
     }
@@ -250,20 +251,15 @@ class TutorialStage {
   setCam(c: Cam) { this.cam = c; this.svg.setAttribute('viewBox', `${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.w.toFixed(2)} ${c.h.toFixed(2)}`); this.relayout(); }
   camTo(to: Cam, ms: number) { const from = Object.assign({}, this.cam); return this.tween(ms, (t) => this.setCam({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, w: from.w + (to.w - from.w) * t, h: from.h + (to.h - from.h) * t }), easeInOut); }
 
-  // map ↔ screen (relative to the tutorial's own box)
+  // map → screen (relative to the tutorial's own box)
   toScreen(x: number, y: number) {
     const m = this.svg.getScreenCTM()!, r = this.root.getBoundingClientRect();
     return { x: m.a * x + m.c * y + m.e - r.left, y: m.b * x + m.d * y + m.f - r.top, k: m.a };
   }
-  toMap(sx: number, sy: number) {
-    const m = this.svg.getScreenCTM()!.inverse(), r = this.root.getBoundingClientRect();
-    const cx = sx + r.left, cy = sy + r.top;
-    return { x: m.a * cx + m.c * cy + m.e, y: m.b * cx + m.d * cy + m.f };
-  }
   relayout() { for (const p of this.placed) p(); }
 
   // a node's inner group: offset and scale for drops, pops and flips
-  pose(n: TutNode, { dx = 0, dy = 0, sx = 1, sy = 1 }: { dx?: number; dy?: number; sx?: number; sy?: number } = {}) { n.el.querySelector('.tin')!.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`); }
+  pose(n: TutNode, { dx = 0, dy = 0, sx = 1, sy = 1 }: { dx?: number; dy?: number; sx?: number; sy?: number } = {}) { n.el.querySelector('.pose')!.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`); }
   // spotlight: the given machines stay bright, the rest of the map dims (null: all bright)
   spot(nodes: TutNode[] | null) {
     this.svg.classList.toggle('spot', !!nodes);
@@ -275,26 +271,6 @@ class TutorialStage {
     rect.setAttribute('y', (sh.bottom + 1 - h).toFixed(1));
     rect.setAttribute('height', h.toFixed(1));
   }
-
-  /* ---------- effects on the map ---------- */
-
-  ring(x: number, y: number, r0: number, r1: number, cls: string, ms: number, w = 3, e: Ease = easeOut) {
-    const c = svgEl('circle', { cx: x, cy: y, r: r0, class: 'tring ' + cls, 'stroke-width': w });
-    this.fx.appendChild(c);
-    return quiet(this.tween(ms, (t) => { c.setAttribute('r', (r0 + (r1 - r0) * t).toFixed(1)); c.setAttribute('stroke-width', (w * (1 - t) + 0.2).toFixed(2)); c.setAttribute('opacity', (1 - t).toFixed(3)); }, e)
-      .finally(() => c.remove()));
-  }
-  burst(x: number, y: number, cls: string, count = 14) {
-    const all: Promise<unknown>[] = [];
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + Math.random() * 0.4, d = 40 + Math.random() * 46, r = 2 + Math.random() * 2.6;
-      const p = svgEl('circle', { cx: x, cy: y, r, class: 'tspark ' + cls });
-      this.fx.appendChild(p);
-      all.push(quiet(this.tween(520 + Math.random() * 260, (t) => { p.setAttribute('cx', (x + Math.cos(a) * d * t).toFixed(1)); p.setAttribute('cy', (y + Math.sin(a) * d * t + 14 * t * t).toFixed(1)); p.setAttribute('opacity', (1 - t).toFixed(3)); }, easeOut).finally(() => p.remove())));
-    }
-    return Promise.all(all);
-  }
-  shake() { this.root.classList.remove('shake'); void this.root.offsetWidth; this.root.classList.add('shake'); }
 
   /* ---------- bubbles ---------- */
 
@@ -377,7 +353,7 @@ class TutorialStage {
     if (dy === undefined && shown.length === 1) { const lim = this.limits(q.x - q.half, 2 * q.half); dy = lim.bottom - bb > bt - lim.top ? down : up; }
     return dy === undefined ? Promise.resolve() : this.camTo(Object.assign({}, this.cam, { y: this.cam.y - dy / q.k }), 520);
   }
-  atHole(n: TutNode): () => Anchor { return () => { const h = holeAt(n), p = this.toScreen(h.x, h.y); return { x: p.x, y: p.y - 7 * p.k, below: p.y + 9 * p.k }; }; }
+  atHole(n: TutNode): () => Anchor { return () => { const h = this.holeAt(n), p = this.toScreen(h.x, h.y); return { x: p.x, y: p.y - 7 * p.k, below: p.y + 9 * p.k }; }; }
   atNode(n: TutNode, pad = 6): () => Anchor { return () => { const p = this.toScreen(n.x, n.y); return { x: p.x, y: p.y - (n.sh.r + ARC_GAP + pad) * p.k, below: p.y + (n.sh.r + ARC_GAP + 26) * p.k }; }; }
   // the phone's notch and rounded corners (viewport-fit=cover)
   safe() { const c = getComputedStyle(this.probe); return { t: parseFloat(c.paddingTop) || 12, r: parseFloat(c.paddingRight) || 12, b: parseFloat(c.paddingBottom) || 12, l: parseFloat(c.paddingLeft) || 12 }; }
@@ -399,13 +375,9 @@ class TutorialStage {
 
   /* a big action button at the bottom */
   async action(label: string, ico: string, setup?: (btn: ActionButton) => void): Promise<ActionButton> {
-    const btn = document.createElement('button') as ActionButton;
-    btn.className = 'tact';
-    btn.innerHTML = `${ico}<span>${esc(label)}</span>`;
+    const { btn: b, rise } = actionButton(this.ui, label, ico), btn = b as ActionButton;
     btn.hit = this.clicked(btn); // a tap while it is still rising counts
-    this.ui.appendChild(btn);
     if (setup) setup(btn);
-    const rise = btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING });
     void rise.finished.then(() => this.relayout(), () => {});
     await this.wait(380);
     btn.classList.add('ready');
@@ -451,7 +423,7 @@ class TutorialStage {
     await this.wait(1300);
     b.dim();
     // held until full, INFECT turns into the glow; dropped on the laptop, the worm is in
-    const go = await this.action('INFECT', ICO.infect, (btn) => { btn.drop = this.aimAt(btn, lap); });
+    const go = await this.action('INFECT', I.infect, (btn) => { btn.drop = this.aimAt(btn, lap); });
     const glow = await go.drop!;
     buzz(12);
     void b.close(); go.remove();
@@ -545,7 +517,7 @@ class TutorialStage {
     n.el.setAttribute('opacity', '1');
     this.pose(n, { dy: -46, sx: 0.6, sy: 0.6 });
     await this.tween(620, (t) => this.pose(n, { dy: -46 * (1 - t), sx: 0.6 + 0.4 * t, sy: 0.6 + 0.4 * t }), easeBack);
-    void this.ring(n.x, n.y, n.sh.r, n.sh.r * 3.2, 'soft', 700, 2);
+    this.fx.fxRing(n.x, n.y, n.sh.r, n.sh.r * 3.2, 'soft', 700, 2);
   }
 
   /* the vulnerability bar slides in; the laptop shows the hole */
@@ -561,60 +533,47 @@ class TutorialStage {
   }
   // the vulnerability flies from the bar to the machine and sticks
   async flyHole(bar: HTMLElement, n: TutNode) {
-    const r = bar.querySelector('.tv-pip')!.getBoundingClientRect(), o = this.root.getBoundingClientRect();
-    const p0 = this.toMap(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top), p1 = holeAt(n);
+    const r = bar.querySelector('.tv-pip')!.getBoundingClientRect();
+    const p0 = this.map.mapPt(r.left + r.width / 2, r.top + r.height / 2), p1 = this.holeAt(n);
     const c = { x: Math.max(p0.x, p1.x) + 70, y: (p0.y + p1.y) / 2 - 40 };
-    const dot = svgEl('circle', { class: 'tfly', r: 5, cx: p0.x.toFixed(1), cy: p0.y.toFixed(1) });
-    this.fx.appendChild(dot);
+    const layer = this.map.layer('fx')!, dot = svgEl('circle', { class: 'tfly', r: 5, cx: p0.x.toFixed(1), cy: p0.y.toFixed(1) });
+    layer.appendChild(dot);
     let last = 0;
     await this.tween(640, (t) => {
       const x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x;
       const y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y;
       dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
-      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'tptrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 3.5 }); this.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
+      if (t - last > 0.04) { last = t; const tr = svgEl('circle', { class: 'tptrail', cx: x.toFixed(1), cy: y.toFixed(1), r: 3.5 }); layer.appendChild(tr); setTimeout(() => tr.remove(), 500); }
     }, easeInOut);
     dot.remove();
     buzz(10);
     await this.addHole(n);
   }
-  // the hole on a machine, with a ping
+  /** where a machine's hole sits on the map (as the game places it) */
+  holeAt(n: TutNode) { const h = this.map.holeAt(n, 0); return { x: n.x + h.x, y: n.y + h.y }; }
+  // the hole on a machine, as the game draws it, with a ping
   async addHole(n: TutNode) {
-    const { dx: px, dy: py } = holeAt(n);
-    const g = n.el.querySelector('.cves')!;
-    const pip = svgEl('circle', { class: 'cpip', cx: px.toFixed(1), cy: py.toFixed(1), r: 0, style: `--c:${HOLE}` });
-    const ping = svgEl('circle', { class: 'tping', cx: px.toFixed(1), cy: py.toFixed(1), r: 4, style: `--c:${HOLE}` });
-    g.append(ping, pip);
+    const h = this.map.holeAt(n, 0), at = { cx: h.x.toFixed(1), cy: h.y.toFixed(1) };
+    const pip = svgEl('circle', Object.assign({ class: 'cpip', r: 0 }, at)), ping = svgEl('circle', Object.assign({ class: 'tping', r: 4 }, at));
+    for (const c of [pip, ping]) c.style.setProperty('--c', HOLE);
+    n.el.querySelector('.cves')!.append(ping, pip);
     await this.tween(420, (t) => pip.setAttribute('r', (3.6 * t).toFixed(2)), easeBack);
-    void this.ring(n.x + px, n.y + py, 3, 22, 'hole', 650, 2);
+    this.fx.scanHitFx(n.id); // a ring from the hole
   }
 
-  // impact: the machine is taken over
+  // impact: the machine is taken over, as the game's first infection
   async hitNode(n: TutNode) {
     buzz(25);
-    this.shake();
-    this.root.classList.add('hit');
-    setTimeout(() => this.root.classList.remove('hit'), 900);
     // the hole is used: holes only show on clean machines
-    const holes = [...n.el.querySelectorAll('.cves > *')];
-    void quiet(this.tween(300, (t) => holes.forEach((h) => h.setAttribute('opacity', (1 - t).toFixed(2))), easeOut).then(() => holes.forEach((h) => h.remove())));
+    this.fx.holesGo(n.id);
+    n.el.querySelector('.cves')!.replaceChildren();
     const bp = this.root.querySelector('.tv-pip.ping');
     if (bp) bp.classList.remove('ping');
     n.el.setAttribute('class', 'nd captured');
-    void this.ring(n.x, n.y, n.sh.r, n.sh.r * 5, 'blood', 800, 6);
-    void this.ring(n.x, n.y, n.sh.r, n.sh.r * 3, 'flash', 450, 3);
-    void this.burst(n.x, n.y, 'blood', 16);
-    await this.tween(220, (t) => this.pose(n, { sx: 1 + 0.25 * Math.sin(t * Math.PI), sy: 1 + 0.25 * Math.sin(t * Math.PI) }), easeOut);
+    this.fx.captureFx(n.id, true, true);
+    await this.wait(220);
     await this.tween(650, (t) => this.fill(n, t), easeOut);
-    this.plus(n);
     await this.wait(350);
-  }
-  plus(n: TutNode) {
-    const g = svgEl('g', { class: 'tplus' });
-    g.innerHTML = '<circle r="10"/><path d="M0-5.5v11M-5.5 0h11"/>';
-    this.fx.appendChild(g);
-    const y0 = n.y - n.sh.r - 16;
-    void quiet(this.tween(1300, (t) => { g.setAttribute('transform', `translate(${n.x} ${(y0 - 30 * t).toFixed(1)}) scale(${Math.min(1, t * 5).toFixed(2)})`); g.setAttribute('opacity', (t < 0.7 ? 1 : (1 - t) / 0.3).toFixed(2)); }, easeOut)
-      .finally(() => g.remove()));
   }
 
   /* zoom out: three unknown machines are linked to the laptop */
@@ -622,8 +581,7 @@ class TutorialStage {
     const others = NET.slice(1).map((n) => this.node[n.id]);
     const cam = this.camTo(FULL, 1100);
     await this.wait(300);
-    const lines = [...this.svg.querySelectorAll<SVGLineElement>('[data-tl]')];
-    const draws = lines.map((ln, i) => this.wait(i * 160).then(() => {
+    const draws = this.edges.map((ln, i) => this.wait(i * 160).then(() => {
       const len = Math.hypot(ln.x2.baseVal.value - ln.x1.baseVal.value, ln.y2.baseVal.value - ln.y1.baseVal.value);
       ln.setAttribute('opacity', '1');
       ln.style.strokeDasharray = `${len} ${len}`;
@@ -632,95 +590,54 @@ class TutorialStage {
     const pops = others.map((n, i) => this.wait(260 + i * 180).then(() => {
       n.el.setAttribute('class', 'nd unknown');
       n.el.setAttribute('opacity', '1');
-      void this.ring(n.x, n.y, 8, 34, 'soft', 600, 2);
+      this.fx.fxRing(n.x, n.y, 8, 34, 'soft', 600, 2);
       return this.tween(520, (t) => this.pose(n, { sx: t, sy: t }), easeBack);
     }));
     await Promise.all([cam, ...draws, ...pops]);
   }
 
-  /* reconnaissance: a radar pulse; each machine shows what it is as the pulse reaches it */
+  /* reconnaissance: the game's radar waves; each machine shows what it is as the first wave reaches it */
   async discover(lap: TutNode) {
-    const others = NET.slice(1).map((n) => this.node[n.id]);
-    const far = Math.max(...others.map((n) => Math.hypot(n.x - lap.x, n.y - lap.y))) + 60;
-    const SWEEP = 2600, r0 = lap.sh.r;
-    for (let i = 0; i < 3; i++) void quiet(this.wait(i * 420).then(() => this.ring(lap.x, lap.y, r0, far, 'radar', SWEEP, 3, easeGentle)));
-    void this.ring(lap.x, lap.y, r0, r0 * 2.2, 'blood', 500, 4);
-    await Promise.all(others.map(async (n) => {
-      // the moment the first ring reaches the machine
-      const x = Math.min(0.999, (Math.hypot(n.x - lap.x, n.y - lap.y) - r0) / (far - r0));
-      await this.wait(SWEEP * (1 - Math.sqrt(1 - x)));
-      await this.reveal(n);
-    }));
-    for (const ln of this.svg.querySelectorAll('[data-tl]')) ln.classList.remove('fog');
+    const reached: Promise<void>[] = [];
+    this.fx.radar(lap.id, NET.slice(1).map((n) => n.id), (id, ms) => { reached.push(this.wait(ms).then(() => this.reveal(this.node[id]))); });
+    await Promise.all(reached);
+    for (const ln of this.edges) ln.classList.remove('fog');
   }
+  // the unknown machine flips away, and the game's reveal shows it
   async reveal(n: TutNode) {
     await this.tween(150, (t) => this.pose(n, { sx: 1 - t, sy: 1 + 0.1 * t }), easeIn);
     n.el.setAttribute('class', 'nd clean');
-    void this.ring(n.x, n.y, n.sh.r, n.sh.r * 2.6, 'flash', 500, 3);
-    const label = n.el.querySelector('.nlabel')!;
-    label.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: reduceMotion ? 1 : 420, delay: 120, fill: 'backwards', easing: 'ease-out' });
-    await this.tween(460, (t) => this.pose(n, { sx: t, sy: 1.1 - 0.1 * t }), easeBack);
+    this.pose(n);
+    this.fx.revealFx(n.id);
+    await this.wait(460);
   }
 
-  /* a dot travels along links (map points); onPass fires at every machine it passes through */
-  travel<P extends { x: number; y: number }>(pts: P[], ms: number, cls: string, trail: string, onPass?: (p: P) => void) {
-    const segs: { a: P; b: P; l: number; s: number }[] = [];
-    let total = 0;
-    for (let i = 1; i < pts.length; i++) {
-      const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-      segs.push({ a: pts[i - 1], b: pts[i], l, s: total });
-      total += l;
-    }
-    const dot = svgEl('circle', { class: cls, r: cls === 'tpkt' ? 7 : 4.5, cx: pts[0].x, cy: pts[0].y });
-    this.fx.appendChild(dot);
-    let last = 0, passed = 1;
-    return this.tween(ms, (t) => {
-      const d = t * total, sg = segs.find((s) => d <= s.s + s.l) || segs[segs.length - 1];
-      const u = sg.l ? Math.min(1, (d - sg.s) / sg.l) : 1;
-      const x = sg.a.x + (sg.b.x - sg.a.x) * u, y = sg.a.y + (sg.b.y - sg.a.y) * u;
-      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
-      while (passed < pts.length - 1 && d >= segs[passed].s) { if (onPass) onPass(pts[passed]); passed++; }
-      if (t - last > 0.035) { last = t; const tr = svgEl('circle', { class: trail, cx: x.toFixed(1), cy: y.toFixed(1), r: cls === 'tpkt' ? 5 : 3 }); this.fx.appendChild(tr); setTimeout(() => tr.remove(), 500); }
-    }, easeInOut).finally(() => dot.remove());
-  }
   // a machine the traffic only passes through blinks
   passBy(n: TutNode) {
-    void this.ring(n.x, n.y, n.sh.r * 0.8, n.sh.r * 2.2, 'flash', 420, 2);
-    void quiet(this.tween(260, (t) => { const k = 1 + 0.12 * Math.sin(t * Math.PI); this.pose(n, { sx: k, sy: k }); }, easeOut));
+    this.fx.fxRing(n.x, n.y, n.sh.r * 0.8, n.sh.r * 2.2, 'flash', 420, 2);
+    void this.fx.fxIcon(n.id, 260, (t) => 1 + 0.12 * Math.sin(t * Math.PI));
   }
 
-  /* vulnerability scan: a probe to every machine; the router and the server have the hole */
+  /* vulnerability scan: the game's probes, one to every machine; the router and the server have the hole */
   async scanHosts(lap: TutNode, bar: HTMLElement) {
     const VULNERABLE = ['rt-01', 'srv-01'];
-    const routes = [['rt-01'], ['rt-01', 'srv-01'], ['rt-01', 'lap-02']];
-    void this.ring(lap.x, lap.y, lap.sh.r, lap.sh.r * 2.2, 'blood', 500, 4);
     let found = 0;
-    await Promise.all(routes.map((r, i) => this.wait(i * 320).then(async () => {
-      const pts = [lap, ...r.map((id) => this.node[id])], n = pts[pts.length - 1];
-      await this.travel(pts, 420 + 300 * (pts.length - 1), 'tprobe', 'tptrail');
-      if (VULNERABLE.includes(n.id)) {
-        if (!found++) bar.querySelector('.tv-pip')!.classList.add('ping');
-        buzz(10);
-        await this.addHole(n);
-      } else {
-        // not vulnerable: the probe bounces off
-        void this.ring(n.x, n.y, n.sh.r, n.sh.r * 1.9, 'soft', 500, 2);
-        await this.tween(420, (t) => this.pose(n, { dx: 5 * Math.sin(t * Math.PI * 4) * (1 - t) }), (t) => t);
-      }
-    })));
+    const probes = this.fx.probes(lap.id, ['rt-01', 'srv-01', 'lap-02'], (id) => {
+      if (!VULNERABLE.includes(id)) { this.fx.scanHitFx(id); this.fx.fxNudge(id); return; } // not vulnerable: the probe bounces off
+      if (!found++) bar.querySelector('.tv-pip')!.classList.add('ping');
+      buzz(10);
+      return this.addHole(this.node[id]);
+    });
+    await Promise.all(probes.map((p) => p.done));
+    this.check();
   }
 
-  /* the machine to drop the glow on: a still ring with a pulse behind it */
+  /* the machine to drop the glow on: the game's marks (a still ring and a pulse behind it) */
   /** @returns takes the mark off again */
   mark(n: TutNode): () => void {
     n.el.classList.add('aim');
-    const r = n.sh.r + 12;
-    const pulse = svgEl('circle', { class: 'tpulse', r: n.sh.r.toFixed(1) });
-    n.el.insertBefore(pulse, n.el.firstChild);
-    const ring = svgEl('circle', { class: 'taim', cx: n.x, cy: n.y, r: r.toFixed(1) });
-    this.fx.appendChild(ring);
-    ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduceMotion ? 1 : 300, easing: 'ease-out' });
-    return () => { n.el.classList.remove('aim'); pulse.remove(); ring.remove(); };
+    this.fx.mark(n.id, true);
+    return () => { n.el.classList.remove('aim'); this.fx.unmark(); };
   }
   /* INFECT as in the game: held until full, it becomes the glow; resolves when the glow is dropped on n */
   aimAt(btn: HTMLElement, n: TutNode): Promise<Glow> {
@@ -737,42 +654,37 @@ class TutorialStage {
     });
   }
 
-  /* A swipe as in the game, from a copy to the machine it attacks. A ghost finger slides from one to the other
-   * (guide) until the player puts a finger down on from; then the glow follows the finger, with a tether back to
-   * from, and snaps onto to while the finger is over it. Resolves when the finger lifts there; lifted anywhere else,
-   * the glow goes back and the ghost finger shows the way again. Enter or Space on from: the glow goes by itself. */
+  /* A swipe as in the game, from a copy to the machine it attacks, with the game's glow. A ghost finger slides from
+   * one to the other (guide) until the player puts a finger down on from; then the glow follows the finger, with a
+   * tether back to from, and snaps onto to while the finger is over it. Resolves when the finger lifts there; lifted
+   * anywhere else, the glow fades and the ghost finger shows the way again. Enter or Space on from: the glow goes
+   * by itself. */
   swipe(from: TutNode, to: TutNode): Promise<SwipeGlow> {
     const unmark = this.mark(to);
     const guide = this.guide(from, to);
-    const glow = svgEl('g', {});
-    glow.innerHTML = '<line class="ttether" opacity="0"/><circle class="thalo" r="0" opacity="0"/><circle class="torb" r="0" opacity="0"/><circle class="torb-core" r="0" opacity="0"/>';
-    this.gest.appendChild(glow);
-    const [tether, halo, orb, core] = [...glow.children];
-    const near = (p: { x: number; y: number }, n: TutNode) => Math.hypot(p.x - n.x, p.y - n.y) <= n.sh.r + ARC_GAP + 12;
-    const at = (e: PointerEvent) => { const o = this.root.getBoundingClientRect(); return this.toMap(e.clientX - o.left, e.clientY - o.top); };
+    const layer = this.map.layer('gest')!, glow = new GlowView();
+    const under = (e: PointerEvent) => this.map.nodeAt(e.clientX, e.clientY);
 
     /** the finger, in map units (id -1: Enter or Space moves it) */
     let finger: { id: number; x: number; y: number } | null = null;
-    let over = false, done = false, fading = false;
-    let ox = from.x, oy = from.y, or = 20, orbA = 0, srcA = 0, beat = 0, beatA = 0, last = performance.now();
+    let over = false, done = false, fading = false, last = performance.now();
     let resolve!: (g: SwipeGlow) => void, gone: (() => void) | null = null;
     const result = new Promise<SwipeGlow>((r) => { resolve = r; });
 
     const down = (e: PointerEvent) => {
-      if (finger || done || e.button > 0) return;
-      const p = at(e);
-      if (!near(p, from)) return;
+      if (finger || done || e.button > 0 || under(e) !== from.id) return;
       e.preventDefault();
       this.svg.setPointerCapture(e.pointerId);
+      const p = this.map.mapPt(e.clientX, e.clientY);
       finger = { id: e.pointerId, x: p.x, y: p.y };
-      beat = 0;
+      glow.ox = null; // the orb sets out from the copy
       guide.show(false);
     };
     const move = (e: PointerEvent) => {
       if (!finger || e.pointerId !== finger.id) return;
-      const p = at(e);
+      const p = this.map.mapPt(e.clientX, e.clientY);
       finger.x = p.x; finger.y = p.y;
-      const now = near(p, to);
+      const now = under(e) === to.id;
       if (now && !over) buzz(6);
       over = now;
     };
@@ -789,6 +701,7 @@ class TutorialStage {
       if ((e.key !== 'Enter' && e.key !== ' ') || finger || done) return;
       e.preventDefault();
       const f = (finger = { id: -1, x: from.x, y: from.y });
+      glow.ox = null;
       guide.show(false);
       void quiet(this.tween(650, (t) => { f.x = from.x + (to.x - from.x) * t; f.y = from.y + (to.y - from.y) * t; }, easeInOut).then(() => { over = true; finish(); }));
     };
@@ -821,29 +734,17 @@ class TutorialStage {
     from.el.setAttribute('aria-label', `Slide from ${from.id} to ${to.id}`);
     from.el.focus({ preventScroll: true });
 
-    // the glow, every frame (as the game's glow track): on the finger it beats, on the target it holds still
+    // the glow, every frame: on the finger it beats, on the target it holds still; once done it stays there until fade()
     const frame = (now: number) => {
       const dt = Math.min(64, now - last);
       last = now;
-      if (!this.alive) { if (!done) { done = true; off(); resolve({ fade: () => Promise.resolve() }); } glow.remove(); return; }
-      const k = (tau: number) => 1 - Math.exp(-dt / tau);
+      if (!this.alive) { if (!done) { done = true; off(); resolve({ fade: () => Promise.resolve() }); } glow.clear(); return; }
       const on = done || over; // on the target
-      const showing = (!!finger || done) && !fading;
-      orbA += ((showing ? 1 : 0) - orbA) * k(showing ? 50 : 90);
-      srcA += ((finger ? 1 : 0) - srcA) * k(finger ? 70 : 90);
-      const tx = on ? to.x : finger ? finger.x : from.x, ty = on ? to.y : finger ? finger.y : from.y;
-      const f = k(on ? 45 : finger ? 12 : 60);
-      ox += (tx - ox) * f;
-      oy += (ty - oy) * f;
-      or += ((on ? to.sh.r + 16 : 20) - or) * k(60);
-      beat += dt;
-      beatA += ((finger && !on ? 1 : 0) - beatA) * k(120);
-      const b = pulse(beat, beatA);
-      setA(halo, { cx: from.x, cy: from.y, r: from.sh.r + 18, opacity: srcA });
-      setA(tether, { x1: from.x, y1: from.y, x2: ox, y2: oy, opacity: Math.min(srcA, orbA) });
-      setA(orb, { cx: ox, cy: oy, r: or * b.orb, opacity: orbA * b.a });
-      setA(core, { cx: ox, cy: oy, r: 3.5 * b.core, opacity: on ? 0 : orbA });
-      if (fading && orbA < 0.02) { glow.remove(); if (gone) gone(); return; }
+      const shown = glow.step(layer, dt, {
+        a: from, ra: this.map.ringR(from) + 18, on: !!finger, level: 1, out: (!!finger || done) && !fading,
+        to: on ? to : finger, snapR: on ? this.map.ringR(to) + 16 : null,
+      });
+      if (fading && !shown) { if (gone) gone(); return; }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -854,13 +755,12 @@ class TutorialStage {
    * slides to the second and lifts, again and again while it shows */
   guide(from: TutNode, to: TutNode): Guide {
     const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
-    const r0 = from.sh.r + ARC_GAP + 4, r1 = to.sh.r + 18;
+    const r0 = this.map.ringR(from) + 4, r1 = to.sh.r + 18;
     const line = svgEl('line', { class: 'tguide', x1: from.x + ux * r0, y1: from.y + uy * r0, x2: to.x - ux * r1, y2: to.y - uy * r1 });
-    this.gest.appendChild(line);
-    const finger = svgEl('g', { class: 'tfinger', opacity: 0 });
-    finger.innerHTML = '<circle class="tf-ring" r="20"/><circle class="tf-dot" r="11"/>';
-    this.fx.appendChild(finger);
-    const [ring, dot] = [...finger.children];
+    this.map.layer('gest')!.appendChild(line);
+    const finger = svgEl('g', { class: 'tfinger', opacity: 0 }), ring = svgEl('circle', { class: 'tf-ring', r: 20 }), dot = svgEl('circle', { class: 'tf-dot', r: 11 });
+    finger.append(ring, dot);
+    this.map.layer('fx')!.appendChild(finger);
     const PRESS = 350, SLIDE = 1100, LIFT = 350, ROUND = 2600; // ms
     let on = true, live = true, t = 0, last = performance.now();
     const frame = (now: number) => {
@@ -886,10 +786,12 @@ class TutorialStage {
     };
   }
 
-  /* the worm travels from machine to machine along the links */
+  /* the worm travels from machine to machine along the links, as in the game */
   async sendWorm(pts: TutNode[]) {
-    void this.ring(pts[0].x, pts[0].y, pts[0].sh.r, pts[0].sh.r * 2.4, 'blood', 450, 4);
-    await this.travel(pts, 380 + 340 * (pts.length - 1), 'tpkt', 'ttrail', (n) => this.passBy(n));
+    const a = pts[0];
+    this.fx.fxRing(a.x, a.y, a.sh.r, a.sh.r * 2.4, 'blood', 450, 4);
+    await this.fx.fxTravel(pts.map((n) => n.id), 'tpkt', 'ttrail', 520, 5, (id) => this.passBy(this.node[id])).done;
+    this.check();
   }
 
   /* the compute bar: top left, like in the game */
@@ -908,14 +810,10 @@ class TutorialStage {
       }
     })().catch((e: unknown) => { if (e !== CANCEL) throw e; });
   }
+  // the compute rises above the machine as in the game ("+n"), and adds up in the bar
   earn(cu: ComputeBar, n: TutNode, amount: number) {
-    const outer = svgEl('g', { class: 'tamb', transform: `translate(${n.x} ${(n.y - n.sh.r - 16).toFixed(1)})` });
-    const inner = svgEl('g', { class: 'pop' + (reduceMotion ? ' still' : '') });
-    inner.innerHTML = `<g class="pop-earn"><path transform="translate(-14 -7) scale(.6)" d="M13 2L4 14h7l-1 8 9-12h-7z"/><text x="0" y="4">+${amount}</text></g>`;
-    outer.appendChild(inner);
-    this.fx.appendChild(outer);
+    this.fx.pop(n.id, 'earn', String(amount));
     cu.add(amount);
-    setTimeout(() => outer.remove(), 2300);
   }
 }
 
@@ -963,7 +861,7 @@ class ComputeBar {
   constructor(ui: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'tut-cu';
-    this.el.innerHTML = `<span class="ico">${ICO.bolt}</span><b>0</b><span class="track"><i></i></span>`;
+    this.el.innerHTML = `<span class="ico">${I.bolt}</span><b>0</b><span class="track"><i></i></span>`;
     ui.appendChild(this.el);
     this.num = this.el.querySelector('b')!;
     this.fill = this.el.querySelector<HTMLElement>('.track i')!;

@@ -2,7 +2,7 @@
  * patient zero already; until the glow lands the map shows it clean and the game waits. It says what happens
  * (opening:aim when the glow is out, opening:dropped, opening:landed) and posts 'begin' when the game may run.
  * The INFECT widget itself is charge.ts. */
-import { $, reduceMotion, I, SPRING, later } from '../kit.ts';
+import { $, reduceMotion, I, later, actionButton } from '../kit.ts';
 import { shapeOf } from '../graph.ts';
 import type { Bus } from './core/bus.ts';
 import type { GameState } from './state.ts';
@@ -35,12 +35,8 @@ export class Opening {
     await later(450);
     if (!this.alive) return;
     // the button rises from the bottom, empty
-    const btn = document.createElement('button');
-    btn.className = 'tact';
+    const { btn } = actionButton($('.stage'), 'INFECT', I.infect);
     btn.id = 'infect';
-    btn.innerHTML = `${I.infect}<span>INFECT</span>`;
-    $('.stage').appendChild(btn);
-    btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING });
     setTimeout(() => btn.classList.add('ready'), reduceMotion ? 0 : 380);
     // held until full, it becomes the glow; dropped on the first machine, the worm is in
     let aimed = false;

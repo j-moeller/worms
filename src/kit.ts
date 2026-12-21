@@ -77,6 +77,17 @@ export function swallowClick(ms = 400): void {
   const t = setTimeout(stop, ms);
 }
 
+/** the big action button at the bottom (INFECT, the tutorial's steps): it rises into place in parent */
+export function actionButton(parent: Element, label: string, icon: string): { btn: HTMLButtonElement; rise: Animation } {
+  const btn = document.createElement('button');
+  btn.className = 'tact';
+  btn.innerHTML = icon; // one of our own icons (I)
+  btn.appendChild(document.createElement('span')).textContent = label;
+  parent.appendChild(btn);
+  const rise = btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING });
+  return { btn, rise };
+}
+
 /* ---------- icons (inline SVG, no emoji) ---------- */
 export const I: Record<string, string> = {
   palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8l-.4-.9c-.5-1 .3-2.3 1.4-2.3H17a4 4 0 004-4c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7" r="1.2" fill="currentColor"/><circle cx="15.5" cy="7.5" r="1.2" fill="currentColor"/></svg>',

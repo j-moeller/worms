@@ -47,9 +47,9 @@
 </style>
 </head>
 <body>
-<script src="../js/data.js"></script>
-<script src="../js/graph.js"></script>
-<script>
+<script type="module">
+import { shapeOf } from '../src/graph.js';
+const WG = { shapeOf };
 (function () {
   'use strict';
   const C = { bg: '#0A0B0D', s1: '#121418', s2: '#1A1D23', line: '#2A2F38', text: '#E8E6E3', muted: '#8B919C', grey: '#5B6270',

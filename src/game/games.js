@@ -1,0 +1,151 @@
+/* The launcher: starts a level, ends it, replays a recording on the game screen and checks one without it. It
+ * owns the running level's parts (current) and the recording of the last level played (lastLog).
+ *   start(level, opts)          from the level screens (Ui, through what main.js connects)
+ *   current                     the running level's parts (state, bus, …), for a look in the console
+ *   lastLog                     the recording of the last level played (record.js)
+ *   replay(log, { speed })      a recording plays itself on the game screen (replay.js)
+ *   verify(rec, { maxTicks })   a recording checked with the rules alone, as fast as they go */
+import { LEVELS } from '../data.js';
+import { Bus } from './core/bus.js';
+import { Container } from './core/container.js';
+import { errors } from './core/report.js';
+import { fingerprint } from './core/fingerprint.js';
+import { MODES } from './modes.js';
+import { TRACKS } from './tracks/index.js';
+import { PARTS, RULES, RULE_KEYS } from './parts.js';
+import { GameScreen } from './screen.js';
+import { reduceMotion } from '../kit.js';
+
+/** @typedef {import('../types').Built} Built */
+/** @typedef {import('../types').Level} Level */
+/** @typedef {import('../types').LevelOpts} LevelOpts */
+/** @typedef {import('../types').Recording} Recording */
+/** @typedef {import('../types').Provided} Provided */
+
+export class Games {
+  /** events too frequent to keep in the bus's trace (one every frame) */
+  static QUIET = ['engine:changed', 'panel:touch', 'gesture:heldMove'];
+  /** how long the map stays after the end, before the debrief (ms) */
+  static DEBRIEF_MS = 1400;
+  static DEBRIEF_REDUCED_MS = 300;
+
+  /**
+   * @param {{ ui: import('../ui/ui.js').Ui, charge: import('../types').Charge, buzz: (ms: number) => void }} deps
+   */
+  constructor({ ui, charge, buzz }) {
+    this.ui = ui;
+    this.charge = charge;
+    this.buzz = buzz;
+    /** what a hold on a copy does: 'zoom' (into the machine) or 'fan' (the skill fan); read when a hold happens
+     * @type {import('../types').GameConfig} */
+    this.config = { hold: 'zoom' };
+    /** the part classes; a test may add one (container.add) */
+    this.container = new Container(PARTS);
+    /** the animation tracks, in the order they run; a test may add one before a level starts */
+    this.tracks = [...TRACKS];
+    this.MODES = MODES;
+    /** the running level's parts @type {Built | null} */
+    this.current = null;
+    /** the recording of the last level played @type {Recording | null} */
+    this.lastLog = null;
+    /** the debrief of the level that just ended, on its way @type {import('../types').Timer | undefined} */
+    this.debriefAt = undefined;
+    /** @type {string | null} */
+    this.rules = null;
+  }
+
+  /** a short hash of the rules (computed once): a recording replays exactly only under the same one */
+  get fingerprint() {
+    if (this.rules === null) this.rules = fingerprint(RULES);
+    return this.rules;
+  }
+
+  /** the running level's state, or null */
+  get session() { return this.current ? this.current.state : null; }
+
+  /**
+   * a command for the running level, from the console or a test
+   * @template {keyof import('../types').Commands} K @param {K} name @param {import('../types').Commands[K]} [data]
+   */
+  post(name, data) { if (this.current) this.current.bus.post(name, data); }
+
+  /**
+   * Every part (or only some, and what they need), built from the values given and the launcher's own.
+   * @param {Partial<Provided>} provided @param {{ only?: string[] }} [opts] @returns {Built}
+   */
+  compose(provided, { only } = {}) {
+    return this.container.build(Object.assign({
+      bus: new Bus(), config: this.config, fingerprint: this.fingerprint, tracks: this.tracks,
+      ui: this.ui, charge: this.charge, buzz: this.buzz,
+    }, provided), { only });
+  }
+
+  /** a level on the game screen @param {Level} level @param {LevelOpts} [opts] */
+  start(level, opts) {
+    clearTimeout(this.debriefAt); // a new level (or a replay) before the last one's debrief: no debrief
+    if (this.current) this.end(this.current);
+    errors.reset(); // a new level reports its errors afresh
+    const parts = this.compose({
+      level, opts: Object.assign({ seenCards: this.ui.progress.cards }, opts),
+      bus: new Bus({ quiet: Games.QUIET }),
+    });
+    this.current = parts;
+    new GameScreen(parts, {
+      ui: this.ui,
+      end: () => this.end(parts),
+      over: (sim, save) => {
+        this.end(parts);
+        this.debriefAt = setTimeout(() => this.ui.debrief(sim, { save }), reduceMotion ? Games.DEBRIEF_REDUCED_MS : Games.DEBRIEF_MS);
+      },
+    }).show();
+  }
+
+  /** the level's parts go; its recording stays for a look (lastLog) @param {Built} parts */
+  end(parts) {
+    if (parts.gone) return;
+    parts.gone = true;
+    try { this.lastLog = parts.record.log(); } catch (e) { errors.report(e, 'record'); }
+    if (this.current === parts) this.current = null;
+    parts.dispose();
+  }
+
+  /** a recording plays itself on the game screen @param {Recording} log @param {{ speed?: number }} [opts] */
+  replay(log, { speed } = {}) {
+    const level = LEVELS.find((l) => l.id === log.level);
+    if (!level) throw new Error(`no level ${log.level}`);
+    this.start(level, Object.assign({}, log.opts, { seed: log.seed, replay: log, speed }));
+  }
+
+  /**
+   * A recording checked without the screen: the game's rules alone (no drawing, no input), tick after tick as
+   * fast as they go. Says whether it ends where the recording did, and whether the same commands ran at the same
+   * ticks. For tests, and to tell a bug in the rules from one in the screen.
+   * @param {Recording} rec @param {{ maxTicks?: number }} [opts] @returns {import('../types').VerifyResult}
+   */
+  verify(rec, { maxTicks = 24 * 1000 } = {}) {
+    const level = LEVELS.find((l) => l.id === rec.level);
+    if (!level) throw new Error(`no level ${rec.level}`);
+    const t0 = performance.now();
+    const parts = this.compose({ level, opts: Object.assign({}, rec.opts, { seed: rec.seed, replay: rec }), bus: new Bus() }, { only: RULE_KEYS });
+    try {
+      const { state, clock, replay, record } = parts, sim = state.sim;
+      let stalled = false;
+      for (let n = 0; replay.result.digest === null && n < maxTicks; n++) {
+        if (clock.tick()) { stalled = false; continue; }
+        if (sim.outcome) { clock.settle(); continue; } // the game ended in this tick: compare
+        if (clock.broken) break;
+        // the clock would not step and nothing changes that by itself (no frame, no player): a recorded
+        // command stopped it, which the live game did not let happen
+        if (!stalled) { stalled = true; continue; } // one more try: the commands of this tick may still be due
+        break;
+      }
+      const again = record.log();
+      return Object.assign({}, replay.result, {
+        error: clock.broken ? 'clock: ' + String(clock.broken && clock.broken.message) : replay.result.digest === null ? 'stalled' : replay.result.error,
+        outcome: sim.outcome || null, built: Object.keys(parts.parts),
+        sameCommands: JSON.stringify(again.commands) === JSON.stringify(rec.commands),
+        ms: Math.round(performance.now() - t0),
+      });
+    } finally { parts.dispose(); }
+  }
+}

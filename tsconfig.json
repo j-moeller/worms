@@ -1,0 +1,17 @@
+{
+  // Type checking of the JavaScript sources (JSDoc types), the step before moving them to TypeScript.
+  // `npm run typecheck`. Not strict yet: tighten (strict, noImplicitAny) as files move to .ts.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}

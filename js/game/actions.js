@@ -7,22 +7,25 @@
  *   closePanels                  view.selected, view.defense
  *   openDefense                  view.defense
  *   toggleStrand { name }        view.strand
- *   enter { id } · exit          view.inside                     entered { id } · exited { id }
+ *   enter { id } · exit          the inside mode                 entered { id } · exited { id }
  *   setCompute { id, setting }   the cluster's setting (engine)
  *   link { board, ids }          the cluster (engine)            linked { board, ids }
  *   run { cid, o }               the engine (skills.js)          skill:ran (skills.js)
  *   lieLow { id }                the engine                      lowered { id }
- *   mutate { cid, o }            view.menu = 'mutate'            mutate:opened { cid, o }
- *   learn { cid, o, gain }       view.menu, the engine           menu:closed, skill:ran
- *   askLeave · leave             view.menu = 'leave' · the end   leave:asked
- *   closeMenu                    view.menu                       menu:closed
- *   begin                        view.opening (the game runs)    begun
- * The view also follows the engine: a selected copy that is gone, or a strand whose analysis is over, lets go. */
+ *   mutate { cid, o }            the mutate mode                 mutate:opened { cid, o }
+ *   learn { cid, o, gain }       the mode, the engine            menu:closed, skill:ran
+ *   askLeave · leave             the leave mode · the end        leave:asked · menu:closed
+ *   closeMenu                    the menu's mode                 menu:closed
+ *   begin                        the opening mode (it ends)      begun
+ * Handlers check that a command still makes sense for the game (a copy is a copy, one menu at a time), not
+ * whether the player may give it now: the modes keep input away (modes.js), and a replayed game gives the
+ * same commands without any input. The view also follows the engine: a selected copy that is gone, or a strand
+ * whose analysis is over, lets go. */
 (function () {
   'use strict';
   const WG = window.WG;
 
-  WG.game.define('actions', ['state', 'bus', 'skills'], ({ state, bus, skills }) => {
+  WG.game.define('actions', ['state', 'bus', 'skills', 'modes'], ({ state, bus, skills, modes }) => {
     const v = state.view, sim = state.sim, q = state.q;
     const closePanels = () => { v.selected = null; v.defense = false; };
     const commands = {
@@ -45,14 +48,12 @@
       // into a copy (the map zooms in; the game waits) and back out
       enter({ id }) {
         if (v.inside || !q.isCopy(id)) return;
-        v.inside = id;
+        modes.enter('inside', { id });
         bus.emit('entered', { id });
       },
       exit() {
-        const id = v.inside;
-        if (!id) return;
-        v.inside = null;
-        bus.emit('exited', { id });
+        const m = modes.leave('inside');
+        if (m) bus.emit('exited', { id: m.id });
       },
 
       /* ---------- the game ---------- */
@@ -68,7 +69,7 @@
       // Mutate: the skill tree opens (tree.js); the game waits until it closes
       mutate({ cid, o }) {
         if (!o || o.why || v.menu) return;
-        v.menu = 'mutate';
+        modes.enter('mutate', { cid });
         bus.emit('mutate:opened', { cid, o });
       },
       learn({ cid, o, gain }) {
@@ -77,17 +78,19 @@
       },
       askLeave() {
         if (v.menu) return;
-        v.menu = 'leave';
+        modes.enter('leave');
         bus.emit('leave:asked');
       },
-      leave() { v.menu = false; sim.end('left'); },
+      leave() {
+        if (modes.leave('leave')) bus.emit('menu:closed');
+        sim.end('left');
+      },
       closeMenu() {
-        if (!v.menu) return;
-        v.menu = false;
+        if (!modes.leave('mutate') && !modes.leave('leave')) return;
         bus.emit('menu:closed');
       },
       // the first copy has landed: the game runs
-      begin() { if (v.opening) { v.opening = null; bus.emit('begun'); } },
+      begin() { if (modes.leave('opening')) bus.emit('begun'); },
     };
     for (const [name, fn] of Object.entries(commands)) bus.handle(name, fn);
 

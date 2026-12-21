@@ -1,14 +1,14 @@
 /* Attack orders: the command 'order' says which machine a copy's cluster works on (the same order again stops
  * it). Whenever the cluster is ready it takes the next step on it, until the machine is taken: it scans it for
  * holes, exploits a hole it can reach (again after a miss), or, with no hole known, researches one in the
- * machine's software. An order with nothing to do right now is marked stalled (grey on the map). Stepped with
- * the frame. The only writer of state.orders.
+ * machine's software. An order with nothing to do right now is marked stalled (grey on the map). Stepped once
+ * per engine tick, in game time (clock.js), so a recorded game replays the same. The only writer of
+ * state.orders.
  *   command                  event
  *   order { src, target }    order:given { src, target } · order:stopped { src, target } */
 (function () {
   'use strict';
   const WG = window.WG;
-  const { now } = WG.kit;
 
   WG.game.define('orders', ['state', 'bus', 'skills'], ({ state, bus, skills }) => {
     const sim = state.sim, orders = state.orders;
@@ -16,8 +16,8 @@
     bus.handle('order', ({ src, target }) => {
       const cur = orders[src];
       if (cur && cur.target === target) { delete orders[src]; bus.emit('order:stopped', { src, target }); return; }
-      if (!state.q.isCopy(src) || !sim.nodes[target]) return;
-      orders[src] = { target, last: 0, tried: 0, checked: 0, stalled: false };
+      if (!sim.nodes[src] || !sim.active(sim.nodes[src]) || !sim.nodes[target]) return; // the engine decides, not the map
+      orders[src] = { target, last: -1, stalled: false };
       bus.emit('order:given', { src, target });
     });
 
@@ -48,25 +48,27 @@
       const o = sim.researchFor(c, t, mine[0].id);
       return o.why ? null : o;
     }
+    // one engine tick: orders whose machine is taken or gone end; every ready cluster takes one step
     function tick() {
-      const t0 = now(), ready = {};
+      const ready = {};
       for (const [src, od] of Object.entries(orders)) {
         const a = sim.nodes[src], t = sim.nodes[od.target];
         if (!sim.active(a) || sim.active(t) || t.infection !== 'clean' || !t.online) { delete orders[src]; continue; } // taken, or gone
         const c = sim.clusterFor(a);
         if (!c) continue;
-        if (t0 - od.checked > 300) { od.checked = t0; od.stalled = !step(c, src, od.target); } // greyed on the map
-        if (!c.cool && t0 - od.tried > 250) (ready[c.id] = ready[c.id] || []).push(src);
+        od.stalled = !step(c, src, od.target); // greyed on the map
+        if (!c.cool && !od.stalled) (ready[c.id] = ready[c.id] || []).push(src);
       }
       // a ready cluster serves the order it served longest ago
       for (const [cid, srcs] of Object.entries(ready)) {
         srcs.sort((x, y) => orders[x].last - orders[y].last);
         for (const src of srcs) {
           const od = orders[src], next = step(sim.ai.clusters[cid], src, od.target);
-          od.tried = t0;
           if (!next) continue;
-          od.last = t0;
+          od.last = sim.tick;
           skills.run(cid, next);
+          const t = sim.nodes[od.target];
+          if (sim.active(t) || t.infection !== 'clean') delete orders[src]; // taken at once: the order is done
           break;
         }
       }

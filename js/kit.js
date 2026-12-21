@@ -12,7 +12,23 @@
   function on(el, sel, ev, fn) { el.addEventListener(ev, (e) => { const t = e.target.closest(sel); if (t && el.contains(t)) fn(t, e); }); }
   const now = () => performance.now();
   const svgEl = (tag, attrs) => { const el = document.createElementNS(SVGNS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
-  const setA = (el, at) => { for (const k in at) el.setAttribute(k, typeof at[k] === 'number' ? at[k].toFixed(2) : at[k]); };
+  /* Writes that leave the DOM alone when it already shows the value. The check is made against the DOM itself
+   * (or, for styles, against what the browser read back), so there is nothing to keep in step when the rules or
+   * the drawing change, and a value someone else changed is written again. Styles take CSS names ('width',
+   * '--zf'). */
+  const setText = (el, v) => { v = String(v); if (el && el.textContent !== v) el.textContent = v; };
+  const setAttr = (el, k, v) => { v = String(v); if (el && el.getAttribute(k) !== v) el.setAttribute(k, v); };
+  const styleSeen = new WeakMap();
+  const setStyle = (el, k, v) => {
+    if (!el) return;
+    let m = styleSeen.get(el);
+    if (!m) styleSeen.set(el, (m = {}));
+    const c = m[k];
+    if (c && c.v === v && el.style.getPropertyValue(k) === c.read) return;
+    el.style.setProperty(k, v);
+    m[k] = { v, read: el.style.getPropertyValue(k) };
+  };
+  const setA = (el, at) => { for (const k in at) setAttr(el, k, typeof at[k] === 'number' ? at[k].toFixed(2) : at[k]); };
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } };
   const later = (ms) => new Promise((res) => setTimeout(res, reduceMotion ? 0 : ms));
   const SPRING = 'cubic-bezier(.2,1.4,.4,1)';
@@ -108,7 +124,7 @@
   const days = (cost, rate) => (!cost ? 'now' : rate <= 0 ? 'never at this setting' : `≈ ${(cost / rate).toFixed(cost / rate < 10 ? 1 : 0)} d`);
 
   WG.kit = {
-    SVGNS, $, esc, fmt, fmt1, reduceMotion, on, now, svgEl, setA, buzz, later, SPRING,
+    SVGNS, $, esc, fmt, fmt1, reduceMotion, on, now, svgEl, setA, setAttr, setText, setStyle, buzz, later, SPRING,
     easeOut, easeIn, easeGentle, easeInOut, easeInOutQuad, easeBack, smooth, tween, swallowClick,
     I, SK, skIco, boltIco, skillsIco, clsIco, shapeIcon, heatColor, days,
   };

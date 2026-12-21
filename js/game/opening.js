@@ -43,6 +43,11 @@
       await later(600);
       if (alive) bus.post('begin');
     }
-    return { start, dispose() { alive = false; } };
+    // a replay: the first copy is in already (the recording begins the game); only its landing is shown
+    function skip() {
+      const id = state.view.opening && state.view.opening.id;
+      if (id) bus.emit('opening:landed', { id });
+    }
+    return { start, skip, dispose() { alive = false; } };
   });
 })();

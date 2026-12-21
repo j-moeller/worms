@@ -8,7 +8,8 @@
  *   swipe a copy → machine   AI-Worm: a machine its cluster can attack → an attack order
  *   swipe a copy → copy      AI-Worm: from then on every copy passed is picked; letting go links them to the
  *                            first copy, which becomes their message board (one cluster)
- * Escape closes, in this order: the Mutate tree, a gesture, the inside of a machine, the strip or the panel.
+ * Escape: a gesture in progress is dropped; otherwise the modes say what it does (modes.js): it closes the
+ * Mutate tree, goes out of a machine, or closes the strip or the panel.
  * Commands: select · poke · enter · exit · order · link · run · lieLow · mutate · closeMenu · closePanels
  * Events:   swipe:target · swipe:picked · fan:open · fan:close (the fan answers with fan:aim) */
 (function () {
@@ -71,12 +72,10 @@
     }
 
     function escape() {
-      const v = state.view;
-      if (v.teach || v.menu === 'leave') return; // those dialogs take their own keys
-      if (v.menu === 'mutate') bus.post('closeMenu');
-      else if (state.input) gesture.cancel();
-      else if (v.inside) bus.post('exit');
-      else bus.post('closePanels');
+      const cmd = state.escape();
+      if (!cmd) return; // a dialog takes its own keys
+      if (state.input) gesture.cancel();
+      else bus.post(cmd);
     }
 
     return { escape };

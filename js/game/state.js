@@ -1,14 +1,16 @@
 /* State: the running level, as the game screen knows it. Nothing here draws, listens or animates.
  *   sim       the engine (sim.js): which machines run the worm, clusters and boards, what a cluster is doing
- *   view      what the player chose: the selected copy, the defenders' panel, a strand's copies shown, the
- *             machine the player is inside, the opening (INFECT), the open menu ('mutate' or 'leave'), a
- *             teaching card
+ *   seed      the engine's random seed (a recorded game replays from it)
+ *   modes     what the screen is in, a stack (modes.js): play at the bottom, then the opening, a teaching card,
+ *             a menu, the inside of a machine, the zoom … The top decides; mode(prop) reads a mode's setting.
+ *   view      what the player chose: the selected copy, the defenders' panel, a strand's copies shown. Read
+ *             only, from the modes: opening, inside (the machine's id), menu ('mutate' or 'leave'), teach.
  *   orders    standing attack orders: copy → the machine its cluster works on
  *   pending   what the map still holds back while an effect is on its way (a worm flying to a machine, a radar
  *             wave, a probe): the engine has decided, the map catches up when the effect lands
  *   input     the gesture in progress, and what it means so far (input.intent)
  * Every field has one writer:
- *   view: actions.js (view.teach: dialogs.js) · orders: orders.js · pending: fx.js · input: gesture.js
+ *   view: actions.js · modes: modes.js · orders: orders.js · pending: fx.js · input: gesture.js
  *   (input.intent: controls.js) · sim: the engine, through commands.
  * The queries (q) are how every part asks about machines. */
 (function () {
@@ -18,11 +20,21 @@
   const AIMED = new Set(['exploit', 'prompt']); // attacks that need a target: they are swiped, not picked
 
   WG.game.define('state', ['level', 'opts'], ({ level, opts }) => {
-    const sim = new WG.Sim(level, opts), entry = level.entry[0], isAI = level.mode === 'aiWorm';
+    const seed = opts.seed === undefined ? (Math.random() * 0x100000000) >>> 0 : opts.seed;
+    const sim = new WG.Sim(level, Object.assign({}, opts, { seed })), entry = level.entry[0], isAI = level.mode === 'aiWorm';
     sim.seenCards = new Set(opts.seenCards || []); // each teaching card shows once ever
+    const modes = [{ name: 'play' }, { name: 'opening', id: entry }];
+    const findMode = (name) => { for (let i = modes.length - 1; i >= 0; i--) if (modes[i].name === name) return modes[i]; return null; };
+    const view = { selected: null, defense: false, strand: null };
+    Object.defineProperties(view, { // read only: the modes say (writing one throws)
+      opening: { enumerable: true, get: () => findMode('opening') },
+      inside: { enumerable: true, get: () => { const m = findMode('inside'); return m ? m.id : null; } },
+      menu: { enumerable: true, get: () => (findMode('mutate') ? 'mutate' : findMode('leave') ? 'leave' : false) },
+      teach: { enumerable: true, get: () => !!findMode('teach') },
+    });
     const S = {
-      level, sim, isAI, AIMED, speed: isAI ? 1 : 2,
-      view: { selected: null, defense: false, strand: null, inside: null, opening: { id: entry }, teach: false, menu: false },
+      level, sim, seed, isAI, AIMED, speed: opts.speed || (isAI ? 1 : 2),
+      modes, view,
       orders: {},
       // until the first infection the map shows patient zero clean (and, for an AI-worm, nothing it would see)
       pending: { cap: { [entry]: Infinity }, known: {}, scan: {} },
@@ -30,8 +42,25 @@
     };
     if (sim.ai) for (const id of sim.ai.known) if (id !== entry) S.pending.known[id] = Infinity;
 
-    // the game waits for the opening, dialogs and the inside of a machine
-    S.waits = () => !!S.view.opening || S.view.teach || !!S.view.menu || !!S.view.inside;
+    // the modes, read (modes.js lists them and their settings):
+    //   allows(prop)       clock, gestures, cards: on unless a mode on the stack turns it off
+    //   escape()           the command Escape posts: the topmost mode that names one; a mode with null on the
+    //                      stack turns Escape off (its dialog takes the key, or no input is taken)
+    //   clickable(el)      a click on el goes through: every mode that limits clicks lets it
+    const M = (m) => WG.game.MODES[m.name];
+    S.allows = (prop) => modes.every((m) => M(m)[prop] !== false);
+    S.escape = () => {
+      let cmd;
+      for (let i = modes.length - 1; i >= 0; i--) {
+        const e = M(modes[i]).escape;
+        if (e === null) return null;
+        if (cmd === undefined) cmd = e;
+      }
+      return cmd || null;
+    };
+    S.clickable = (el) => modes.every((m) => M(m).clicks === undefined || (!!el && !!el.closest && !!el.closest(M(m).clicks)));
+    S.findMode = findMode;
+    S.waits = () => !S.allows('clock'); // the engine's clock stands still
 
     const Q = (S.q = {
       // what the map shows: the engine's state, minus what is still on its way

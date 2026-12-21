@@ -2,14 +2,16 @@
  * DOM to them and starts the frame. Every button only posts a command; keys go to the controls; the map's
  * pointer events go through input to the gesture machine. Nothing else here knows how the parts work.
  *   WG.game.start(level, opts)   from the level screens (ui.js)
- *   WG.game.current              the running level's parts (state, bus, …), for a look in the console */
+ *   WG.game.current              the running level's parts (state, bus, …), for a look in the console
+ *   WG.game.lastLog              the recording of the last level played (record.js)
+ *   WG.game.replay(log, { speed })   a recording plays itself on the game screen (replay.js) */
 (function () {
   'use strict';
   const WG = window.WG, game = WG.game, T = WG.TUN;
   const { $, esc, reduceMotion, on, I, buzz } = WG.kit;
 
   function start(level, opts) {
-    if (game.current) game.current.dispose();
+    if (game.current) end(game.current);
     const parts = game.compose({
       level, opts: Object.assign({ seenCards: WG.ui.progress.cards }, opts),
       bus: game.createBus({ quiet: ['engine:changed', 'panel:touch', 'gesture:heldMove'] }), config: game.config, ui: WG.ui, charge: WG.charge, buzz,
@@ -17,6 +19,19 @@
     game.current = parts;
     WG.ui.show(markup(parts.state.isAI), () => wire(parts));
   }
+  // the level's parts go; its recording stays for a look (WG.game.lastLog)
+  function end(parts) {
+    if (parts.gone) return;
+    parts.gone = true;
+    try { game.lastLog = parts.record.log(); } catch (e) { game.report(e, 'record'); }
+    if (game.current === parts) game.current = null;
+    parts.dispose();
+  }
+  game.replay = (log, { speed } = {}) => {
+    const level = WG.LEVELS.find((l) => l.id === log.level);
+    if (!level) throw new Error(`no level ${log.level}`);
+    start(level, Object.assign({}, log.opts, { seed: log.seed, replay: log, speed }));
+  };
 
   const markup = (isAI) => `
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
@@ -47,7 +62,7 @@
 
   // the DOM, wired to the parts; returns the cleanup that show() runs when the screen goes
   function wire(parts) {
-    const { state, bus, map, input, gesture, controls, loop, opening } = parts;
+    const { state, bus, map, input, gesture, controls, loop, opening, replay } = parts;
     const post = (name, data) => () => bus.post(name, data);
     const gm = $('#game'), off = [];
     const listen = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
@@ -57,7 +72,7 @@
     $('#leave').onclick = post('askLeave');
     const det = $('#detect');
     det.onclick = post('openDefense');
-    det.onkeydown = (e) => { if (!state.view.opening && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); bus.post('openDefense'); } };
+    det.onkeydown = (e) => { if (state.clickable(det) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); bus.post('openDefense'); } };
     const panel = $('#panel'), strip = $('#strip');
     on(panel, '[data-pclose]', 'click', post('closePanels'));
     on(strip, '[data-set]', 'click', (b) => bus.post('setCompute', { id: b.dataset.for, setting: b.dataset.set }));
@@ -65,11 +80,8 @@
     for (const el of [panel, strip]) el.addEventListener('pointerdown', () => bus.emit('panel:touch', { down: true }));
     listen(window, 'pointerup', () => setTimeout(() => bus.emit('panel:touch', { down: false }), 0));
     on(gm, '[data-exit]', 'click', post('exit'));
-    // the opening: only INFECT (and leaving) take a tap
-    gm.addEventListener('click', (e) => {
-      if (!state.view.opening || e.target.closest('#leave, #infect')) return;
-      e.stopPropagation();
-    }, true);
+    // a mode may let only some clicks by (the opening: INFECT and leaving)
+    gm.addEventListener('click', (e) => { if (!state.clickable(e.target)) e.stopPropagation(); }, true);
     // strands, and a tap outside the strip or the panel
     gm.addEventListener('click', (e) => {
       const st = e.target.closest('[data-strand]');
@@ -83,20 +95,20 @@
     listen(document, 'visibilitychange', loop.resync);
     let rt = 0;
     listen(window, 'resize', () => { clearTimeout(rt); rt = setTimeout(map.mount, 150); });
-    // the end: the map stays a moment, then the debrief
+    // the end: the map stays a moment, then the debrief (a replay changes no progress)
     bus.on('level:over', ({ sim }) => {
-      if (game.current === parts) game.current = null;
-      parts.dispose();
-      setTimeout(() => WG.ui.debrief(sim), reduceMotion ? 300 : 1400);
+      end(parts);
+      setTimeout(() => WG.ui.debrief(sim, { save: !replay.active }), reduceMotion ? 300 : 1400);
     });
+    // a recording that never began the game: the player begins it
+    bus.on('replay:done', () => { if (state.view.opening) opening.start(); });
 
     loop.start();
-    opening.start();
+    if (replay.active) opening.skip(); else opening.start();
     return () => {
       clearTimeout(rt);
       for (const f of off) f();
-      if (game.current === parts) game.current = null;
-      parts.dispose();
+      end(parts);
     };
   }
 

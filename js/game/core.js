@@ -23,8 +23,9 @@
     if (defs[name]) throw new Error(`part ${name} is declared twice`);
     defs[name] = { needs, factory };
   };
-  // every declared part, built from the provided values and from each other
-  game.compose = (provided) => {
+  // every declared part, built from the provided values and from each other; only: just these parts (and what
+  // they need), e.g. the game's rules without anything that draws
+  game.compose = (provided, { only } = {}) => {
     const made = Object.assign({}, provided), building = [], order = [];
     function make(name) {
       if (name in made) return made[name];
@@ -39,22 +40,24 @@
       order.push(name);
       return made[name];
     }
-    for (const name of Object.keys(defs)) make(name);
+    for (const name of only || Object.keys(defs)) make(name);
     let gone = false;
     made.dispose = () => {
       if (gone) return;
       gone = true;
-      for (const name of order.slice().reverse()) if (typeof made[name].dispose === 'function') made[name].dispose();
+      for (const name of order.slice().reverse()) if (typeof made[name].dispose === 'function') game.guard('dispose ' + name, made[name].dispose)();
       if (made.bus && made.bus.clear) made.bus.clear();
     };
-    made.parts = Object.fromEntries(Object.entries(defs).map(([n, d]) => [n, d.needs.slice()])); // for a look at the wiring
+    made.parts = Object.fromEntries(order.map((n) => [n, defs[n].needs.slice()])); // for a look at the wiring
     return made;
   };
 
   /* ---------- the bus ---------- */
   // quiet: events too frequent to keep in the trace (one every frame)
+  // A listener or a handler that throws is reported (game.report) and the rest go on: one broken effect must
+  // not stop the game. tap(fn) sees every command as it runs, fn(name, data), before its handler (a recorder).
   game.createBus = ({ quiet = [] } = {}) => {
-    const listeners = {}, handlers = {}, queue = [], hush = new Set(quiet);
+    const listeners = {}, handlers = {}, queue = [], taps = [], hush = new Set(quiet);
     const trace = []; // the last commands and events, for a look in the console
     const note = (kind, name, data) => { if (hush.has(name)) return; trace.push({ kind, name, data }); if (trace.length > 60) trace.shift(); };
     let dead = false;
@@ -66,7 +69,7 @@
       if (dead) return;
       note('event', name, data);
       const l = listeners[name];
-      if (l) for (const fn of l.slice()) fn(data);
+      if (l) for (const fn of l.slice()) { try { fn(data); } catch (e) { game.report(e, 'on ' + name); } }
     }
     function handle(name, fn) {
       if (handlers[name]) throw new Error(`command ${name} has a handler already`);
@@ -78,12 +81,39 @@
         const [name, data] = queue.shift();
         if (dead) return;
         note('command', name, data);
-        if (handlers[name]) handlers[name](data || {});
-        else console.warn(`command ${name} has no handler`);
+        for (const fn of taps) fn(name, data);
+        if (!handlers[name]) { console.warn(`command ${name} has no handler`); continue; }
+        try { handlers[name](data || {}); } catch (e) { game.report(e, 'command ' + name); }
       }
     }
-    function clear() { dead = true; queue.length = 0; for (const k of Object.keys(listeners)) delete listeners[k]; }
-    return { on, emit, handle, post, flush, clear, trace };
+    function clear() { dead = true; queue.length = 0; taps.length = 0; for (const k of Object.keys(listeners)) delete listeners[k]; }
+    const tap = (fn) => { taps.push(fn); };
+    return { on, emit, handle, post, flush, clear, tap, trace };
+  };
+
+  /* ---------- errors ----------
+   * An error in one part is thrown again on its own (so the console and the tests see it), once per place and
+   * message, while the frame and the other parts go on. */
+  const reported = new Set();
+  game.report = (e, where) => {
+    const key = where + ':' + (e && e.message);
+    if (reported.has(key) || reported.size >= 200) return; // past 200 different ones, the console has enough
+    reported.add(key);
+    setTimeout(() => { const err = e instanceof Error ? e : new Error(String(e)); err.message = `[${where}] ${err.message}`; throw err; });
+  };
+  // fn, run so that an error is reported instead of thrown
+  game.guard = (where, fn) => (...args) => { try { return fn(...args); } catch (e) { game.report(e, where); return undefined; } };
+
+  /* ---------- a fingerprint of the rules ----------
+   * A short hash of what decides how a level plays: the data tables, the engine and the parts that change the
+   * game. A recorded game is replayed exactly only under the same fingerprint. */
+  game.RULE_PARTS = ['state', 'modes', 'skills', 'actions', 'orders', 'clock'];
+  game.fingerprint = () => {
+    const D = ['SOFTWARE', 'KINDS', 'NODE_TYPES', 'VULNS', 'SKILLS', 'SKILL_PARENT', 'START_SKILLS', 'TUN', 'SCENARIOS', 'LEVELS'].map((k) => JSON.stringify(WG[k]));
+    const code = [WG.Sim.toString(), JSON.stringify(game.MODES || {}), ...game.RULE_PARTS.map((n) => (defs[n] ? defs[n].factory.toString() : ''))];
+    let h = 0x811c9dc5; // FNV-1a
+    for (const str of D.concat(code)) for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8, '0');
   };
 
   /* ---------- settings and the running level ---------- */

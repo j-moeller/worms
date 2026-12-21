@@ -1,23 +1,22 @@
 /* Render: the state, drawn. Every frame the HUD, the map's machines and links, the orders, the bubbles, the
  * strip or the defenders' panel and the inside of a machine are brought in line with the state (the engine,
- * the view, the orders, the gesture). Drawing changes nothing in the game; what it remembers between frames only
- * spares the DOM work. It hears when the map zooms (zoom:start, zoom:end: the inside stays while the zoom runs),
- * when a finger is on the strip or the panel (panel:touch) and when the map is laid out again (map:mounted).
+ * the view, the orders, the gesture). Drawing changes nothing in the game. Everything is worked out again each
+ * frame, with no flags saying what changed (the rules change too often for those to stay right); the DOM is
+ * only written where it shows something else (setText, setAttr, setStyle; keys for the larger pieces). It hears when a finger is on the strip or the panel (panel:touch) and when the map is
+ * laid out again (map:mounted).
  * Movement is anim.js, one-shot effects fx.js. */
 (function () {
   'use strict';
   const WG = window.WG;
-  const { $, esc, fmt, fmt1, reduceMotion, now, SVGNS, I, boltIco, shapeIcon, heatColor } = WG.kit;
+  const { $, esc, fmt, fmt1, reduceMotion, now, SVGNS, I, boltIco, shapeIcon, heatColor, setText, setAttr, setStyle } = WG.kit;
   const CVE_COLORS = ['#FF9F45', '#36D6B5', '#8C9BFF', '#F2EEE6', '#FF8FB8', '#C8A27A', '#B7E46B'];
   const BUBBLE_SHOW = 2000, BUBBLE_FADE = 2600;
 
   WG.game.define('render', ['state', 'bus', 'map', 'traffic'], ({ state, bus, map, traffic }) => {
     const { LIT, nodeEl, ringR } = map;
     const q = state.q;
-    const D = { cveIdx: {}, cveKey: '', stage: undefined, goalShown: false, bubbles: {}, panelKey: '', panelAt: 0, panelSig: '', panelTouch: false, inside: null, zoom: null };
+    const D = { cveIdx: {}, cveKey: '', stage: undefined, goalShown: false, bubbles: {}, panelKey: '', panelAt: 0, panelSig: '', panelTouch: false, inside: null };
     for (const v of state.sim.malware.exploits) cveColor(v);
-    bus.on('zoom:start', ({ id }) => { D.zoom = id; });
-    bus.on('zoom:end', () => { D.zoom = null; });
     bus.on('panel:touch', ({ down }) => { D.panelTouch = down; });
     bus.on('map:mounted', () => { D.bubbles = {}; });
 
@@ -25,19 +24,19 @@
       if (!map.graph) return;
       const sim = state.sim, d = sim.def, gm = $('#game');
       // top left: compute connected and goal progress
-      $('#rate').textContent = fmt1(sim.compute.rate);
+      setText($('#rate'), fmt1(sim.compute.rate));
       const gp = Math.min(100, (100 * sim.compute.earned) / sim.goal);
-      $('#goal-fill').style.width = gp + '%';
-      $('#goal-txt').textContent = sim.goalReached ? `goal reached · ${fmt(sim.compute.earned)} CU` : `${fmt(sim.compute.earned)} / ${fmt(sim.goal)} CU goal`;
+      setStyle($('#goal-fill'), 'width', gp.toFixed(1) + '%');
+      setText($('#goal-txt'), sim.goalReached ? `goal reached · ${fmt(sim.compute.earned)} CU` : `${fmt(sim.compute.earned)} / ${fmt(sim.goal)} CU goal`);
       $('#goal').classList.toggle('done', sim.goalReached);
       if (sim.goalReached && !D.goalShown) { D.goalShown = true; $('.compute').classList.add('flash'); }
       // top right: copies running now, and a countdown per strand the defenders analyse
-      $('#day').textContent = `Day ${Math.floor(sim.day) + 1}`;
+      setText($('#day'), `Day ${Math.floor(sim.day) + 1}`);
       const act = sim.activeNodes();
-      $('#wcount').textContent = act.filter((n) => q.active(n)).length;
+      setText($('#wcount'), act.filter((n) => q.active(n)).length);
       renderStrands(sim, act);
       // bottom: the alert level, one bar with a marker per stage (it never goes back)
-      $('#det-fill').style.width = Math.min(100, d.alert).toFixed(1) + '%';
+      setStyle($('#det-fill'), 'width', Math.min(100, d.alert).toFixed(1) + '%');
       if (D.stage !== d.stage) {
         const chip = $('#det-state');
         chip.className = 'state-chip s' + d.stage;
@@ -70,8 +69,8 @@
       }
       rows.forEach((r, i) => {
         const row = el.children[i];
-        row.querySelector('i').style.width = (r.left * 100).toFixed(1) + '%';
-        row.querySelector('.sc').textContent = r.copies;
+        setStyle(row.querySelector('i'), 'width', (r.left * 100).toFixed(1) + '%');
+        setText(row.querySelector('.sc'), r.copies);
         row.classList.toggle('low', r.left < 0.2);
         row.classList.toggle('on', state.view.strand === r.name);
       });
@@ -149,8 +148,8 @@
         const rect = g.querySelector('.fill');
         const top = +rect.dataset.top, bottom = +rect.dataset.bottom;
         const h = (bottom - top + 2) * frac;
-        rect.setAttribute('y', (bottom + 1 - h).toFixed(1));
-        rect.setAttribute('height', h.toFixed(1));
+        setAttr(rect, 'y', (bottom + 1 - h).toFixed(1));
+        setAttr(rect, 'height', h.toFixed(1));
         // attack vectors: holes the worm knows on machines it has not taken yet
         const holes = st === 'clean' && known && q.scanned(n) ? holesOn(sim, n, known) : [];
         const hk = holes.map((h) => h[0] + (h[1] ? '-' : '+')).join();
@@ -310,10 +309,10 @@
     }
 
     /* ---------- inside a machine: a blank screen for now, with a way back ----------
-     * It is there while the player is inside (view.inside) and while the map zooms in or out; anim.js opens it
-     * from the copy's ring. */
+     * It is there while the player is inside (the inside mode) and while the map zooms in or out (the zoom mode);
+     * the zoom track opens it from the copy's ring. */
     function renderInside() {
-      const want = state.view.inside || D.zoom;
+      const z = state.findMode('zoom'), want = state.view.inside || (z && z.id) || null;
       let el = $('#inside');
       if (want && el && el.dataset.id !== want) { el.remove(); el = null; }
       if (!want) {

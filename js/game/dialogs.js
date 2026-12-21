@@ -1,22 +1,22 @@
-/* Dialogs over the game: teaching cards (modal; the game waits; each shows once ever) and the leave dialog.
- * A teaching card shows when the engine has one and nothing else is in the way; this part is the one writer
- * of view.teach. The leave dialog opens when leaving is asked (leave:asked) and posts 'leave' or 'closeMenu'. */
+/* Dialogs over the game: teaching cards (modal; each shows once ever) and the leave dialog.
+ * A teaching card shows when the engine has one and the modes allow cards (only while playing); it is the teach
+ * mode while it is open (the game waits). The leave dialog opens when leaving is asked (leave:asked) and posts
+ * 'leave' or 'closeMenu'. */
 (function () {
   'use strict';
   const WG = window.WG;
   const { $, esc } = WG.kit;
 
-  WG.game.define('dialogs', ['state', 'bus', 'ui'], ({ state, bus, ui }) => {
-    const v = state.view;
+  WG.game.define('dialogs', ['state', 'bus', 'ui', 'modes'], ({ state, bus, ui, modes }) => {
     let card = null;
 
     function step() {
       const sim = state.sim;
-      if (v.teach || v.opening || v.inside || v.menu || !sim.cards.length) return;
+      if (!state.allows('cards') || !sim.cards.length) return;
       teach(sim.cards.shift());
     }
     function teach(cd) {
-      v.teach = true;
+      modes.enter('teach', { card: cd.id });
       const seen = ui.progress.cards;
       if (!seen.includes(cd.id)) seen.push(cd.id);
       card = document.createElement('div');
@@ -25,7 +25,7 @@
       document.body.appendChild(card);
       const btn = $('button', card), el = card;
       btn.focus();
-      btn.onclick = () => { el.remove(); if (card === el) card = null; v.teach = false; };
+      btn.onclick = () => { el.remove(); if (card === el) card = null; modes.leave('teach'); };
       el.addEventListener('click', (e) => { if (e.target === el) btn.onclick(); });
     }
 
@@ -36,6 +36,6 @@
     });
     bus.on('menu:closed', () => { if (ui.drawerOpen && !state.view.menu) ui.closeDrawer(true); });
 
-    return { step };
+    return { step, dispose() { if (card) { card.remove(); card = null; } } };
   });
 })();

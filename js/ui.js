@@ -256,23 +256,24 @@
   }
 
   /* ---------- debrief ---------- */
-  function debrief(sim) {
+  // save: false for a replay, which changes no progress
+  function debrief(sim, { save: keep = true } = {}) {
     for (const el of document.querySelectorAll('.teach')) el.remove();
     const L = sim.level, isAI = L.mode === 'aiWorm';
     const earned = Math.floor(sim.compute.earned);
     let unlockedNow = false;
-    if (isAI) {
+    if (keep && isAI) {
       for (const id of sim.skills) if (!owns(id)) P.ai.skills.push(id); // skills learned by mutating stay with the worm
       P.ai.best[L.id] = Math.max(P.ai.best[L.id] || 0, earned);
       const i = aiLevels.indexOf(L);
       if (sim.goalReached && i === P.ai.unlocked && i < aiLevels.length - 1) { P.ai.unlocked++; unlockedNow = true; }
-    } else {
+    } else if (keep) {
       const pr = P.worm[L.id] || { played: false, best: 0 };
       pr.best = Math.max(pr.best, earned);
       pr.played = pr.played || sim.goalReached;
       P.worm[L.id] = pr;
     }
-    save();
+    if (keep) save();
     const outcomeText = { eradicated: 'Every copy was found and removed.', left: 'You left the level.' }[sim.outcome];
     const h = sim.history.concat([{ day: sim.day, infected: sim.activeNodes().length, earned: sim.compute.earned }]);
     const maxD = Math.max(1, h[h.length - 1].day), maxI = Math.max(1, ...h.map((x) => x.infected)), maxE = Math.max(sim.goal, ...h.map((x) => x.earned));

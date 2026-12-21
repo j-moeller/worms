@@ -10,7 +10,8 @@
  * takes. Every step is an event on the bus, { gs, id }:
  *   gesture:tap · holdStart · holdCancel · hold · heldMove · heldEnd · heldCancel ·
  *   swipeStart · swipeEnter · swipeLeave · swipeEnd · swipeCancel
- * The controls note what a gesture means on it (gs.intent). A new layout drops the gesture. */
+ * The controls note what a gesture means on it (gs.intent). A new layout drops the gesture, and so does a mode
+ * that takes the map's gestures away (a dialog, the zoom): no gesture outlives the mode it started in. */
 (function () {
   'use strict';
   const WG = window.WG;
@@ -18,6 +19,7 @@
 
   WG.game.define('gesture', ['state', 'bus', 'rules'], ({ state, bus, rules }) => {
     const say = (type, gs, id) => bus.emit('gesture:' + type, { gs, id: id === undefined ? gs.id : id });
+    let lost = null; // the pointer of a gesture that was taken away while the finger was still down
 
     function feed(ev) {
       const gs = state.input;
@@ -25,6 +27,11 @@
       if (ev.type === 'down') {
         if (gs || rules.blocked()) return;
         state.input = { phase: 'press', id: ev.node, pid: ev.pid, sx: ev.x, sy: ev.y, x: ev.x, y: ev.y, t: 0, p: 0, path: null, over: null, intent: null };
+        return;
+      }
+      if (lost !== null && ev.pid === lost && (ev.type === 'up' || ev.type === 'cancel')) {
+        lost = null;
+        if (ev.type === 'up') WG.kit.swallowClick(); // the lift of a gesture taken away is no tap
         return;
       }
       if (!gs || ev.pid !== gs.pid) return;
@@ -39,11 +46,13 @@
         return;
       }
       // it lifts (up) or the system takes it away (cancel)
+      if (ev.type === 'up' && gs.phase !== 'press' && gs.phase !== 'hold') WG.kit.swallowClick(); // the click after a hold or a swipe is no tap
+      end(gs, ev.type === 'up');
+    }
+    function end(gs, ok) {
       state.input = null;
-      const ok = ev.type === 'up';
       if (gs.phase === 'press') { if (ok) say('tap', gs); return; }
       if (gs.phase === 'hold') { say('holdCancel', gs); if (ok) say('tap', gs); return; } // let go before it charged: a tap
-      WG.kit.swallowClick(); // the click that follows a hold or a swipe is not a tap
       if (gs.phase === 'held') say(ok ? 'heldEnd' : 'heldCancel', gs);
       else if (gs.phase === 'swipe') say(ok ? 'swipeEnd' : 'swipeCancel', gs);
     }
@@ -66,9 +75,16 @@
         if (gs.p >= 1) { gs.phase = 'held'; say('hold', gs); }
       }
     }
-    // the gesture is dropped (Escape, a new layout); the finger's lift is then ignored
-    function cancel() { const gs = state.input; if (gs) feed({ type: 'cancel', pid: gs.pid }); }
+    // the gesture is dropped (Escape, a new layout, a mode without gestures); the finger's lift, and the click
+    // that follows it, are then ignored
+    function cancel() {
+      const gs = state.input;
+      if (!gs) return;
+      lost = gs.pid;
+      end(gs, false);
+    }
     bus.on('map:mounted', cancel);
+    bus.on('mode:entered', () => { if (rules.blocked()) cancel(); });
 
     return { feed, tick, cancel };
   });

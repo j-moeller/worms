@@ -1,0 +1,8 @@
+{
+  // Node code: the same rules as src/, with Node's types. It imports src/ files, which are checked with it.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["."]
+}

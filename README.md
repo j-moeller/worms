@@ -7,11 +7,13 @@ Working title "Wormlab" is a placeholder.
 
 `npm install` once, then:
 
-- `npm run dev`: the game at http://localhost:8000, from the sources as they are (ES modules do not load from `file://`).
-- `npm run build`: `dist/`, one bundled, tree-shaken, minified script with the page and the styles. Open `dist/index.html` from the file system, or put `dist/` on any static host. `dist/wormlab.html` is the same game in one file (styles and script inside), to pass around and open anywhere.
-- `npm run check`: lint, typecheck, tests and the build, what a pipeline runs. Each also runs on its own: `npm run lint`, `npm run typecheck`, `npm test`.
+Node 22.18 or later (it runs the TypeScript scripts and tests as they are). `npm install` once, then:
 
-How the code is organised (classes, the parts of a level, the steps toward TypeScript): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- `npm run dev`: the game at http://localhost:8000, bundled from the TypeScript sources on every reload.
+- `npm run build`: `dist/`, one bundled, tree-shaken, minified script with the page and the styles. Open `dist/index.html` from the file system, or put `dist/` on any static host. `dist/wormlab.html` is the same game in one file (styles and script inside), to pass around and open anywhere.
+- `npm run check`: lint, typecheck, tests and the build, what the pipeline (`.github/workflows/ci.yml`) runs on every push. Each also runs on its own: `npm run lint` (ESLint with type information), `npm run typecheck` (strict TypeScript), `npm test`.
+
+How the code is organised (classes, the parts of a level, TypeScript, the pipeline): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 The game is played in **landscape** only (phones held sideways, or any window wider than it is tall); in portrait a *Turn your device* screen covers it.
 For now, progress is kept in memory only: reloading the page starts from scratch (anything an older version saved in `localStorage` is wiped on load). *Menu → Reset progress* starts over without a reload.
@@ -20,18 +22,18 @@ For now, progress is kept in memory only: reloading the page starts from scratch
 
 | File | Content |
 |---|---|
-| `src/main.js` | Entry point: builds the app (`App`: screens, launcher, tutorial) and the console handle `window.WG` |
-| `src/types.d.ts` | Shared types (data, parts, commands and events, recordings), for the typecheck |
-| `src/data.js` | Catalog (software, node types, vulnerabilities, skills), tunables (§11), scenarios and the six levels |
-| `src/sim.js` | Simulation engine (`Sim`, §7, §8), no DOM: also runs in Node, e.g. for balancing |
-| `src/graph.js` | Network graph (`Graph`): machine kinds and shapes, edges (each machine to its segment's router), force layout fitted to the screen's shape, label placement. No DOM |
-| `src/kit.js` | Shared helpers for every screen: DOM, easing, tweens, icons |
-| `src/charge.js` | The INFECT button (`ChargeDrag`: hold to fill, drag the glow), used by the level start and the tutorial |
+| `src/main.ts` | Entry point: builds the app (`App`: screens, launcher, tutorial) and the console handle `window.WG` |
+| `src/types.ts` | Shared types (parts, commands and events, recordings, the view) |
+| `src/data.ts` | Catalog (software, node types, vulnerabilities, skills), tunables (§11), scenarios and the six levels |
+| `src/sim.js` | Simulation engine (`Sim`, §7, §8), no DOM: also runs in Node, e.g. for balancing. The one JavaScript file; its types are declared in `src/sim.d.ts` |
+| `src/graph.ts` | Network graph (`Graph`): machine kinds and shapes, edges (each machine to its segment's router), force layout fitted to the screen's shape, label placement. No DOM |
+| `src/kit.ts` | Shared helpers for every screen: DOM, easing, tweens, icons |
+| `src/charge.ts` | The INFECT button (`ChargeDrag`: hold to fill, drag the glow), used by the level start and the tutorial |
 | `src/ui/` | Screens outside a level (`Ui`: start, levels, skills, debrief, drawers), progress (`Progress`), the style picker |
 | `src/game/`, `src/game/tracks/` | A level: the launcher (`Games`), the game screen, one part per file, and its animation tracks (see *Game screen* below) |
-| `src/tutorial.js` | The staged first tutorial level (`Tutorial`): a scripted scene with speech bubbles, no simulation |
+| `src/tutorial.ts` | The staged first tutorial level (`Tutorial`): a scripted scene with speech bubbles, no simulation |
 | `tests/` | `npm test`: the rules without a screen (determinism, recordings and their replay, container, bus) |
-| `scripts/` | `build.js` (the bundle in `dist/`), `serve.js` (the development server) |
+| `scripts/` | `build.ts` (the bundle in `dist/`), `serve.ts` (the development server), `bundle.ts` (the esbuild options of both) |
 | `css/style.css` | Dark "malicious" palette (§3), landscape layout |
 | `css/styles/plan-*.css` | The three colour plans of `concepts/colors.html` (B loads A first). **Plan B is the default** (`index.html` loads it). The palette button at the bottom right of every screen switches between the plans and the original style; the choice lasts until the page reloads |
 
@@ -42,40 +44,40 @@ The game screen is a set of small **parts** that do not call each other's inside
 - **Commands** (`bus.post(name, data)`): a wish to change the game ("select this copy", "go inside", "run this skill"). They wait in a queue and are carried out between two engine steps, in order. Each command has exactly one handler. Handlers check that a command makes sense for the game, not whether the player may give it now: the modes keep input away, and a replay gives the same commands without any input.
 - **Events** (`bus.emit(name, data)`, `bus.on(name, fn)`): something has happened ("a copy was selected", "the zoom started", "the engine captured a machine"). Any part may listen; whoever emits does not know who listens.
 
-Each part is a class with a `static key` (the name it is built under) and `static needs`; its constructor gets the parts it needs as one object. `core/container.js` (`Container`) builds the parts for one level from the classes in `parts.js` (all of them, or only some and what they need: `WG.game.compose(provided, { only })`), refuses cycles, unknown or doubled names, and takes them apart again with `dispose()`. Besides the parts, a part may need values the launcher provides: `level`, `opts`, `bus`, `config`, `fingerprint`, `tracks`, `ui`, `charge`, `buzz`. A listener, a handler or a part of the frame that throws is reported (`core/report.js`: thrown again on its own, once per place and message, afresh for each level) and the rest go on. An error inside an engine step is different: the engine may be half-stepped, so the clock stops for the rest of the level (`clock:broken`); the screen still draws and the player can still leave. A flush that runs more than 5000 commands (handlers posting each other) stops and is reported.
+Each part is a class with a `static key` (the name it is built under) and `static needs`; its constructor gets the parts it needs as one object. `core/container.ts` (`Container`) builds the parts for one level from the classes in `parts.ts` (all of them, or only some and what they need: `WG.game.compose(provided, { only })`), refuses cycles, unknown or doubled names, and takes them apart again with `dispose()`. Besides the parts, a part may need values the launcher provides: `level`, `opts`, `bus`, `config`, `fingerprint`, `tracks`, `ui`, `charge`, `buzz`. A listener, a handler or a part of the frame that throws is reported (`core/report.ts`: thrown again on its own, once per place and message, afresh for each level) and the rest go on. An error inside an engine step is different: the engine may be half-stepped, so the clock stops for the rest of the level (`clock:broken`); the screen still draws and the player can still leave. A flush that runs more than 5000 commands (handlers posting each other) stops and is reported.
 
 | File | Part (class) | Needs | What it does |
 |---|---|---|---|
-| `games.js` | | | The launcher (`Games`, `WG.game`): starts a level, ends it, replays and verifies recordings; `WG.game.config` |
+| `games.ts` | | | The launcher (`Games`, `WG.game`): starts a level, ends it, replays and verifies recordings; `WG.game.config` |
 | `core/` | | | The container (`Container`), the bus (`Bus`), error reports (`ErrorReporter`), the rules' fingerprint |
-| `parts.js` | | | The part classes in build order, and the rules in the fingerprint |
-| `state.js` | `state` (`GameState`) | level, opts | The running level (`WG.game.session`): the engine and its seed, the **modes** (a stack), the **view** (selected copy, defenders' panel, strand shown; read only from the modes: opening, inside, menu, teach), the attack **orders**, what the map still holds back (**pending**) and the gesture in progress. Queries every part asks (`state.q`: captured, known, cluster, what a cluster is doing, attackable, joinable; `allows`, `escape`, `clickable` for the modes). Nothing here draws or listens. |
-| `modes.js` | `modes` (`Modes`) | state, bus | The modes and their settings (`WG.game.MODES`), and entering and leaving them; ends a zoom the zoom track never ended |
-| `skills.js` | `skills` (`Skills`) | state, bus | The skills a copy has, grouped into classes, and running one (`skill:ran`) |
-| `map.js` | `map` (`MapView`) | state, bus | Layout and geometry of the map, the SVG, paths between machines (`map:mounted`, `map:resized`) |
-| `input.js` | `input` (`Input`) | map | Pointer and key events on the map, turned into `down / move / up / cancel / activate`, each with the machine under it |
-| `gesture.js` | `gesture` (`Gesture`) | state, bus, rules | One gesture at a time: `press → hold (charging) → held`, `swipe` (the machines passed, the one under the finger), `drift`. Emits `gesture:*`; knows nothing of what they mean. A mode without gestures drops the gesture in progress, and its lift is no tap |
-| `rules.js` | `rules` (`Rules`) | state, config, skills | Which machine takes a hold or a swipe, how long a hold takes, when the map takes no gestures (the modes) |
-| `controls.js` | `controls` (`Controls`) | state, bus, config, gesture, skills | What a gesture means: listens to `gesture:*` and posts commands; Escape posts what the modes say. `WG.game.config.hold` picks what a hold does: `'zoom'` (default) or `'fan'` (the skill fan) |
-| `actions.js` | `actions` (`Actions`) | state, bus, skills, modes | Handles the commands that change the view, the modes or the engine; emits what happened. Never draws, animates or buzzes |
-| `orders.js` | `orders` (`Orders`) | state, bus, skills | The standing attack orders: the `order` command, and one step per engine tick when a cluster is ready |
-| `clock.js` | `clock` (`Clock`) | state, bus, orders, replay | One tick of game time, always in the same order: the commands due, the engine step, the orders. Stops for good on an error inside a step |
-| `record.js` | `record` (`Recorder`) | state, bus, level, opts, fingerprint | Every command with the tick it ran at, the seed and what the game started from (`log()`) |
-| `replay.js` | `replay` (`Replayer`) | state, bus, modes, opts, fingerprint | A recording plays itself, then hands over to the player; `WG.game.verify` checks one without the screen |
-| `watch.js` | `watch` (`Watch`) | state, bus | Compares the engine with the last frame and emits `engine:changed` (captured, discovered, marks) |
-| `fx.js` | `fx` (`Effects`) | state, bus, map | One-shot effects for what happened (captures, radar, probes, pops); the first copy lands on `opening:landed`, or on `begun` when a replay began the game |
-| `traffic.js` | `traffic` (`Traffic`) | state, bus, map | The packets on the links |
-| `anim.js` | `anim` (`Anim`) | state, bus, map, tracks | Runs the animation **tracks** (`tracks/*.js`, each a class that extends `Track`; `tracks/index.js` lists them in order), one step each per frame: `press` (a still finger sinks the machine), `select` (the ring builds, the copy grows; the bounce; letting go unwinds), `shake` (a held copy trembles), `zoom` (into a machine and back), `glow` (the gesture's halo, orb, tether and links) |
-| `render.js` | `render` (`Renderer`) | state, bus, map, traffic | The state, drawn every frame: HUD, machines and links, orders, bubbles, the strip or the panel, the inside of a machine. Worked out again each frame; the DOM is written only where it shows something else |
-| `fan.js` | `fan` (`Fan`) | state, bus, map, skills | The skill fan (view only): opens on `fan:open`, reports what is under the finger with `fan:aim` |
-| `tree.js` | `tree` (`MutateTree`) | state, bus, ui | The Mutate overlay |
-| `dialogs.js` | `dialogs` (`Dialogs`) | state, bus, ui, modes | Teaching cards (the teach mode) and the leave dialog |
-| `opening.js` | `opening` (`Opening`) | state, bus, map, charge | The INFECT opening, then posts `begin` (not in a replay: the recording begins the game) |
-| `haptics.js` | `haptics` (`Haptics`) | bus, buzz | Vibration, from events only |
-| `loop.js` | `loop` (`Loop`) | state, bus, clock, gesture, traffic, watch, dialogs, render, anim | The frame |
-| `screen.js` | | | The game screen (`GameScreen`): puts up the markup, wires the buttons (each only posts a command), starts the loop and the opening; at `level:over` the launcher keeps the recording and shows the debrief |
+| `parts.ts` | | | The part classes in build order, and the rules in the fingerprint |
+| `state.ts` | `state` (`GameState`) | level, opts | The running level (`WG.game.session`): the engine and its seed, the **modes** (a stack), the **view** (selected copy, defenders' panel, strand shown; read only from the modes: opening, inside, menu, teach), the attack **orders**, what the map still holds back (**pending**) and the gesture in progress. Queries every part asks (`state.q`: captured, known, cluster, what a cluster is doing, attackable, joinable; `allows`, `escape`, `clickable` for the modes). Nothing here draws or listens. |
+| `modes.ts` | `modes` (`Modes`) | state, bus | The modes and their settings (`WG.game.MODES`), and entering and leaving them; ends a zoom the zoom track never ended |
+| `skills.ts` | `skills` (`Skills`) | state, bus | The skills a copy has, grouped into classes, and running one (`skill:ran`) |
+| `map.ts` | `map` (`MapView`) | state, bus | Layout and geometry of the map, the SVG, paths between machines (`map:mounted`, `map:resized`) |
+| `input.ts` | `input` (`Input`) | map | Pointer and key events on the map, turned into `down / move / up / cancel / activate`, each with the machine under it |
+| `gesture.ts` | `gesture` (`Gesture`) | state, bus, rules | One gesture at a time: `press → hold (charging) → held`, `swipe` (the machines passed, the one under the finger), `drift`. Emits `gesture:*`; knows nothing of what they mean. A mode without gestures drops the gesture in progress, and its lift is no tap |
+| `rules.ts` | `rules` (`Rules`) | state, config, skills | Which machine takes a hold or a swipe, how long a hold takes, when the map takes no gestures (the modes) |
+| `controls.ts` | `controls` (`Controls`) | state, bus, config, gesture, skills | What a gesture means: listens to `gesture:*` and posts commands; Escape posts what the modes say. `WG.game.config.hold` picks what a hold does: `'zoom'` (default) or `'fan'` (the skill fan) |
+| `actions.ts` | `actions` (`Actions`) | state, bus, skills, modes | Handles the commands that change the view, the modes or the engine; emits what happened. Never draws, animates or buzzes |
+| `orders.ts` | `orders` (`Orders`) | state, bus, skills | The standing attack orders: the `order` command, and one step per engine tick when a cluster is ready |
+| `clock.ts` | `clock` (`Clock`) | state, bus, orders, replay | One tick of game time, always in the same order: the commands due, the engine step, the orders. Stops for good on an error inside a step |
+| `record.ts` | `record` (`Recorder`) | state, bus, level, opts, fingerprint | Every command with the tick it ran at, the seed and what the game started from (`log()`) |
+| `replay.ts` | `replay` (`Replayer`) | state, bus, modes, opts, fingerprint | A recording plays itself, then hands over to the player; `WG.game.verify` checks one without the screen |
+| `watch.ts` | `watch` (`Watch`) | state, bus | Compares the engine with the last frame and emits `engine:changed` (captured, discovered, marks) |
+| `fx.ts` | `fx` (`Effects`) | state, bus, map | One-shot effects for what happened (captures, radar, probes, pops); the first copy lands on `opening:landed`, or on `begun` when a replay began the game |
+| `traffic.ts` | `traffic` (`Traffic`) | state, bus, map | The packets on the links |
+| `anim.ts` | `anim` (`Anim`) | state, bus, map, tracks | Runs the animation **tracks** (`tracks/*.ts`, each a class that extends `Track`; `tracks/index.ts` lists them in order), one step each per frame: `press` (a still finger sinks the machine), `select` (the ring builds, the copy grows; the bounce; letting go unwinds), `shake` (a held copy trembles), `zoom` (into a machine and back), `glow` (the gesture's halo, orb, tether and links) |
+| `render.ts` | `render` (`Renderer`) | state, bus, map, traffic | The state, drawn every frame: HUD, machines and links, orders, bubbles, the strip or the panel, the inside of a machine. Worked out again each frame; the DOM is written only where it shows something else |
+| `fan.ts` | `fan` (`Fan`) | state, bus, map, skills | The skill fan (view only): opens on `fan:open`, reports what is under the finger with `fan:aim` |
+| `tree.ts` | `tree` (`MutateTree`) | state, bus, ui | The Mutate overlay |
+| `dialogs.ts` | `dialogs` (`Dialogs`) | state, bus, ui, modes | Teaching cards (the teach mode) and the leave dialog |
+| `opening.ts` | `opening` (`Opening`) | state, bus, map, charge | The INFECT opening, then posts `begin` (not in a replay: the recording begins the game) |
+| `haptics.ts` | `haptics` (`Haptics`) | bus, buzz | Vibration, from events only |
+| `loop.ts` | `loop` (`Loop`) | state, bus, clock, gesture, traffic, watch, dialogs, render, anim | The frame |
+| `screen.ts` | | | The game screen (`GameScreen`): puts up the markup, wires the buttons (each only posts a command), starts the loop and the opening; at `level:over` the launcher keeps the recording and shows the debrief |
 
-**Modes.** What the screen is in is a stack: `play` at the bottom, then `opening`, `replay`, `teach`, `mutate`, `leave`, `inside`, `zoom` while they last. Each mode is a row of settings in `modes.js`:
+**Modes.** What the screen is in is a stack: `play` at the bottom, then `opening`, `replay`, `teach`, `mutate`, `leave`, `inside`, `zoom` while they last. Each mode is a row of settings in `modes.ts`:
 
 | Setting | Meaning | Over the stack |
 |---|---|---|
@@ -102,21 +104,21 @@ A new mode is a new row, entered and left where it starts and ends (`modes.enter
 
 **Events:** `gesture:tap / holdStart / holdCancel / hold / heldMove / heldEnd / heldCancel / swipeStart / swipeEnter / swipeLeave / swipeEnd / swipeCancel`; `swipe:target`, `swipe:picked`, `fan:open`, `fan:close` (controls); `fan:opened`, `fan:aim` (fan); `selected`, `poked`, `entered`, `exited`, `linked`, `lowered`, `mutate:opened`, `menu:closed`, `leave:asked`, `begun` (actions); `mode:entered`, `mode:left` (modes); `order:given`, `order:stopped`; `skill:ran`; `select:landed`, `bounce:landed` (select track), `zoom:start`, `zoom:end` (zoom track); `engine:changed` (watch); `map:mounted`, `map:resized`; `opening:aim`, `opening:dropped`, `opening:landed`; `panel:touch`; `replay:done`; `clock:broken`; `level:over` (loop).
 
-**Each frame** (`loop.js`): carry out the queued commands; while the modes let the clock run and the tab is shown, game time passes: as many ticks as the frame holds (`clock.tick`: the commands due, the engine step, the orders), and the packets move; the gesture's clock; `watch` emits what the engine changed; teaching cards; carry out the commands posted meanwhile; draw; step the animation tracks. When the level is over: `level:over`.
+**Each frame** (`loop.ts`): carry out the queued commands; while the modes let the clock run and the tab is shown, game time passes: as many ticks as the frame holds (`clock.tick`: the commands due, the engine step, the orders), and the packets move; the gesture's clock; `watch` emits what the engine changed; teaching cards; carry out the commands posted meanwhile; draw; step the animation tracks. When the level is over: `level:over`.
 
 **Recording and replay.** Every level is recorded: the seed, the options that shape the engine, a fingerprint of the rules and every command with the tick it ran at (a few kB for a level). The engine is deterministic for a seed, and every change to it goes through a command or the clock, so a recording plays out exactly:
 
 - `WG.game.lastLog` is the last level's recording (`WG.game.current.record.log()` the running one's). Copy it into a bug report: `copy(JSON.stringify(WG.game.lastLog))`.
 - `WG.game.replay(log, { speed: 20 })` plays it on the game screen. Only leaving takes input until the replay reaches where the recording ended; there it says whether the engine matches (`replay:done`) and the player takes over. A recording that stops the clock for good (3 s with nothing to start it again) ends the replay there (`error: 'stuck'`). Teaching cards wait while a replay runs and are dropped when it ends. A replay changes no progress.
 - `WG.game.verify(log)` runs it without the screen (only the game's rules are built) in milliseconds: `{ match, sameCommands, tick, outcome, error }`; `error` is `'stalled'` when the clock stopped for good, or the engine's error.
-- When the rules change (data, engine, or the parts that change the game; comments and blank space do not count), old recordings still play, with a warning (the fingerprint differs): in a prototype they are a hint, not a promise. For a test, record and verify in the same build. Helpers outside the `Sim` class in `sim.js` are not in the fingerprint (the classes in it are listed in `parts.js`). The fingerprint of the sources differs from that of a minified build; the digest at the end still tells.
+- When the rules change (data, engine, or the parts that change the game; comments and blank space do not count), old recordings still play, with a warning (the fingerprint differs): in a prototype they are a hint, not a promise. For a test, record and verify in the same build. Helpers outside the `Sim` class in `sim.js` are not in the fingerprint (the classes in it are listed in `parts.ts`). The fingerprint of the sources differs from that of a minified build; the digest at the end still tells.
 
 In the browser console: `WG.game.session` is the running level's state, `WG.game.current` all its parts (`WG.game.current.parts` lists what each needs, `WG.game.current.bus.trace` the last commands and events), and `WG.game.post('select', { id: 'pc-01' })` posts a command.
 
-Headless example (Node, from the repository's root; `node --input-type=module`):
+Headless example (Node 22.18 or later, from the repository's root; `node --input-type=module`):
 
 ```js
-import { LEVELS } from './src/data.js';
+import { LEVELS } from './src/data.ts';
 import { Sim } from './src/sim.js';
 const sim = new Sim(LEVELS[0], { seed: 1, build: { aggression: 1 } });
 while (!sim.outcome) sim.step();
@@ -154,7 +156,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 
 ## Game screen
 
-- The network is a graph. Four kinds of machines, from least to most compute, each with its own icon (drawn in `src/graph.js`, slightly bigger the more compute it has): **printer** (body, paper going in on top, paper coming out of the slot; 1 CU), **router** (flat body with two antennas and status lights; 2 CU), **laptop / PC** (screen over a keyboard base; 4 CU), **server** (rounded boxes stacked on top of each other, a status light in each; every extra box doubles the compute: 2 boxes = 8 CU for mail, web, VPN, git, management and directory servers, 3 boxes = 16 CU for the backend data and compute servers, 4 boxes = 32 CU for the GPU server; more boxes make it taller). The old database cylinder is kept in `src/graph.js` as the `database` icon, unused for now. There is no machine-type legend.
+- The network is a graph. Four kinds of machines, from least to most compute, each with its own icon (drawn in `src/graph.ts`, slightly bigger the more compute it has): **printer** (body, paper going in on top, paper coming out of the slot; 1 CU), **router** (flat body with two antennas and status lights; 2 CU), **laptop / PC** (screen over a keyboard base; 4 CU), **server** (rounded boxes stacked on top of each other, a status light in each; every extra box doubles the compute: 2 boxes = 8 CU for mail, web, VPN, git, management and directory servers, 3 boxes = 16 CU for the backend data and compute servers, 4 boxes = 32 CU for the GPU server; more boxes make it taller). The old database cylinder is kept in `src/graph.ts` as the `database` icon, unused for now. There is no machine-type legend.
 - **Network segments** are dashed rounded boxes with their name on the top border; routers between segments sit outside the boxes.
 - **Holes:** every vulnerability the worm knows has its own colour (orange, teal, periwinkle, …; not red, yellow, blue or purple, which already mean something). A clean machine shows a small dot on its ring for each hole the worm could use there, hollow once that machine is patched. The top legend lists the known vulnerabilities with the number of visible machines still open; an entry is struck through once all are patched. The same dots mark vulnerability names in the defenders' panel. In AI-Worm mode dots only show once a copy has run *Discover vulnerabilities* there, and each cluster uses only what it knows itself (shared at once inside a cluster).
 - Grey machines are clean. Machines running the worm are red in both modes. Isolated machines turn blue inside a dashed blue ring; unknown machines (AI fog of war) are a dashed "?".

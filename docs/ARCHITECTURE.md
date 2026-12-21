@@ -1,33 +1,36 @@
 # Architecture
 
-Wormlab is plain JavaScript in ES modules, organised in classes and checked with TypeScript through JSDoc types. It is
-laid out so that moving a file to TypeScript is a rename (`.js` → `.ts`) plus turning its JSDoc types into TypeScript
-syntax. Nothing else about the file has to change.
+Wormlab is TypeScript in ES modules, organised in classes, checked strictly (`tsc`, `strict`) and linted with type
+information (typescript-eslint). esbuild bundles it into one tree-shaken, minified script. One file stays JavaScript:
+the engine, `src/sim.js`, typed by the declaration `src/sim.d.ts` (see *TypeScript* below).
 
 ## Layout
 
 ```
-index.html            the page (development: loads src/main.js as a module)
+index.html            the page; it loads app.js, the bundle (the development server makes it on request)
 css/                  styles, and the colour plans (css/styles/)
 src/
-  main.js             entry point: builds the app (class App) and the console handle (window.WG)
-  types.d.ts          shared types: data, parts, commands and events, recordings
-  data.js             the data tables (catalog, scenarios, levels, tunables)
-  sim.js              the engine (class Sim). No DOM: runs in the browser and in Node
-  graph.js            the network graph's layout and the machine shapes (class Graph)
-  kit.js              helpers: DOM, text, easing, icons (functions and constants)
-  charge.js           the INFECT widget (class ChargeDrag)
-  tutorial.js         the staged first level (class Tutorial)
+  main.ts             entry point: builds the app (class App) and the console handle (window.WG)
+  types.ts            shared types: parts, commands and events, recordings, the view
+  data.ts             the data tables (catalog, scenarios, levels, tunables) and their types
+  sim.js              the engine (class Sim), JavaScript. No DOM: runs in the browser and in Node
+  sim.d.ts            the engine's types: what the rest of the game uses of it
+  graph.ts            the network graph's layout and the machine shapes (class Graph)
+  kit.ts              helpers: DOM, text, easing, icons (functions and constants)
+  charge.ts           the INFECT widget (class ChargeDrag)
+  tutorial.ts         the staged first level (class Tutorial)
   ui/                 screens outside a level (class Ui, class Progress, …)
   game/               a level
     core/             the plumbing: Bus, Container, ErrorReporter, fingerprint
-    games.js          the launcher: builds a level's parts, starts, ends, replays and verifies levels (class Games)
-    parts.js          the part classes in build order, and the rules in the fingerprint
-    screen.js         the game screen: the markup of a level, wired to its parts (class GameScreen)
-    *.js              the parts, one class each (table below)
+    games.ts          the launcher: builds a level's parts, starts, ends, replays and verifies levels (class Games)
+    parts.ts          the part classes in build order, and the rules in the fingerprint
+    screen.ts         the game screen: the markup of a level, wired to its parts (class GameScreen)
+    *.ts              the parts, one class each (table below)
     tracks/           the animation tracks (class Track and its subclasses)
-scripts/              build.js (bundle into dist/, and the single file dist/wormlab.html), serve.js (development server)
+scripts/              build.ts (dist/, and the single file dist/wormlab.html), serve.ts (development server),
+                      bundle.ts (the esbuild options both use)
 tests/                node --test: the rules without a screen
+.github/workflows/    ci.yml: lint, typecheck, tests and build on every push; dist/ kept as the run's artifact
 js/core/              an old engine draft, not loaded
 ```
 
@@ -39,24 +42,24 @@ stay module-level functions and constants: they need no instance, and a bundler 
 (a class with only static methods cannot be tree-shaken).
 
 - One file, one main class, exported by name. Small private helpers stay module-level and unexported.
-- Every field is created in the constructor (`this.x = …`, `null` when there is nothing yet), with a JSDoc type where
-  the initial value does not say it (`/** @type {string | null} */`). No field is added later in a method.
+- Every field is declared with its type and created in the constructor (`this.x = …`, `null` when there is nothing
+  yet). No field is added later in a method. Class fields follow the standard (`useDefineForClassFields`): a field a
+  base constructor sets is declared with `declare` in the subclass, or the subclass would reset it.
 - Methods, not closures: what used to be an inner function of a factory is a method; what used to be a `let` in the
   closure is a field. A callback handed to someone else is an arrow function or a bound method.
 - Tunables of a class are `static` fields (`static ZOOM_GRACE_MS = 2000`).
-- No globals. A module imports what it uses; the only global is `window.WG`, the console API made by `main.js`.
+- No globals. A module imports what it uses; the only global is `window.WG`, the console API made by `main.ts`.
 
 ## Parts of a level
 
-A level is a set of parts built by a `Container` (core/container.js) from the classes `parts.js` lists, in that order. A part
+A level is a set of parts built by a `Container` (core/container.ts) from the classes `parts.ts` lists, in that order. A part
 says its key and what it needs; it gets exactly those, as one object, in its constructor:
 
-```js
+```ts
 export class Actions {
-  static key = /** @type {const} */ ('actions');
-  static needs = /** @type {const} */ (['state', 'bus', 'skills', 'modes']);
-  /** @param {Pick<import('../types').Parts, 'state' | 'bus' | 'skills' | 'modes'>} deps */
-  constructor({ state, bus, skills, modes }) { … }
+  static readonly key = 'actions';
+  static readonly needs = ['state', 'bus', 'skills', 'modes'] as const;
+  constructor({ state, bus, skills, modes }: Pick<Parts, 'state' | 'bus' | 'skills' | 'modes'>) { … }
   dispose() { … }   // optional: the level ends
 }
 ```
@@ -68,61 +71,76 @@ provided by the launcher (`Games.compose`):
 
 | Key | Class | File |
 |---|---|---|
-| state | GameState | game/state.js |
-| modes | Modes | game/modes.js (and the `MODES` table) |
-| skills | Skills | game/skills.js |
-| map | MapView | game/map.js |
-| input | Input | game/input.js |
-| gesture | Gesture | game/gesture.js |
-| rules | Rules | game/rules.js |
-| controls | Controls | game/controls.js |
-| actions | Actions | game/actions.js |
-| orders | Orders | game/orders.js |
-| clock | Clock | game/clock.js |
-| record | Recorder | game/record.js (and `digest(sim)`) |
-| replay | Replayer | game/replay.js |
-| watch | Watch | game/watch.js |
-| fx | Effects | game/fx.js |
-| traffic | Traffic | game/traffic.js |
-| anim | Anim | game/anim.js |
-| render | Renderer | game/render.js |
-| fan | Fan | game/fan.js |
-| tree | MutateTree | game/tree.js |
-| dialogs | Dialogs | game/dialogs.js |
-| opening | Opening | game/opening.js |
-| haptics | Haptics | game/haptics.js |
-| loop | Loop | game/loop.js |
+| state | GameState | game/state.ts |
+| modes | Modes | game/modes.ts (and the `MODES` table) |
+| skills | Skills | game/skills.ts |
+| map | MapView | game/map.ts |
+| input | Input | game/input.ts |
+| gesture | Gesture | game/gesture.ts |
+| rules | Rules | game/rules.ts |
+| controls | Controls | game/controls.ts |
+| actions | Actions | game/actions.ts |
+| orders | Orders | game/orders.ts |
+| clock | Clock | game/clock.ts |
+| record | Recorder | game/record.ts (and `digest(sim)`) |
+| replay | Replayer | game/replay.ts |
+| watch | Watch | game/watch.ts |
+| fx | Effects | game/fx.ts |
+| traffic | Traffic | game/traffic.ts |
+| anim | Anim | game/anim.ts |
+| render | Renderer | game/render.ts |
+| fan | Fan | game/fan.ts |
+| tree | MutateTree | game/tree.ts |
+| dialogs | Dialogs | game/dialogs.ts |
+| opening | Opening | game/opening.ts |
+| haptics | Haptics | game/haptics.ts |
+| loop | Loop | game/loop.ts |
 
 Tracks (game/tracks/): `PressTrack`, `SelectTrack`, `ShakeTrack`, `ZoomTrack`, `GlowTrack`, each `extends Track`
-with a `static key`; `tracks/index.js` exports `TRACKS`, the list in the order they run.
+with a `static key`; `tracks/index.ts` exports `TRACKS`, the list in the order they run.
 
-Parts talk through the `Bus` (core/bus.js): commands (`post` → one `handle`r, run between two engine steps) and
+Parts talk through the `Bus` (core/bus.ts): commands (`post` → one `handle`r, run between two engine steps) and
 events (`emit` → any listeners). Their names and what they carry are the `Commands` and `Events` interfaces in
-`src/types.d.ts`; the bus methods are typed by them.
+`src/types.ts`; the bus methods are typed by them, so a command or an event with the wrong data does not compile.
 
 ## Outside a level
 
-- `Ui` (ui/ui.js): the screens outside a level (start, menu, level lists, skills, debrief, style picker), the drawer,
-  and `Progress` (ui/progress.js). The game screen and the tutorial use it to show a screen; it starts a level or the
-  tutorial through what `main.js` connects (`ui.connect({ startLevel, startTutorial })`), so `ui/` imports nothing
+- `Ui` (ui/ui.ts): the screens outside a level (start, menu, level lists, skills, debrief, style picker), the drawer,
+  and `Progress` (ui/progress.ts). The game screen and the tutorial use it to show a screen; it starts a level or the
+  tutorial through what `main.ts` connects (`ui.connect({ startLevel, startTutorial })`), so `ui/` imports nothing
   from `game/`.
-- `Games` (game/games.js): starts a level (`start`), ends it, replays and verifies recordings; it owns the running
+- `Games` (game/games.ts): starts a level (`start`), ends it, replays and verifies recordings; it owns the running
   level's parts (`current`) and the last recording (`lastLog`).
-- `Tutorial` (tutorial.js), `ChargeDrag` (charge.js), `Graph` (graph.js).
+- `Tutorial` (tutorial.ts), `ChargeDrag` (charge.ts), `Graph` (graph.ts).
 
-## Toward TypeScript
+## TypeScript
 
-- `npm run typecheck` checks every source file through its JSDoc types (TypeScript `checkJs`). Not strict yet.
-- Types shared by several files are in `src/types.d.ts`; a file's own types are JSDoc `@typedef`s.
-- To move a file: rename it to `.ts`, turn `/** @type {X} */` into `: X`, `/** @param … */` into parameter types,
-  and `static key = /** @type {const} */ ('x')` into `static readonly key = 'x'`.
-- Then tighten `tsconfig.json` (`strict`), add `typescript-eslint`, and let `scripts/build.js` take `.ts` (esbuild
-  already does).
+- `tsconfig.json` is strict (`strict`, `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`) and
+  allows only TypeScript that erases to JavaScript (`erasableSyntaxOnly`, `verbatimModuleSyntax`): no enums, no
+  namespaces, no parameter properties, type-only imports marked `import type`. So esbuild and Node strip the types
+  without compiling anything, and a file reads the same with its types taken out.
+- Imports name the file as it is: `./bus.ts`. The one `.js` import is the engine's (`./sim.js`), whose types
+  TypeScript takes from `sim.d.ts` next to it.
+- No `any`: values of unknown shape (a parsed recording, a field in a stub) are `unknown` until checked.
+- tests/ and scripts/ have their own `tsconfig.json` (Node's types); `npm run typecheck` checks all three.
+- `npm run lint` is ESLint with typescript-eslint's `recommendedTypeChecked` rules, which use the types: no unsafe use
+  of `any`, no forgotten promises (`void` marks a promise left to run on its own), no method passed on unbound, a
+  `switch` over a union covers every case.
+- **The engine stays JavaScript.** `src/sim.js` decides how a level plays and what a recording replays to; its body
+  is kept exactly as it is, and `src/sim.d.ts` declares, by hand, what the rest of the game uses of it (class `Sim`,
+  `Machine`, `Cluster`, `SimOption`, …). A change to the engine that others use is a change to both files.
+- TypeScript 6 (6.0.x), not 7: typescript-eslint, which the type-aware lint needs, supports TypeScript up to 6.0.
 
-## Build
+## Pipeline
 
-- `npm run dev`: the sources as they are, at http://localhost:8000 (ES modules do not load from `file://`).
-- `npm run build`: `dist/`, one bundled, tree-shaken, minified script with the page and the styles; it runs from any
-  static host and from the file system. `dist/wormlab.html` is the same in one self-contained file (the colour plans
-  reach the style picker as data: URLs, through the build-time constant `WORMLAB_PLANS`).
-- `npm run lint`, `npm run typecheck`, `npm test`; `npm run check` runs them all and the build (what a pipeline runs).
+- `npm run dev`: http://localhost:8000. The page loads `app.js`, which the server bundles from `src/main.ts` on each
+  request (esbuild, incremental, with a source map). `src/<name>.js` is that module bundled on its own, as an ES
+  module, for the pages in `concepts/` (they import `../src/graph.js`).
+- `npm run build`: `dist/`, one script bundled from `src/main.ts` (esbuild: modules and exports nothing uses are left
+  out, then minified; `--debug` keeps it readable, `--analyze` lists what it is made of) with the page and the
+  styles; it runs from any static host and from the file system (a classic script). `dist/wormlab.html` is the same
+  in one self-contained file (the colour plans reach the style picker as data: URLs, through the build-time constant
+  `WORMLAB_PLANS`).
+- `npm run lint`, `npm run typecheck`, `npm test` (the `.ts` tests run in Node as they are; Node strips the types);
+  `npm run check` runs them all and the build. `.github/workflows/ci.yml` runs the same on every push and keeps
+  `dist/` as the run's artifact.

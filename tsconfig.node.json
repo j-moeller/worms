@@ -1,6 +1,0 @@
-{
-  // The Node side: scripts/ (build, dev server) and tests/ (they import the game's rules from src/).
-  "extends": "./tsconfig.json",
-  "compilerOptions": { "types": ["node"] },
-  "include": ["scripts", "tests"]
-}

@@ -1,17 +1,24 @@
 {
-  // Type checking of the JavaScript sources (JSDoc types), the step before moving them to TypeScript.
-  // `npm run typecheck`. Not strict yet: tighten (strict, noImplicitAny) as files move to .ts.
+  // The browser code (src/). Strict, and limited to syntax that only erases (no enums, no parameter properties), so
+  // that esbuild and Node can strip the types without compiling. tests/ and scripts/ have their own tsconfig.json.
   "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true,
-    "noEmit": true,
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
-    "strict": false,
-    "skipLibCheck": true
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "useDefineForClassFields": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
   },
   "include": ["src"]
 }

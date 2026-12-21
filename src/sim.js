@@ -1,6 +1,6 @@
-// @ts-nocheck  (the engine is typed last; see docs/ARCHITECTURE.md)
+// @ts-nocheck  (typed by sim.d.ts; the engine is kept as it is)
 /* Simulation engine (DESIGN.md §7, §8). No DOM access: runs in the browser and in Node. */
-import * as WG from './data.js';
+import * as WG from './data.ts';
 
 const T = WG.TUN;
 const STAGE = Object.fromEntries(WG.STAGES.map((s, i) => [s, i])); // alert stages (§7.15.1)

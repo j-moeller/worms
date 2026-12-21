@@ -1,10 +1,10 @@
 /* Tutorial: a staged first level that introduces the game one step at a time.
  * No simulation runs here: every step is scripted and waits for the player.
  * Tutorial shows the screen; a TutorialStage is one run of it: the stage (timing, camera, coordinates, effects,
- * bubbles and buttons) and the script played on it. Uses graph.js (machine shapes), the INFECT widget (charge,
- * from charge.js) and the Ui (screens, ui.show). */
+ * bubbles and buttons) and the script played on it. Uses graph.ts (machine shapes), the INFECT widget (charge,
+ * from charge.ts) and the Ui (screens, ui.show). */
 import { shapeOf, type Shape } from './graph.ts';
-import { esc, svgEl, buzz, reduceMotion, SPRING, easeOut, easeIn, easeGentle, easeInOut, easeBack, type Ease } from './kit.ts';
+import { esc, svgEl, setA, pulse, swallowClick, buzz, reduceMotion, SPRING, easeOut, easeIn, easeGentle, easeInOut, easeBack, type Ease } from './kit.ts';
 import type { Charge, Provided } from './types.ts';
 
 interface NetNode { id: string; icon: string; x: number; y: number }
@@ -21,6 +21,10 @@ interface Typing { active: () => boolean; finish: () => void }
 type Glow = Awaited<ReturnType<Charge['drag']>>;
 /** hit: set as it is made (action); drop: set by action's setup, where the button is aimed (aimAt) */
 type ActionButton = HTMLButtonElement & { hit: Promise<void>; drop?: Promise<Glow> };
+/** a swipe's glow, on its target once the swipe is done: fade() takes it away */
+interface SwipeGlow { fade(): Promise<void> }
+/** the way a swipe goes (TutorialStage.guide): show(false) hides it while the player swipes */
+interface Guide { show(on: boolean): void; remove(): void }
 /** a wait a tap outside the bubble can cut short */
 interface Waiting { r: () => void; timer?: number }
 /** a tween a tap outside the bubble can make jump to its end */
@@ -109,8 +113,9 @@ export class Tutorial {
     this.ui.show(`
       <div class="tut" id="tut">
         <svg class="tut-map" id="tut-map" viewBox="${FULL.x} ${FULL.y} ${FULL.w} ${FULL.h}" preserveAspectRatio="xMidYMid meet" aria-label="Network">
-          <defs>${icons.map((k) => `<clipPath id="tclip-${k}"><path d="${shapeOf(k).sil}"/></clipPath>`).join('')}</defs>
+          <defs>${icons.map((k) => `<clipPath id="tclip-${k}"><path d="${shapeOf(k).sil}"/></clipPath>`).join('')}<radialGradient id="tglowG"><stop offset="0" style="stop-color:var(--cap-light);stop-opacity:.9"/><stop offset=".5" style="stop-color:var(--cap);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--cap);stop-opacity:0"/></radialGradient></defs>
           <g class="edges">${LINKS.map(([a, b]) => { const p = NET.find((n) => n.id === a)!, q = NET.find((n) => n.id === b)!; return `<line class="edge fog" data-tl="${a}|${b}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" opacity="0"/>`; }).join('')}</g>
+          <g class="tgest"></g>
           <g class="nodes">${NET.map(nodeSvg).join('')}</g>
           <g class="tfx"></g>
         </svg>
@@ -141,6 +146,8 @@ class TutorialStage {
   readonly ui: HTMLElement;
   /** the effects on the map */
   readonly fx: SVGGElement;
+  /** a swipe's glow and guide line, under the machines (as the game's gesture layer) */
+  readonly gest: SVGGElement;
   cam: Cam;
   /** what places itself again after a new layout (the bubbles) */
   readonly placed: Set<() => void>;
@@ -161,6 +168,7 @@ class TutorialStage {
     this.svg = document.getElementById('tut-map') as Element as SVGSVGElement;
     this.ui = document.getElementById('tut-ui')!;
     this.fx = this.svg.querySelector<SVGGElement>('.tfx')!;
+    this.gest = this.svg.querySelector<SVGGElement>('.tgest')!;
     this.cam = Object.assign({}, CLOSE_UP);
     this.placed = new Set();
     this.node = {};
@@ -480,12 +488,10 @@ class TutorialStage {
     await b.next(); await b.close();
     void quiet(this.camTo(FULL, 600));
 
-    // infect the server: the button, then the machine
+    // infect the server: a finger slides from the infected laptop to the server, as in the game
     this.spot([lap, srv]);
-    const go2 = await this.action('INFECT', ICO.infect, (btn) => { btn.drop = this.aimAt(btn, srv); });
-    const glow2 = await go2.drop!;
+    const glow2 = await this.swipe(lap, srv);
     buzz(12);
-    go2.remove();
     this.spot(null);
     await this.sendWorm([lap, rt, srv]);
     void quiet(glow2.fade());
@@ -729,6 +735,155 @@ class TutorialStage {
       if (!this.alive) throw CANCEL;
       return glow;
     });
+  }
+
+  /* A swipe as in the game, from a copy to the machine it attacks. A ghost finger slides from one to the other
+   * (guide) until the player puts a finger down on from; then the glow follows the finger, with a tether back to
+   * from, and snaps onto to while the finger is over it. Resolves when the finger lifts there; lifted anywhere else,
+   * the glow goes back and the ghost finger shows the way again. Enter or Space on from: the glow goes by itself. */
+  swipe(from: TutNode, to: TutNode): Promise<SwipeGlow> {
+    const unmark = this.mark(to);
+    const guide = this.guide(from, to);
+    const glow = svgEl('g', {});
+    glow.innerHTML = '<line class="ttether" opacity="0"/><circle class="thalo" r="0" opacity="0"/><circle class="torb" r="0" opacity="0"/><circle class="torb-core" r="0" opacity="0"/>';
+    this.gest.appendChild(glow);
+    const [tether, halo, orb, core] = [...glow.children];
+    const near = (p: { x: number; y: number }, n: TutNode) => Math.hypot(p.x - n.x, p.y - n.y) <= n.sh.r + ARC_GAP + 12;
+    const at = (e: PointerEvent) => { const o = this.root.getBoundingClientRect(); return this.toMap(e.clientX - o.left, e.clientY - o.top); };
+
+    /** the finger, in map units (id -1: Enter or Space moves it) */
+    let finger: { id: number; x: number; y: number } | null = null;
+    let over = false, done = false, fading = false;
+    let ox = from.x, oy = from.y, or = 20, orbA = 0, srcA = 0, beat = 0, beatA = 0, last = performance.now();
+    let resolve!: (g: SwipeGlow) => void, gone: (() => void) | null = null;
+    const result = new Promise<SwipeGlow>((r) => { resolve = r; });
+
+    const down = (e: PointerEvent) => {
+      if (finger || done || e.button > 0) return;
+      const p = at(e);
+      if (!near(p, from)) return;
+      e.preventDefault();
+      this.svg.setPointerCapture(e.pointerId);
+      finger = { id: e.pointerId, x: p.x, y: p.y };
+      beat = 0;
+      guide.show(false);
+    };
+    const move = (e: PointerEvent) => {
+      if (!finger || e.pointerId !== finger.id) return;
+      const p = at(e);
+      finger.x = p.x; finger.y = p.y;
+      const now = near(p, to);
+      if (now && !over) buzz(6);
+      over = now;
+    };
+    const up = (e: PointerEvent) => {
+      if (!finger || e.pointerId !== finger.id) return;
+      swallowClick(); // the click after a swipe is no tap: it would hurry what comes next
+      if (e.type === 'pointerup') move(e);
+      if (e.type === 'pointerup' && over) { finish(); return; }
+      finger = null;
+      over = false;
+      void quiet(this.wait(450, { ambient: true }).then(() => { if (!finger && !done) guide.show(true); }));
+    };
+    const key = (e: KeyboardEvent) => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || finger || done) return;
+      e.preventDefault();
+      const f = (finger = { id: -1, x: from.x, y: from.y });
+      guide.show(false);
+      void quiet(this.tween(650, (t) => { f.x = from.x + (to.x - from.x) * t; f.y = from.y + (to.y - from.y) * t; }, easeInOut).then(() => { over = true; finish(); }));
+    };
+    const off = () => {
+      this.svg.removeEventListener('pointerdown', down);
+      this.svg.removeEventListener('pointermove', move);
+      this.svg.removeEventListener('pointerup', up);
+      this.svg.removeEventListener('pointercancel', up);
+      from.el.removeEventListener('keydown', key);
+      from.el.classList.remove('tgrab');
+      for (const a of ['tabindex', 'role', 'aria-label']) from.el.removeAttribute(a);
+      unmark();
+      guide.remove();
+    };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      finger = null;
+      off();
+      resolve({ fade: () => new Promise<void>((r) => { fading = true; gone = r; }) });
+    };
+    this.svg.addEventListener('pointerdown', down);
+    this.svg.addEventListener('pointermove', move);
+    this.svg.addEventListener('pointerup', up);
+    this.svg.addEventListener('pointercancel', up);
+    from.el.addEventListener('keydown', key);
+    from.el.classList.add('tgrab');
+    from.el.setAttribute('tabindex', '0');
+    from.el.setAttribute('role', 'button');
+    from.el.setAttribute('aria-label', `Slide from ${from.id} to ${to.id}`);
+    from.el.focus({ preventScroll: true });
+
+    // the glow, every frame (as the game's glow track): on the finger it beats, on the target it holds still
+    const frame = (now: number) => {
+      const dt = Math.min(64, now - last);
+      last = now;
+      if (!this.alive) { if (!done) { done = true; off(); resolve({ fade: () => Promise.resolve() }); } glow.remove(); return; }
+      const k = (tau: number) => 1 - Math.exp(-dt / tau);
+      const on = done || over; // on the target
+      const showing = (!!finger || done) && !fading;
+      orbA += ((showing ? 1 : 0) - orbA) * k(showing ? 50 : 90);
+      srcA += ((finger ? 1 : 0) - srcA) * k(finger ? 70 : 90);
+      const tx = on ? to.x : finger ? finger.x : from.x, ty = on ? to.y : finger ? finger.y : from.y;
+      const f = k(on ? 45 : finger ? 12 : 60);
+      ox += (tx - ox) * f;
+      oy += (ty - oy) * f;
+      or += ((on ? to.sh.r + 16 : 20) - or) * k(60);
+      beat += dt;
+      beatA += ((finger && !on ? 1 : 0) - beatA) * k(120);
+      const b = pulse(beat, beatA);
+      setA(halo, { cx: from.x, cy: from.y, r: from.sh.r + 18, opacity: srcA });
+      setA(tether, { x1: from.x, y1: from.y, x2: ox, y2: oy, opacity: Math.min(srcA, orbA) });
+      setA(orb, { cx: ox, cy: oy, r: or * b.orb, opacity: orbA * b.a });
+      setA(core, { cx: ox, cy: oy, r: 3.5 * b.core, opacity: on ? 0 : orbA });
+      if (fading && orbA < 0.02) { glow.remove(); if (gone) gone(); return; }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return result.then((g) => { this.check(); return g; });
+  }
+
+  /* the way a swipe goes: a dashed line from one machine to the other, and a ghost finger that presses on the first,
+   * slides to the second and lifts, again and again while it shows */
+  guide(from: TutNode, to: TutNode): Guide {
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const r0 = from.sh.r + ARC_GAP + 4, r1 = to.sh.r + 18;
+    const line = svgEl('line', { class: 'tguide', x1: from.x + ux * r0, y1: from.y + uy * r0, x2: to.x - ux * r1, y2: to.y - uy * r1 });
+    this.gest.appendChild(line);
+    const finger = svgEl('g', { class: 'tfinger', opacity: 0 });
+    finger.innerHTML = '<circle class="tf-ring" r="20"/><circle class="tf-dot" r="11"/>';
+    this.fx.appendChild(finger);
+    const [ring, dot] = [...finger.children];
+    const PRESS = 350, SLIDE = 1100, LIFT = 350, ROUND = 2600; // ms
+    let on = true, live = true, t = 0, last = performance.now();
+    const frame = (now: number) => {
+      if (!live || !this.alive) return;
+      const dt = now - last;
+      last = now;
+      if (on) t += dt;
+      const m = reduceMotion ? PRESS : t % ROUND;
+      let x = from.x, y = from.y, a = 0, r = 20, s = 1;
+      if (!on) a = 0;
+      else if (m < PRESS) { const q = m / PRESS; a = q; r = 32 - 12 * q; s = 1.25 - 0.25 * q; } // presses down on the copy
+      else if (m < PRESS + SLIDE) { const q = easeInOut((m - PRESS) / SLIDE); x += dx * q; y += dy * q; a = 1; } // slides
+      else if (m < PRESS + SLIDE + LIFT) { const q = (m - PRESS - SLIDE) / LIFT; x = to.x; y = to.y; a = 1 - q; r = 20 + 12 * q; } // lifts
+      setA(finger, { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`, opacity: a });
+      setA(ring, { r });
+      setA(dot, { r: 11 * s });
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return {
+      show: (v: boolean) => { on = v; t = 0; line.classList.toggle('off', !v); },
+      remove: () => { live = false; line.remove(); finger.remove(); },
+    };
   }
 
   /* the worm travels from machine to machine along the links */

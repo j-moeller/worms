@@ -9,9 +9,7 @@
 .nd .badge.brd path { stroke: var(--cap-light); }
 .nd .badge.adm path { fill: var(--cap-light); }
 
-/* suspicion: yellow, orange from two thirds (map fill and menu bar; .sus-hi from 66 %) */
-.nd .fill { fill: var(--danger); }
-.nd.sus-hi .fill { fill: var(--orange); }
+/* suspicion: yellow, orange from two thirds (menu bar; .sus-hi from 66 %); the heat that fills a machine's icon stays red */
 #panel .bar:not(.cu) i { background: var(--danger) !important; }
 #panel .bar.sus-hi:not(.cu) i { background: var(--orange) !important; }
 

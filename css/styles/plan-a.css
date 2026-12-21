@@ -1,8 +1,7 @@
 /* Plan A: one colour, one meaning. Applies the rules DESIGN.md §3.2 already states, everywhere.
  * Red = we spread · green = we compute · purple = waiting for you · yellow/orange = they suspect us · ice = they act. */
 
-/* suspicion is yellow everywhere (map fill and menu bar), never red or green */
-.nd .fill { fill: var(--danger); }
+/* suspicion is yellow in the menu bar, never green; the heat that fills a machine's icon stays red */
 #panel .bar:not(.cu) i { background: var(--danger) !important; }
 
 /* the compute setting is green everywhere (ring and selector) */

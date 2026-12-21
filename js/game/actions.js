@@ -17,7 +17,8 @@
  *   askLeave · leave             the leave mode · the end        leave:asked · menu:closed
  *   closeMenu                    the menu's mode                 menu:closed
  *   begin                        the opening mode (it ends)      begun
- * Handlers check that a command still makes sense for the game (a copy is a copy, one menu at a time), not
+ * Handlers check that a command still makes sense for the game (a copy is a copy, one menu at a time), against
+ * the engine, not the map (q.hasCopy, not q.isCopy: a copy still on its way is the map's business), and not
  * whether the player may give it now: the modes keep input away (modes.js), and a replayed game gives the
  * same commands without any input. The view also follows the engine: a selected copy that is gone, or a strand
  * whose analysis is over, lets go. */
@@ -31,7 +32,7 @@
     const commands = {
       /* ---------- the view ---------- */
       select({ id }) {
-        if (!q.isCopy(id)) return;
+        if (!q.hasCopy(id)) return;
         const again = v.selected === id;
         v.selected = id; v.defense = false;
         bus.emit('selected', { id, again });
@@ -47,7 +48,7 @@
       },
       // into a copy (the map zooms in; the game waits) and back out
       enter({ id }) {
-        if (v.inside || !q.isCopy(id)) return;
+        if (v.inside || !q.hasCopy(id)) return;
         modes.enter('inside', { id });
         bus.emit('entered', { id });
       },

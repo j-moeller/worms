@@ -17,14 +17,25 @@
       bus.flush();
       replay.settled(sim.tick);
     }
-    // one tick; false when it could not step: the game is over, or a command just stopped the clock (a menu)
+    // An error inside a step leaves the engine half-stepped: the clock stops for good (reported once) rather
+    // than go on from a state the rules never made. The frame still draws, and the player can still leave.
+    let broken = null;
+    // one tick; false when it could not step: the game is over, a command just stopped the clock (a menu), or
+    // the clock is broken
     function tick() {
       settle();
-      if (sim.outcome || !state.allows('clock')) return false;
-      sim.step();
-      if (!sim.outcome) orders.tick();
+      if (broken || sim.outcome || !state.allows('clock')) return false;
+      try {
+        sim.step();
+        if (!sim.outcome) orders.tick();
+      } catch (e) {
+        broken = e;
+        WG.game.report(e, 'clock');
+        bus.emit('clock:broken', { tick: sim.tick, message: String(e && e.message) });
+        return false;
+      }
       return true;
     }
-    return { tick, settle };
+    return { tick, settle, get broken() { return broken; } };
   });
 })();

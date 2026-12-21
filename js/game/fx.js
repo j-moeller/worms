@@ -304,6 +304,8 @@
     bus.on('opening:aim', ({ id }) => markFirst(id, true));
     bus.on('opening:dropped', unmarkFirst);
     bus.on('opening:landed', ({ id }) => landFirst(id));
+    // the game began without the glow landing (a replay posts the recorded begin): the first copy lands now
+    bus.on('begun', () => { for (const [id, at] of Object.entries(state.pending.cap)) if (at === Infinity) landFirst(id); });
     bus.on('map:mounted', () => { if (firstMarks) markFirst(firstId, false); });
 
     return { dispose() { alive = false; } };

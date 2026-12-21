@@ -10,8 +10,11 @@
   const WG = window.WG, game = WG.game, T = WG.TUN;
   const { $, esc, reduceMotion, on, I, buzz } = WG.kit;
 
+  let debriefAt = 0; // the debrief of the level that just ended, on its way
   function start(level, opts) {
+    clearTimeout(debriefAt); // a new level (or a replay) before the last one's debrief: no debrief
     if (game.current) end(game.current);
+    game.report.reset();
     const parts = game.compose({
       level, opts: Object.assign({ seenCards: WG.ui.progress.cards }, opts),
       bus: game.createBus({ quiet: ['engine:changed', 'panel:touch', 'gesture:heldMove'] }), config: game.config, ui: WG.ui, charge: WG.charge, buzz,
@@ -81,7 +84,7 @@
     listen(window, 'pointerup', () => setTimeout(() => bus.emit('panel:touch', { down: false }), 0));
     on(gm, '[data-exit]', 'click', post('exit'));
     // a mode may let only some clicks by (the opening: INFECT and leaving)
-    gm.addEventListener('click', (e) => { if (!state.clickable(e.target)) e.stopPropagation(); }, true);
+    gm.addEventListener('click', (e) => { if (!state.clickable(e.target)) e.stopImmediatePropagation(); }, true);
     // strands, and a tap outside the strip or the panel
     gm.addEventListener('click', (e) => {
       const st = e.target.closest('[data-strand]');
@@ -98,13 +101,13 @@
     // the end: the map stays a moment, then the debrief (a replay changes no progress)
     bus.on('level:over', ({ sim }) => {
       end(parts);
-      setTimeout(() => WG.ui.debrief(sim, { save: !replay.active }), reduceMotion ? 300 : 1400);
+      debriefAt = setTimeout(() => WG.ui.debrief(sim, { save: !replay.active }), reduceMotion ? 300 : 1400);
     });
     // a recording that never began the game: the player begins it
     bus.on('replay:done', () => { if (state.view.opening) opening.start(); });
 
     loop.start();
-    if (replay.active) opening.skip(); else opening.start();
+    if (!replay.active) opening.start(); // a replay begins the game itself (the recorded begin)
     return () => {
       clearTimeout(rt);
       for (const f of off) f();

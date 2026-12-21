@@ -11,7 +11,7 @@
 
   WG.game.track('zoom', ({ state, bus, map }) => {
     const { nodeEl, ringR, stagePt } = map;
-    const Z = { id: null, p: 0, dir: 0, x: 0, y: 0, dx: 0, dy: 0, k: 1, r: 1, S: 0 };
+    const Z = { id: null, p: 0, dir: 0, x: 0, y: 0, dx: 0, dy: 0, k: 1, r: 1, S: 0, drawn: -1 };
     function step(dt) {
       const want = state.view.inside;
       if (want && !Z.id) start(want);
@@ -19,7 +19,7 @@
       if (!Z.id) return;
       Z.p = reduceMotion ? (Z.dir > 0 ? 1 : 0) : Math.max(0, Math.min(1, Z.p + (Z.dir * dt) / (Z.dir > 0 ? ZOOM_IN : ZOOM_OUT)));
       if (Z.p <= 0 && Z.dir < 0) { end(); return; }
-      apply();
+      if (Z.p !== Z.drawn) apply(); // inside, the zoom stands still: nothing to write
     }
     function start(id) {
       if (!map.graph.byId[id]) return;
@@ -38,11 +38,12 @@
       svg.setAttribute('viewBox', vb);
       const x = st.left - gm.left + p.x, y = st.top - gm.top + p.y, r = ringR(gn) * p.k;
       const far = Math.hypot(gm.width / 2, gm.height / 2);
-      Object.assign(Z, { x, y, dx: gm.width / 2 - x, dy: gm.height / 2 - y, k: p.k, r, S: Math.max(3, (far / r) * 1.15) });
+      Object.assign(Z, { x, y, dx: gm.width / 2 - x, dy: gm.height / 2 - y, k: p.k, r, S: Math.max(3, (far / r) * 1.15), drawn: -1 });
     }
     function apply() {
       const svg = $('#graph'), gn = map.graph.byId[Z.id], el = nodeEl(Z.id), inside = $('#inside');
       if (!svg || !gn) return;
+      Z.drawn = Z.p;
       if (el && !el.hasAttribute('data-zoom')) el.setAttribute('data-zoom', '');
       const s = Math.exp(Math.log(Z.S) * Z.p * Z.p), e = easeInOutQuad(Z.p), W = map.graph.W, H = map.graph.H;
       // the copy, s times larger, at its spot moved e of the way to the middle
@@ -57,17 +58,19 @@
         inside.classList.toggle('open', open);
       }
     }
-    function end() {
+    // the map as it was
+    function reset() {
       const svg = $('#graph'), el = Z.id && nodeEl(Z.id), gm = $('#game');
       if (svg && map.graph) svg.setAttribute('viewBox', `0 0 ${map.graph.W} ${map.graph.H}`);
       if (el) el.removeAttribute('data-zoom');
       if (gm) { gm.classList.remove('zooming'); gm.style.removeProperty('--zf'); gm.style.removeProperty('--zn'); }
       const id = Z.id;
-      Object.assign(Z, { id: null, p: 0, dir: 0, S: 0 });
-      bus.emit('zoom:end', { id });
+      Object.assign(Z, { id: null, p: 0, dir: 0, S: 0, drawn: -1 });
+      return id;
     }
-    // a new layout or size: measure again
+    function end() { bus.emit('zoom:end', { id: reset() }); }
+    // a new layout or size: measure again (and draw again)
     const again = () => { if (Z.id) measure(); };
-    return { step, mounted: again, resized: again };
+    return { step, mounted: again, resized: again, dispose() { if (Z.id) reset(); } };
   });
 })();

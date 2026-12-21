@@ -30,13 +30,13 @@ The game screen is a set of small **parts** that do not call each other's inside
 - **Commands** (`bus.post(name, data)`): a wish to change the game ("select this copy", "go inside", "run this skill"). They wait in a queue and are carried out between two engine steps, in order. Each command has exactly one handler. Handlers check that a command makes sense for the game, not whether the player may give it now: the modes keep input away, and a replay gives the same commands without any input.
 - **Events** (`bus.emit(name, data)`, `bus.on(name, fn)`): something has happened ("a copy was selected", "the zoom started", "the engine captured a machine"). Any part may listen; whoever emits does not know who listens.
 
-`core.js` holds the container: `WG.game.define(name, needs, factory)` declares a part and `WG.game.compose(provided, { only })` builds the parts for one level (all of them, or only some and what they need), refuses cycles, unknown or doubled names, and takes them apart again with `dispose()`. A listener, a handler or a part of the frame that throws is reported (`WG.game.report`: thrown again on its own, once per place and message) and the rest go on.
+`core.js` holds the container: `WG.game.define(name, needs, factory)` declares a part and `WG.game.compose(provided, { only })` builds the parts for one level (all of them, or only some and what they need), refuses cycles, unknown or doubled names, and takes them apart again with `dispose()`. A listener, a handler or a part of the frame that throws is reported (`WG.game.report`: thrown again on its own, once per place and message, afresh for each level) and the rest go on. An error inside an engine step is different: the engine may be half-stepped, so the clock stops for the rest of the level (`clock:broken`); the screen still draws and the player can still leave. A flush that runs more than 5000 commands (handlers posting each other) stops and is reported.
 
 | File | Part | Needs | What it does |
 |---|---|---|---|
 | `core.js` | | | The container, the bus, error reports, the rules' fingerprint, `WG.game.config` |
 | `state.js` | `state` | | The running level (`WG.game.session`): the engine and its seed, the **modes** (a stack), the **view** (selected copy, defenders' panel, strand shown; read only from the modes: opening, inside, menu, teach), the attack **orders**, what the map still holds back (**pending**) and the gesture in progress. Queries every part asks (`state.q`: captured, known, cluster, what a cluster is doing, attackable, joinable; `allows`, `escape`, `clickable` for the modes). Nothing here draws or listens. |
-| `modes.js` | `modes` | state, bus | The modes and their settings (`WG.game.MODES`), and entering and leaving them |
+| `modes.js` | `modes` | state, bus | The modes and their settings (`WG.game.MODES`), and entering and leaving them; ends a zoom the zoom track never ended |
 | `skills.js` | `skills` | state, bus | The skills a copy has, grouped into classes, and running one (`skill:ran`) |
 | `map.js` | `map` | state, bus | Layout and geometry of the map, the SVG, paths between machines (`map:mounted`, `map:resized`) |
 | `input.js` | `input` | map | Pointer and key events on the map, turned into `down / move / up / cancel / activate`, each with the machine under it |
@@ -45,18 +45,18 @@ The game screen is a set of small **parts** that do not call each other's inside
 | `controls.js` | `controls` | state, bus, config, gesture, skills | What a gesture means: listens to `gesture:*` and posts commands; Escape posts what the modes say. `WG.game.config.hold` picks what a hold does: `'zoom'` (default) or `'fan'` (the skill fan) |
 | `actions.js` | `actions` | state, bus, skills, modes | Handles the commands that change the view, the modes or the engine; emits what happened. Never draws, animates or buzzes |
 | `orders.js` | `orders` | state, bus, skills | The standing attack orders: the `order` command, and one step per engine tick when a cluster is ready |
-| `clock.js` | `clock` | state, bus, orders, replay | One tick of game time, always in the same order: the commands due, the engine step, the orders |
+| `clock.js` | `clock` | state, bus, orders, replay | One tick of game time, always in the same order: the commands due, the engine step, the orders. Stops for good on an error inside a step |
 | `record.js` | `record` | state, bus, level, opts | Every command with the tick it ran at, the seed and what the game started from (`log()`) |
 | `replay.js` | `replay` | state, bus, modes, opts | A recording plays itself, then hands over to the player; `WG.game.verify` checks one without the screen |
 | `watch.js` | `watch` | state, bus | Compares the engine with the last frame and emits `engine:changed` (captured, discovered, marks) |
-| `fx.js` | `fx` | state, bus, map | One-shot effects for what happened (captures, radar, probes, pops) |
+| `fx.js` | `fx` | state, bus, map | One-shot effects for what happened (captures, radar, probes, pops); the first copy lands on `opening:landed`, or on `begun` when a replay began the game |
 | `traffic.js` | `traffic` | state, bus, map | The packets on the links |
 | `anim.js` | `anim` | state, bus, map | Runs the animation **tracks** (`tracks/*.js`, declared with `WG.game.track`), one step each per frame: `press` (a still finger sinks the machine), `select` (the ring builds, the copy grows; the bounce; letting go unwinds), `shake` (a held copy trembles), `zoom` (into a machine and back), `glow` (the gesture's halo, orb, tether and links) |
 | `render.js` | `render` | state, bus, map, traffic | The state, drawn every frame: HUD, machines and links, orders, bubbles, the strip or the panel, the inside of a machine. Worked out again each frame; the DOM is written only where it shows something else |
 | `fan.js` | `fan` | state, bus, map, skills | The skill fan (view only): opens on `fan:open`, reports what is under the finger with `fan:aim` |
 | `tree.js` | `tree` | state, bus, ui | The Mutate overlay |
 | `dialogs.js` | `dialogs` | state, bus, ui, modes | Teaching cards (the teach mode) and the leave dialog |
-| `opening.js` | `opening` | state, bus, map, charge | The INFECT opening, then posts `begin` (a replay skips to the landing) |
+| `opening.js` | `opening` | state, bus, map, charge | The INFECT opening, then posts `begin` (not in a replay: the recording begins the game) |
 | `haptics.js` | `haptics` | bus, buzz | Vibration, from events only |
 | `loop.js` | `loop` | state, bus, clock, gesture, traffic, watch, dialogs, render, anim | The frame |
 | `screen.js` | | | The composition root: builds the parts for a level, wires the buttons (each only posts a command), starts the loop and the opening, keeps the recording, shows the debrief at `level:over` |
@@ -71,7 +71,7 @@ The game screen is a set of small **parts** that do not call each other's inside
 | `escape` | the command Escape posts | the topmost mode that names one; `null` turns Escape off while that mode is on the stack |
 | `clicks` | what may be clicked in the game screen | every mode that names a selector must let the click by |
 
-A new mode is a new row, entered and left where it starts and ends (`modes.enter(name, data)`, `modes.leave(name)`); nothing else has to learn about it.
+A new mode is a new row, entered and left where it starts and ends (`modes.enter(name, data)`, `modes.leave(name)`); nothing else has to learn about it. The table and the entries on the stack are frozen. The zoom mode ends with the zoom track's `zoom:end`; should that not come within 2 s of leaving the inside, `modes` takes it off and reports it, so that a broken animation cannot keep the game waiting.
 
 **One writer per piece of state.** Every part may read the state; each piece has one part that writes it:
 
@@ -84,18 +84,18 @@ A new mode is a new row, entered and left where it starts and ends (`modes.enter
 | `input` | `gesture` (`input.intent`: `controls`) |
 | `sim` | the engine, through commands and the clock |
 
-**Commands:** `select`, `poke`, `closePanels`, `openDefense`, `toggleStrand`, `enter`, `exit`, `setCompute`, `link`, `run`, `lieLow`, `mutate`, `learn`, `askLeave`, `leave`, `closeMenu`, `begin` (actions); `order` (orders).
+**Commands** are checked against the engine, not the map (`q.hasCopy`, not `q.isCopy`: a copy the map does not show yet is still a copy), so that a command does the same live and replayed: `select`, `poke`, `closePanels`, `openDefense`, `toggleStrand`, `enter`, `exit`, `setCompute`, `link`, `run`, `lieLow`, `mutate`, `learn`, `askLeave`, `leave`, `closeMenu`, `begin` (actions); `order` (orders).
 
-**Events:** `gesture:tap / holdStart / holdCancel / hold / heldMove / heldEnd / heldCancel / swipeStart / swipeEnter / swipeLeave / swipeEnd / swipeCancel`; `swipe:target`, `swipe:picked`, `fan:open`, `fan:close` (controls); `fan:opened`, `fan:aim` (fan); `selected`, `poked`, `entered`, `exited`, `linked`, `lowered`, `mutate:opened`, `menu:closed`, `leave:asked`, `begun` (actions); `mode:entered`, `mode:left` (modes); `order:given`, `order:stopped`; `skill:ran`; `select:landed`, `bounce:landed` (select track), `zoom:start`, `zoom:end` (zoom track); `engine:changed` (watch); `map:mounted`, `map:resized`; `opening:aim`, `opening:dropped`, `opening:landed`; `panel:touch`; `replay:done`; `level:over` (loop).
+**Events:** `gesture:tap / holdStart / holdCancel / hold / heldMove / heldEnd / heldCancel / swipeStart / swipeEnter / swipeLeave / swipeEnd / swipeCancel`; `swipe:target`, `swipe:picked`, `fan:open`, `fan:close` (controls); `fan:opened`, `fan:aim` (fan); `selected`, `poked`, `entered`, `exited`, `linked`, `lowered`, `mutate:opened`, `menu:closed`, `leave:asked`, `begun` (actions); `mode:entered`, `mode:left` (modes); `order:given`, `order:stopped`; `skill:ran`; `select:landed`, `bounce:landed` (select track), `zoom:start`, `zoom:end` (zoom track); `engine:changed` (watch); `map:mounted`, `map:resized`; `opening:aim`, `opening:dropped`, `opening:landed`; `panel:touch`; `replay:done`; `clock:broken`; `level:over` (loop).
 
 **Each frame** (`loop.js`): carry out the queued commands; while the modes let the clock run and the tab is shown, game time passes: as many ticks as the frame holds (`clock.tick`: the commands due, the engine step, the orders), and the packets move; the gesture's clock; `watch` emits what the engine changed; teaching cards; carry out the commands posted meanwhile; draw; step the animation tracks. When the level is over: `level:over`.
 
 **Recording and replay.** Every level is recorded: the seed, the options that shape the engine, a fingerprint of the rules and every command with the tick it ran at (a few kB for a level). The engine is deterministic for a seed, and every change to it goes through a command or the clock, so a recording plays out exactly:
 
 - `WG.game.lastLog` is the last level's recording (`WG.game.current.record.log()` the running one's). Copy it into a bug report: `copy(JSON.stringify(WG.game.lastLog))`.
-- `WG.game.replay(log, { speed: 20 })` plays it on the game screen. Only leaving takes input until the replay reaches where the recording ended; there it says whether the engine matches (`replay:done`) and the player takes over. A replay changes no progress.
-- `WG.game.verify(log)` runs it without the screen (only the game's rules are built) in milliseconds: `{ match, sameCommands, tick, outcome }`.
-- When the rules change (data, engine, or the parts that change the game), old recordings still play, with a warning (the fingerprint differs): in a prototype they are a hint, not a promise. For a test, record and verify in the same build.
+- `WG.game.replay(log, { speed: 20 })` plays it on the game screen. Only leaving takes input until the replay reaches where the recording ended; there it says whether the engine matches (`replay:done`) and the player takes over. A recording that stops the clock for good (3 s with nothing to start it again) ends the replay there (`error: 'stuck'`). Teaching cards wait while a replay runs and are dropped when it ends. A replay changes no progress.
+- `WG.game.verify(log)` runs it without the screen (only the game's rules are built) in milliseconds: `{ match, sameCommands, tick, outcome, error }`; `error` is `'stalled'` when the clock stopped for good, or the engine's error.
+- When the rules change (data, engine, or the parts that change the game; comments and blank space do not count), old recordings still play, with a warning (the fingerprint differs): in a prototype they are a hint, not a promise. For a test, record and verify in the same build. Helpers outside the `Sim` class in `sim.js` are not in the fingerprint; the digest at the end still tells.
 
 In the browser console: `WG.game.session` is the running level's state, `WG.game.current` all its parts (`WG.game.current.parts` lists what each needs, `WG.game.current.bus.trace` the last commands and events), and `WG.game.post('select', { id: 'pc-01' })` posts a command.
 

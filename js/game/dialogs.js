@@ -35,6 +35,8 @@
       $('#really', el).onclick = () => { ui.closeDrawer(true); bus.post('leave'); };
     });
     bus.on('menu:closed', () => { if (ui.drawerOpen && !state.view.menu) ui.closeDrawer(true); });
+    // the cards a replay held back were the recorded game's: they do not all come at once when the player takes over
+    bus.on('replay:done', () => { state.sim.cards.length = 0; });
 
     return { step, dispose() { if (card) { card.remove(); card = null; } } };
   });

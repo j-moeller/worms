@@ -2,7 +2,7 @@
  *   sim       the engine (sim.js): which machines run the worm, clusters and boards, what a cluster is doing
  *   seed      the engine's random seed (a recorded game replays from it)
  *   modes     what the screen is in, a stack (modes.js): play at the bottom, then the opening, a teaching card,
- *             a menu, the inside of a machine, the zoom … The top decides; mode(prop) reads a mode's setting.
+ *             a menu, the inside of a machine, the zoom … allows(prop), escape() and clickable(el) read them.
  *   view      what the player chose: the selected copy, the defenders' panel, a strand's copies shown. Read
  *             only, from the modes: opening, inside (the machine's id), menu ('mutate' or 'leave'), teach.
  *   orders    standing attack orders: copy → the machine its cluster works on
@@ -23,7 +23,7 @@
     const seed = opts.seed === undefined ? (Math.random() * 0x100000000) >>> 0 : opts.seed;
     const sim = new WG.Sim(level, Object.assign({}, opts, { seed })), entry = level.entry[0], isAI = level.mode === 'aiWorm';
     sim.seenCards = new Set(opts.seenCards || []); // each teaching card shows once ever
-    const modes = [{ name: 'play' }, { name: 'opening', id: entry }];
+    const modes = [Object.freeze({ name: 'play' }), Object.freeze({ name: 'opening', id: entry })];
     const findMode = (name) => { for (let i = modes.length - 1; i >= 0; i--) if (modes[i].name === name) return modes[i]; return null; };
     const view = { selected: null, defense: false, strand: null };
     Object.defineProperties(view, { // read only: the modes say (writing one throws)
@@ -76,6 +76,9 @@
         return 'clean';
       },
       isCopy: (id) => !!id && !!sim.nodes[id] && Q.active(sim.nodes[id]),
+      // the engine's answer, whatever the map shows yet: what a command checks, so that it does the same live
+      // and replayed (the map's effects are not replayed in time, or at all without a screen)
+      hasCopy: (id) => !!id && !!sim.nodes[id] && sim.active(sim.nodes[id]),
       cluster: (id) => (isAI && sim.nodes[id] ? sim.clusterFor(sim.nodes[id]) : null),
       inCluster: (id) => { const c = Q.cluster(id); return !!c && sim.clusterNodes(c).length > 1; },
       // what a copy's cluster is busy with: 'recharging' after a skill, 'lying low', or null when it is free

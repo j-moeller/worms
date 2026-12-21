@@ -56,6 +56,7 @@
   // quiet: events too frequent to keep in the trace (one every frame)
   // A listener or a handler that throws is reported (game.report) and the rest go on: one broken effect must
   // not stop the game. tap(fn) sees every command as it runs, fn(name, data), before its handler (a recorder).
+  const FLUSH_CAP = 5000;
   game.createBus = ({ quiet = [] } = {}) => {
     const listeners = {}, handlers = {}, queue = [], taps = [], hush = new Set(quiet);
     const trace = []; // the last commands and events, for a look in the console
@@ -76,12 +77,15 @@
       handlers[name] = fn;
     }
     function post(name, data) { if (!dead) queue.push([name, data]); }
+    // Commands a handler posts run in the same flush. A flush stops after FLUSH_CAP of them (handlers posting
+    // each other for ever); the rest wait for the next flush, and the loop is reported.
     function flush() {
-      for (let n = 0; queue.length && n < 500; n++) {
+      for (let n = 0; queue.length; n++) {
+        if (n >= FLUSH_CAP) { game.report(new Error(`more than ${FLUSH_CAP} commands in one flush (${queue[0][0]} next)`), 'bus'); return; }
         const [name, data] = queue.shift();
         if (dead) return;
         note('command', name, data);
-        for (const fn of taps) fn(name, data);
+        for (const fn of taps) { try { fn(name, data); } catch (e) { game.report(e, 'tap'); } }
         if (!handlers[name]) { console.warn(`command ${name} has no handler`); continue; }
         try { handlers[name](data || {}); } catch (e) { game.report(e, 'command ' + name); }
       }
@@ -95,22 +99,31 @@
    * An error in one part is thrown again on its own (so the console and the tests see it), once per place and
    * message, while the frame and the other parts go on. */
   const reported = new Set();
+  const CAP = 200; // different errors reported per level; past that, the console has enough
   game.report = (e, where) => {
     const key = where + ':' + (e && e.message);
-    if (reported.has(key) || reported.size >= 200) return; // past 200 different ones, the console has enough
+    if (reported.has(key)) return;
+    if (reported.size >= CAP) {
+      if (reported.size === CAP) { reported.add('(cap)'); console.warn(`more than ${CAP} different errors: no more are reported this level`); }
+      return;
+    }
     reported.add(key);
     setTimeout(() => { const err = e instanceof Error ? e : new Error(String(e)); err.message = `[${where}] ${err.message}`; throw err; });
   };
+  game.report.reset = () => reported.clear(); // a new level reports its errors afresh (screen.js)
   // fn, run so that an error is reported instead of thrown
   game.guard = (where, fn) => (...args) => { try { return fn(...args); } catch (e) { game.report(e, where); return undefined; } };
 
   /* ---------- a fingerprint of the rules ----------
    * A short hash of what decides how a level plays: the data tables, the engine and the parts that change the
    * game. A recorded game is replayed exactly only under the same fingerprint. */
+  // Comments and blank space are left out, so that a reworded comment keeps old recordings exact. Not covered:
+  // helpers outside the Sim class in sim.js (an old recording may then replay differently; the digest says so).
   game.RULE_PARTS = ['state', 'modes', 'skills', 'actions', 'orders', 'clock'];
+  const bare = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/\s+/g, ' ');
   game.fingerprint = () => {
     const D = ['SOFTWARE', 'KINDS', 'NODE_TYPES', 'VULNS', 'SKILLS', 'SKILL_PARENT', 'START_SKILLS', 'TUN', 'SCENARIOS', 'LEVELS'].map((k) => JSON.stringify(WG[k]));
-    const code = [WG.Sim.toString(), JSON.stringify(game.MODES || {}), ...game.RULE_PARTS.map((n) => (defs[n] ? defs[n].factory.toString() : ''))];
+    const code = [bare(WG.Sim.toString()), JSON.stringify(game.MODES || {}), ...game.RULE_PARTS.map((n) => (defs[n] ? bare(defs[n].factory.toString()) : ''))];
     let h = 0x811c9dc5; // FNV-1a
     for (const str of D.concat(code)) for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(16).padStart(8, '0');

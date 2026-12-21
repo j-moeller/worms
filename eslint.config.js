@@ -6,7 +6,7 @@ export default [
   { ignores: ['dist/', 'node_modules/', 'js/core/', 'concepts/'] },
   js.configs.recommended,
   {
-    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser } },
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser, WORMLAB_PLANS: 'readonly' } },
     rules: {
       'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
       'no-empty': ['error', { allowEmptyCatch: true }],

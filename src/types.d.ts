@@ -228,3 +228,9 @@ export type Built = Partial<Parts> & {
   dispose(): void;
   gone?: boolean;
 };
+
+/* ---------- build-time constants (scripts/build.js) ---------- */
+declare global {
+  /** the colour plans' stylesheets as data: URLs, in the single-file build only */
+  const WORMLAB_PLANS: Record<string, string> | undefined;
+}

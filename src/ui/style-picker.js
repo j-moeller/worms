@@ -1,6 +1,10 @@
 /* ---------- styles: the colour plans (css/styles/), picked at the bottom right ---------- */
 import { $, esc, on, I } from '../kit.js';
 
+/** The plans' stylesheets: files beside the page, or, in the single-file build (scripts/build.js), data: URLs the
+ * build puts in through the constant WORMLAB_PLANS. @type {Record<string, string> | null} */
+const PLANS = typeof WORMLAB_PLANS === 'undefined' ? null : WORMLAB_PLANS;
+
 /** id, key, name */
 const STYLES = [['now', '–', 'Original'], ['a', 'A', 'One colour, one meaning'], ['b', 'B', 'Quiet map, loud signals'], ['c', 'C', 'Two sides']];
 
@@ -23,7 +27,7 @@ export class StylePicker {
     if (id === 'now') { if (link) link.remove(); }
     else {
       if (!link) { link = document.createElement('link'); link.id = 'style-plan'; link.rel = 'stylesheet'; document.head.appendChild(link); }
-      link.href = `css/styles/plan-${id}.css`;
+      link.href = PLANS ? PLANS[id] : `css/styles/plan-${id}.css`;
     }
     document.documentElement.dataset.style = id;
     for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.style-pick [data-style]'))) b.setAttribute('aria-checked', String(b.dataset.style === id));

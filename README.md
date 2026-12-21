@@ -8,7 +8,7 @@ Working title "Wormlab" is a placeholder.
 `npm install` once, then:
 
 - `npm run dev`: the game at http://localhost:8000, from the sources as they are (ES modules do not load from `file://`).
-- `npm run build`: `dist/`, one bundled, tree-shaken, minified script with the page and the styles. Open `dist/index.html` from the file system, or put `dist/` on any static host.
+- `npm run build`: `dist/`, one bundled, tree-shaken, minified script with the page and the styles. Open `dist/index.html` from the file system, or put `dist/` on any static host. `dist/wormlab.html` is the same game in one file (styles and script inside), to pass around and open anywhere.
 - `npm run check`: lint, typecheck, tests and the build, what a pipeline runs. Each also runs on its own: `npm run lint`, `npm run typecheck`, `npm test`.
 
 How the code is organised (classes, the parts of a level, the steps toward TypeScript): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

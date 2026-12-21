@@ -26,7 +26,7 @@ src/
     screen.js         the game screen: the markup of a level, wired to its parts (class GameScreen)
     *.js              the parts, one class each (table below)
     tracks/           the animation tracks (class Track and its subclasses)
-scripts/              build.js (bundle into dist/), serve.js (development server)
+scripts/              build.js (bundle into dist/, and the single file dist/wormlab.html), serve.js (development server)
 tests/                node --test: the rules without a screen
 js/core/              an old engine draft, not loaded
 ```
@@ -123,5 +123,6 @@ events (`emit` → any listeners). Their names and what they carry are the `Comm
 
 - `npm run dev`: the sources as they are, at http://localhost:8000 (ES modules do not load from `file://`).
 - `npm run build`: `dist/`, one bundled, tree-shaken, minified script with the page and the styles; it runs from any
-  static host and from the file system.
+  static host and from the file system. `dist/wormlab.html` is the same in one self-contained file (the colour plans
+  reach the style picker as data: URLs, through the build-time constant `WORMLAB_PLANS`).
 - `npm run lint`, `npm run typecheck`, `npm test`; `npm run check` runs them all and the build (what a pipeline runs).

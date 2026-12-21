@@ -1,24 +1,24 @@
-/* The game screen: it starts a level, lays out the map, wires the DOM to the systems and runs the frame.
- *   input → gesture → controls → actions → state → render, anim
- * Each frame: the engine ticks (unless the game is stopped), the gesture's clock, the view follows the engine,
- * effects notice what changed, the state is drawn, the animations step. The opening (INFECT), teaching cards
- * and the leave dialog live here too. */
+/* The game screen: the composition root. It builds a level's parts (game.compose), puts up the markup, wires the
+ * DOM to them and starts the frame. Every button only posts a command; keys go to the controls; the map's
+ * pointer events go through input to the gesture machine. Nothing else here knows how the parts work.
+ *   WG.game.start(level, opts)   from the level screens (ui.js)
+ *   WG.game.current              the running level's parts (state, bus, …), for a look in the console */
 (function () {
   'use strict';
   const WG = window.WG, game = WG.game, T = WG.TUN;
-  const { $, esc, reduceMotion, on, I, SPRING, buzz, later } = WG.kit;
-  const { layoutFor, graphSvg, stagePt } = game.map;
-  const act = game.act;
-  let G = null;
-  game.onSession((s) => { G = s; });
+  const { $, esc, reduceMotion, on, I, buzz } = WG.kit;
 
   function start(level, opts) {
-    const s = game.newSession(level, opts);
-    s.sim.seenCards = new Set(WG.ui.progress.cards); // each teaching card shows once ever
-    s.clock = { raf: 0, last: 0, acc: 0 };
-    game.begin(s);
-    const isAI = s.isAI;
-    WG.ui.show(`
+    if (game.current) game.current.dispose();
+    const parts = game.compose({
+      level, opts: Object.assign({ seenCards: WG.ui.progress.cards }, opts),
+      bus: game.createBus({ quiet: ['engine:changed', 'panel:touch', 'gesture:heldMove'] }), config: game.config, ui: WG.ui, charge: WG.charge, buzz,
+    });
+    game.current = parts;
+    WG.ui.show(markup(parts.state.isAI), () => wire(parts));
+  }
+
+  const markup = (isAI) => `
       <div class="game ${isAI ? 'ai' : 'worm'}" id="game">
         <header class="hud">
           <div class="compute" title="Compute connected right now (CU per day)">
@@ -43,177 +43,62 @@
           <div class="abar"><i id="det-fill"></i>${T.alertAt.slice(1).map((v) => `<b style="left:${v}%"></b>`).join('')}</div>
         </footer>
         <div class="strip" id="strip" aria-live="polite" hidden></div>
-      </div>`, () => wire(s));
-  }
+      </div>`;
 
-  // the DOM, wired to the systems; returns the cleanup that show() runs when the screen goes
-  function wire(s) {
-    mountGraph();
+  // the DOM, wired to the parts; returns the cleanup that show() runs when the screen goes
+  function wire(parts) {
+    const { state, bus, map, input, gesture, controls, loop, opening } = parts;
+    const post = (name, data) => () => bus.post(name, data);
     const gm = $('#game'), off = [];
     const listen = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
-    off.push(game.input.attach($('#graph-wrap'), game.gesture.feed));
-    $('#leave').onclick = leaveDrawer;
+
+    map.mount();
+    off.push(input.attach($('#graph-wrap'), gesture.feed));
+    $('#leave').onclick = post('askLeave');
     const det = $('#detect');
-    det.onclick = () => act.openDefense();
-    det.onkeydown = (e) => { if (G && !G.view.opening && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act.openDefense(); } };
+    det.onclick = post('openDefense');
+    det.onkeydown = (e) => { if (!state.view.opening && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); bus.post('openDefense'); } };
     const panel = $('#panel'), strip = $('#strip');
-    on(panel, '[data-pclose]', 'click', () => act.closePanels());
-    on(strip, '[data-set]', 'click', (b) => { if (G && G.isAI) act.setCompute(b.dataset.for, b.dataset.set); });
-    for (const el of [panel, strip]) el.addEventListener('pointerdown', () => { if (G) G.draw.panelTouch = true; });
-    listen(window, 'pointerup', () => setTimeout(() => { if (G) G.draw.panelTouch = false; }, 0));
-    on(gm, '[data-exit]', 'click', () => act.exit());
+    on(panel, '[data-pclose]', 'click', post('closePanels'));
+    on(strip, '[data-set]', 'click', (b) => bus.post('setCompute', { id: b.dataset.for, setting: b.dataset.set }));
+    // never swap the strip's buttons under a finger
+    for (const el of [panel, strip]) el.addEventListener('pointerdown', () => bus.emit('panel:touch', { down: true }));
+    listen(window, 'pointerup', () => setTimeout(() => bus.emit('panel:touch', { down: false }), 0));
+    on(gm, '[data-exit]', 'click', post('exit'));
     // the opening: only INFECT (and leaving) take a tap
     gm.addEventListener('click', (e) => {
-      if (!G || !G.view.opening || e.target.closest('#leave, #infect')) return;
+      if (!state.view.opening || e.target.closest('#leave, #infect')) return;
       e.stopPropagation();
     }, true);
     // strands, and a tap outside the strip or the panel
     gm.addEventListener('click', (e) => {
-      if (!G) return;
       const st = e.target.closest('[data-strand]');
-      if (st) { act.toggleStrand(st.dataset.strand); return; }
-      if (G.view.strand && !e.target.closest('#panel')) act.toggleStrand(null);
-      if (!G.view.selected && !G.view.defense) return;
+      if (st) { bus.post('toggleStrand', { name: st.dataset.strand }); return; }
+      if (state.view.strand && !e.target.closest('#panel')) bus.post('toggleStrand', { name: null });
       if (e.target.closest('#panel, #strip, [data-node], [data-bubble], #detect, #inside, button')) return;
-      act.closePanels();
+      bus.post('closePanels');
     });
     gm.addEventListener('keydown', (e) => { const st = e.target.closest && e.target.closest('[data-strand]'); if (st && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); st.click(); } });
-    // Escape: the Mutate tree, then a gesture, then the inside of a machine, then the strip or the panel
-    listen(document, 'keydown', (e) => {
-      if (e.key !== 'Escape' || !G || WG.ui.drawerOpen || G.view.teach) return;
-      if (act.closeMutate()) return;
-      if (G.input) game.gesture.cancel();
-      else if (G.view.inside) act.exit();
-      else act.closePanels();
-    });
-    listen(document, 'visibilitychange', () => { if (G) G.clock.last = performance.now(); }); // no catch-up burst after the tab was hidden
+    listen(document, 'keydown', (e) => { if (e.key === 'Escape' && !WG.ui.drawerOpen) controls.escape(); });
+    listen(document, 'visibilitychange', loop.resync);
     let rt = 0;
-    listen(window, 'resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (G === s) mountGraph(); }, 150); });
-    s.clock.last = performance.now();
-    s.clock.raf = requestAnimationFrame(frame);
-    opening();
+    listen(window, 'resize', () => { clearTimeout(rt); rt = setTimeout(map.mount, 150); });
+    // the end: the map stays a moment, then the debrief
+    bus.on('level:over', ({ sim }) => {
+      if (game.current === parts) game.current = null;
+      parts.dispose();
+      setTimeout(() => WG.ui.debrief(sim), reduceMotion ? 300 : 1400);
+    });
+
+    loop.start();
+    opening.start();
     return () => {
-      cancelAnimationFrame(s.clock.raf);
       clearTimeout(rt);
       for (const f of off) f();
-      act.closeMutate();
-      if (G === s) game.end();
+      if (game.current === parts) game.current = null;
+      parts.dispose();
     };
   }
 
-  /* the map, laid out for the stage's shape; again when the shape changes enough */
-  function mountGraph() {
-    const wrap = $('#graph-wrap');
-    if (!wrap || !G) return;
-    const w = wrap.clientWidth, h = wrap.clientHeight;
-    if (G.graph && (!w || !h || w < h)) return; // portrait: the rotate overlay is up; keep the old layout
-    const aspect = w && h ? w / h : 1.8;
-    if (G.graph && Math.abs(aspect - G.aspect) / G.aspect < 0.08) { game.anim.measure(); return; }
-    game.gesture.cancel();
-    G.graph = layoutFor(G.sim.scn, w, h);
-    G.aspect = aspect;
-    wrap.innerHTML = graphSvg(G.sim, G.graph);
-    game.traffic.reset();
-    G.draw.bubbles = {};
-    G.paths = {};
-    game.anim.remount();
-    if (G.view.opening && G.view.opening.marks) G.view.opening.marks();
-  }
-
-  /* ---------- the frame ---------- */
-  function frame(t) {
-    if (!G) return;
-    const sim = G.sim, c = G.clock;
-    const dt = Math.min(250, t - c.last);
-    c.last = t;
-    // the game runs at one fixed pace; it waits for the opening, dialogs, the inside of a machine (and the
-    // zoom there and back) and a hidden tab
-    if (!game.stopped() && !game.anim.zooming()) {
-      c.acc += dt * G.speed;
-      while (c.acc >= T.tickMs && !sim.outcome) {
-        c.acc -= T.tickMs;
-        sim.step();
-      }
-      game.traffic.tick(dt / 1000);
-      game.orders.tick();
-    }
-    game.gesture.tick(dt);
-    game.tidy();
-    game.fx.watch(sim);
-    game.fx.pops();
-    if (!G.view.teach && !G.view.opening && !G.view.inside && sim.cards.length) teachCard(sim.cards.shift());
-    game.render();
-    game.anim.step(dt);
-    if (sim.outcome) {
-      game.end();
-      setTimeout(() => WG.ui.debrief(sim), reduceMotion ? 300 : 1400);
-      return;
-    }
-    c.raf = requestAnimationFrame(frame);
-  }
-
-  /* ---------- the opening, as in the tutorial: hold INFECT, drag its glow onto the first machine ----------
-   * The engine has placed patient zero already; until the glow lands the map shows it clean and the game waits. */
-  async function opening() {
-    const g0 = G, op = G.view.opening, alive = () => G === g0;
-    await later(450);
-    if (!alive()) return;
-    // the button rises from the bottom, empty
-    const btn = document.createElement('button');
-    btn.className = 'tact';
-    btn.id = 'infect';
-    btn.innerHTML = `${I.infect}<span>INFECT</span>`;
-    $('.stage').appendChild(btn);
-    btn.animate([{ transform: 'translate(-50%, 140%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }], { duration: reduceMotion ? 1 : 560, easing: SPRING });
-    setTimeout(() => btn.classList.add('ready'), reduceMotion ? 0 : 380);
-    // held until full, it becomes the glow; dropped on the first machine, the worm is in
-    let unmark = null;
-    const glow = await WG.charge.drag(btn, {
-      box: $('.stage'),
-      target: () => {
-        const gn = alive() && G.graph && G.graph.byId[op.id], st = $('.stage');
-        if (!gn || !st) return null;
-        const p = stagePt(gn.x, gn.y), r = st.getBoundingClientRect();
-        return { x: r.left + p.x, y: r.top + p.y, r: (WG.shapeOf(gn.icon).r + 12) * p.k };
-      },
-      onGlow: () => { if (!unmark && alive()) unmark = game.fx.markFirst(op); },
-    });
-    if (!alive()) return;
-    buzz(12);
-    btn.remove();
-    if (unmark) unmark();
-    await glow.sink();
-    if (!alive()) return;
-    game.fx.landFirst(op.id);
-    await later(600);
-    if (alive()) G.view.opening = null; // the game runs
-  }
-
-  /* ---------- teaching cards (modal; the game waits) ---------- */
-  function teachCard(cd) {
-    const g = G, seen = WG.ui.progress.cards;
-    g.view.teach = true;
-    if (!seen.includes(cd.id)) seen.push(cd.id);
-    const el = document.createElement('div');
-    el.className = 'teach';
-    el.innerHTML = `<div class="inner" role="dialog" aria-modal="true"><div class="k">LEARN</div><h3>${esc(cd.title)}</h3><p>${esc(cd.body)}</p><button class="btn primary">Got it</button></div>`;
-    document.body.appendChild(el);
-    const btn = $('button', el);
-    btn.focus();
-    btn.onclick = () => { el.remove(); g.view.teach = false; };
-    el.addEventListener('click', (e) => { if (e.target === el) btn.onclick(); });
-  }
-
-  /* ---------- leaving ---------- */
-  function leaveDrawer() {
-    const g = G, ui = WG.ui;
-    if (!g) return;
-    g.view.menu = true;
-    const el = ui.openDrawer(ui.drawerHead('Leave this level?') + `<div class="dbody"><p class="muted">The round ends now. Compute you earned so far still counts.</p>
-      <div class="row"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="really">Leave</button></div></div>`, null, () => { g.view.menu = false; });
-    $('#really', el).onclick = () => { ui.closeDrawer(true); g.view.menu = false; g.sim.end('left'); };
-  }
-
   game.start = start;
-  game.screen = { mountGraph };
 })();

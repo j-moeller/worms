@@ -1,11 +1,11 @@
-/* The map: the network as SVG (layout and markup) and its geometry: where a machine is on the screen, which
- * machine is under a point, the path along the links between two machines. Nothing here changes state. */
+/* The map: the network as SVG (layout and markup), the current layout (graph) and its geometry: where a machine
+ * is on the screen, which machine is under a point, the path along the links between two machines.
+ * mount() lays the map out for the stage's shape; a new layout says 'map:mounted', a size that keeps the layout
+ * says 'map:resized'. Nothing here changes the state. */
 (function () {
   'use strict';
-  const WG = window.WG, game = WG.game;
+  const WG = window.WG;
   const { $, esc } = WG.kit;
-  let G = null;
-  game.onSession((s) => { G = s; });
 
   const ARC_GAP = 7;
   /* the compute ring: three segments from the top, clockwise; Low lights one, Medium two, High all three */
@@ -70,45 +70,67 @@
       <g class="segs">${segs}</g><g class="edges">${edges}</g><g id="comm"></g><g id="orders"></g><g id="gest"></g><g class="nodes">${nodes}</g><g id="fx"></g><g id="bubbles"></g><g id="pops"></g></svg>`;
   }
 
-  /* ---------- geometry ---------- */
-  const nodeEl = (id) => document.querySelector(`#graph [data-node="${id}"]`);
-  const layer = (id) => document.querySelector('#graph #' + id); // fx, gest, orders, comm, bubbles, pops
-  const ringR = (gn) => WG.shapeOf(gn.icon).r + ARC_GAP; // a machine's compute ring
-  // a point of the map in the stage's pixels (k: pixels per map unit), and a client point on the map
-  function stagePt(x, y) {
-    const m = $('#graph').getScreenCTM(), s = $('.stage').getBoundingClientRect();
-    return { x: m.a * x + m.e - s.left, y: m.d * y + m.f - s.top, k: m.a };
-  }
-  function mapPt(cx, cy) {
-    const svg = $('#graph'), p = svg.createSVGPoint();
-    p.x = cx; p.y = cy;
-    return p.matrixTransform(svg.getScreenCTM().inverse());
-  }
-  // the machine under a client point: the nearest one within reach, at least a fingertip wide
-  function nodeAt(cx, cy) {
-    if (!G || !G.graph || !$('#graph')) return null;
-    const p = mapPt(cx, cy), k = $('#graph').getScreenCTM().a;
-    let best = null, bd = Infinity;
-    for (const gn of G.graph.nodes) {
-      const r = Math.max(ringR(gn) + 8, 26 / k), d = Math.hypot(gn.x - p.x, gn.y - p.y);
-      if (d < r && d < bd) { bd = d; best = gn.id; }
-    }
-    return best;
-  }
-  // the machines along the links from a to b (shortest), cached per layout
-  function graphPath(a, b) {
-    G.paths = G.paths || {};
-    const key = a + '>' + b;
-    if (G.paths[key]) return G.paths[key];
-    const adj = {};
-    for (const e of G.graph.edges) { (adj[e.a] = adj[e.a] || []).push(e.b); (adj[e.b] = adj[e.b] || []).push(e.a); }
-    const prev = { [a]: null }, q = [a];
-    while (q.length && !(b in prev)) { const x = q.shift(); for (const y of adj[x] || []) if (!(y in prev)) { prev[y] = x; q.push(y); } }
-    if (!(b in prev)) return (G.paths[key] = null);
-    const ids = [];
-    for (let x = b; x !== null; x = prev[x]) ids.unshift(x);
-    return (G.paths[key] = ids);
-  }
+  WG.game.define('map', ['state', 'bus'], ({ state, bus }) => {
+    let graph = null, aspect = 0, paths = {};
 
-  game.map = { ARC_GAP, LIT, layoutFor, graphSvg, nodeEl, layer, ringR, stagePt, mapPt, nodeAt, graphPath };
+    // the map laid out for the stage's shape; again when the shape changes enough
+    function mount() {
+      const wrap = $('#graph-wrap');
+      if (!wrap) return;
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      if (graph && (!w || !h || w < h)) return; // portrait: the rotate overlay is up; keep the old layout
+      const a = w && h ? w / h : 1.8;
+      if (graph && Math.abs(a - aspect) / aspect < 0.08) { bus.emit('map:resized'); return; }
+      graph = layoutFor(state.sim.scn, w, h);
+      aspect = a;
+      paths = {};
+      wrap.innerHTML = graphSvg(state.sim, graph);
+      bus.emit('map:mounted');
+    }
+
+    /* ---------- geometry ---------- */
+    const nodeEl = (id) => document.querySelector(`#graph [data-node="${id}"]`);
+    const layer = (id) => document.querySelector('#graph #' + id); // fx, gest, orders, comm, bubbles, pops
+    const ringR = (gn) => WG.shapeOf(gn.icon).r + ARC_GAP; // a machine's compute ring
+    // a point of the map in the stage's pixels (k: pixels per map unit), and a client point on the map
+    function stagePt(x, y) {
+      const m = $('#graph').getScreenCTM(), s = $('.stage').getBoundingClientRect();
+      return { x: m.a * x + m.e - s.left, y: m.d * y + m.f - s.top, k: m.a };
+    }
+    function mapPt(cx, cy) {
+      const svg = $('#graph'), p = svg.createSVGPoint();
+      p.x = cx; p.y = cy;
+      return p.matrixTransform(svg.getScreenCTM().inverse());
+    }
+    // the machine under a client point: the nearest one within reach, at least a fingertip wide
+    function nodeAt(cx, cy) {
+      if (!graph || !$('#graph')) return null;
+      const p = mapPt(cx, cy), k = $('#graph').getScreenCTM().a;
+      let best = null, bd = Infinity;
+      for (const gn of graph.nodes) {
+        const r = Math.max(ringR(gn) + 8, 26 / k), d = Math.hypot(gn.x - p.x, gn.y - p.y);
+        if (d < r && d < bd) { bd = d; best = gn.id; }
+      }
+      return best;
+    }
+    // the machines along the links from a to b (shortest), cached per layout
+    function path(a, b) {
+      const key = a + '>' + b;
+      if (paths[key] !== undefined) return paths[key];
+      const adj = {};
+      for (const e of graph.edges) { (adj[e.a] = adj[e.a] || []).push(e.b); (adj[e.b] = adj[e.b] || []).push(e.a); }
+      const prev = { [a]: null }, q = [a];
+      while (q.length && !(b in prev)) { const x = q.shift(); for (const y of adj[x] || []) if (!(y in prev)) { prev[y] = x; q.push(y); } }
+      if (!(b in prev)) return (paths[key] = null);
+      const ids = [];
+      for (let x = b; x !== null; x = prev[x]) ids.unshift(x);
+      return (paths[key] = ids);
+    }
+
+    return {
+      get graph() { return graph; },
+      byId: (id) => (graph ? graph.byId[id] || null : null),
+      mount, nodeEl, layer, ringR, stagePt, mapPt, nodeAt, path, LIT, ARC_GAP,
+    };
+  });
 })();

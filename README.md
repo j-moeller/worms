@@ -25,23 +25,55 @@ For now, progress is kept in memory only: reloading the page starts from scratch
 
 ### Game screen
 
-The game screen keeps apart what is true, what the player does, and what moves:
+The game screen is a set of small **parts** that do not call each other's insides. A part names the parts it needs and gets only those (dependency injection); parts talk through one **bus**:
 
-| File | System | What it does |
-|---|---|---|
-| `state.js` | State | The running level (`WG.game.session`): the engine, the **view** (selected copy, defenders' panel, strand shown, the machine the player is inside, opening, dialogs), the attack **orders**, what the map still holds back (**pending**) and the gesture in progress. Queries every system asks (`game.q`: captured, known, cluster, what a cluster is doing, attackable, joinable). Nothing here draws or listens. |
-| `input.js` | User input | Pointer and key events on the map, turned into `down / move / up / cancel / activate`, each with the machine under it. |
-| `gesture.js` | User input state | One gesture at a time: `press → hold (charging) → held`, `swipe` (the machines passed, the one under the finger), `drift`. Its clock runs with the frame. It knows nothing of the game. |
-| `controls.js` | Controls | What a gesture means: which machines take a hold or a swipe, and which action each step calls. `WG.game.controls.hold` picks what a hold does: `'zoom'` (default) or `'fan'` (the skill fan). |
-| `actions.js` | Actions | Everything the player can make happen: select, open the panel, show a strand, go inside a machine and out, set compute, give an order, link copies, run a skill, lie low, Mutate. They change the state and start effects; they never draw. |
-| `orders.js` | Actions | Carries out the standing attack orders when a cluster is ready. |
-| `render.js` | Drawing | The state, drawn every frame: HUD, machines and links, orders, bubbles, the strip or the panel, the inside of a machine. |
-| `anim.js` | Animation state | What moves over time: press, the selected copy's ring and growth, the bounce, the hold's shake, the gesture's glow, and the zoom into a machine and back. |
-| `fx.js` | Effects | One-shot effects for what the engine decided (captures, radar, probes, pops). |
-| `map.js`, `traffic.js`, `fan.js` | | The map's layout and geometry, the packets on the links, the skill fan. |
-| `screen.js` | | Starts a level, wires the DOM to the systems, runs the frame, the opening, teaching cards, leaving. |
+- **Commands** (`bus.post(name, data)`): a wish to change the game ("select this copy", "go inside", "run this skill"). They wait in a queue and are carried out at two fixed points of the frame, in order. Each command has exactly one handler.
+- **Events** (`bus.emit(name, data)`, `bus.on(name, fn)`): something has happened ("a copy was selected", "the zoom started", "the engine captured a machine"). Any part may listen; whoever emits does not know who listens.
 
-Each frame: the engine ticks (unless the game waits), the gesture's clock, the view follows the engine, effects notice changes, the state is drawn, the animations step.
+`core.js` holds the container: `WG.game.define(name, needs, factory)` declares a part and `WG.game.compose(provided)` builds all parts for one level (it refuses cycles, unknown or doubled names) and takes them apart again with `dispose()`.
+
+| File | Part | Needs | What it does |
+|---|---|---|---|
+| `core.js` | | | The container, the bus, `WG.game.config` |
+| `state.js` | `state` | | The running level (`WG.game.session`): the engine, the **view** (selected copy, defenders' panel, strand shown, the machine the player is inside, opening, teaching card, open menu), the attack **orders**, what the map still holds back (**pending**) and the gesture in progress. Queries every part asks (`state.q`: captured, known, cluster, what a cluster is doing, attackable, joinable). Nothing here draws or listens. |
+| `skills.js` | `skills` | state, bus | The skills a copy has, grouped into classes, and running one (`skill:ran`) |
+| `map.js` | `map` | state, bus | Layout and geometry of the map, the SVG, paths between machines (`map:mounted`, `map:resized`) |
+| `input.js` | `input` | map | Pointer and key events on the map, turned into `down / move / up / cancel / activate`, each with the machine under it |
+| `gesture.js` | `gesture` | state, bus, rules | One gesture at a time: `press → hold (charging) → held`, `swipe` (the machines passed, the one under the finger), `drift`. Emits `gesture:*`; knows nothing of what they mean |
+| `rules.js` | `rules` | state, bus, config, skills | Which machine takes a hold or a swipe, how long a hold takes, when the map takes no gestures |
+| `controls.js` | `controls` | state, bus, config, gesture, skills | What a gesture means: listens to `gesture:*` and posts commands. `WG.game.config.hold` picks what a hold does: `'zoom'` (default) or `'fan'` (the skill fan) |
+| `actions.js` | `actions` | state, bus, skills | Handles the commands that change the view or the engine; emits what happened. Never draws, animates or buzzes |
+| `orders.js` | `orders` | state, bus, skills | The standing attack orders: the `order` command, carried out when a cluster is ready |
+| `watch.js` | `watch` | state, bus | Compares the engine with the last frame and emits `engine:changed` (captured, discovered, marks) |
+| `fx.js` | `fx` | state, bus, map | One-shot effects for what happened (captures, radar, probes, pops) |
+| `traffic.js` | `traffic` | state, bus, map | The packets on the links |
+| `anim.js` | `anim` | state, bus, map | What moves over time: press, the selected copy's ring and growth, the bounce, the hold's shake and glow, the zoom into a machine and back |
+| `render.js` | `render` | state, bus, map, traffic | The state, drawn every frame: HUD, machines and links, orders, bubbles, the strip or the panel, the inside of a machine |
+| `fan.js` | `fan` | state, bus, map, skills | The skill fan (view only): opens on `fan:open`, reports what is under the finger with `fan:aim` |
+| `tree.js` | `tree` | state, bus, ui | The Mutate overlay |
+| `dialogs.js` | `dialogs` | state, bus, ui | Teaching cards and the leave dialog |
+| `opening.js` | `opening` | state, bus, map, charge | The INFECT opening, then posts `begin` |
+| `haptics.js` | `haptics` | bus, buzz | Vibration, from events only |
+| `loop.js` | `loop` | state, bus, gesture, traffic, orders, watch, dialogs, render, anim | The frame |
+| `screen.js` | | | The composition root: builds the parts for a level, wires the buttons (each only posts a command), starts the loop and the opening, shows the debrief at `level:over` |
+
+**One writer per piece of state.** Every part may read the state; each piece has one part that writes it:
+
+| State | Written by |
+|---|---|
+| `view` | `actions` (`view.teach`: `dialogs`) |
+| `orders` | `orders` |
+| `pending` | `fx` |
+| `input` | `gesture` (`input.intent`: `controls`) |
+| `sim` | the engine, through commands |
+
+**Commands:** `select`, `poke`, `closePanels`, `openDefense`, `toggleStrand`, `enter`, `exit`, `setCompute`, `link`, `run`, `lieLow`, `mutate`, `learn`, `askLeave`, `leave`, `closeMenu`, `begin` (actions); `order` (orders).
+
+**Events:** `gesture:tap / holdStart / holdCancel / hold / heldMove / heldEnd / heldCancel / swipeStart / swipeEnter / swipeLeave / swipeEnd / swipeCancel`; `swipe:target`, `swipe:picked`, `fan:open`, `fan:close` (controls); `fan:opened`, `fan:aim` (fan); `selected`, `poked`, `entered`, `exited`, `linked`, `lowered`, `mutate:opened`, `menu:closed`, `leave:asked`, `begun` (actions); `order:given`, `order:stopped`; `skill:ran`; `select:landed`, `bounce:landed`, `zoom:start`, `zoom:end` (anim); `engine:changed` (watch); `map:mounted`, `map:resized`; `opening:aim`, `opening:dropped`, `opening:landed`; `panel:touch`; `level:over` (loop).
+
+**Each frame** (`loop.js`): carry out the queued commands; the engine ticks (unless the game waits, the map is zooming or the tab is hidden), with the packets and the orders; the gesture's clock; `watch` emits what the engine changed; teaching cards; carry out the commands posted meanwhile; draw; step the animations. When the level is over: `level:over`.
+
+In the browser console: `WG.game.session` is the running level's state, `WG.game.current` all its parts (`WG.game.current.parts` lists what each needs, `WG.game.current.bus.trace` the last commands and events), and `WG.game.post('select', { id: 'pc-01' })` posts a command.
 
 Headless example:
 
@@ -95,7 +127,7 @@ console.log(sim.compute.earned, sim.goalReached, sim.lessons());
 - **Controls** (made for touch; a mouse works the same way):
   - **Tap** a machine the worm runs on: it sinks under the finger; then its compute ring builds itself in about a quarter of a second (the three segments sweep round from the top) while the machine grows with it, and when the ring closes the machine squashes and a red wave goes out. Tapping it again replays it. Letting go plays it backwards: the ring unwinds to the top, last segment first, while the machine shrinks back (when another machine is picked, both happen at once). A slim **strip** takes the place of the defenders' bar at the bottom: icon, name and type with the cluster (*copies · capacity · strand*), this machine's **compute power** (bar: share of its capacity in use) with the cluster's selector (Low / Medium / High), and its **suspicion**. Worm mode: the selector is locked at High, because a classic worm cannot throttle itself. Any other machine shows nothing: it plays the same grow and squash, then settles back. A tap elsewhere (or Escape) closes the strip; it never opens on its own.
   - **Hold** a copy (both modes): it glows red and starts to tremble, more the longer it is held. After about three quarters of a second the map **zooms into it**: the copy glides to the middle and grows, everything else fades, and the inside of the machine opens from within its ring until it fills the screen. For now the inside is a blank screen with a back button (Escape works too); going back plays the zoom in reverse. The game waits while the player is inside. Letting go before the zoom is a tap.
-  - The **skill fan** is still there behind a switch, for testing: `WG.game.controls.hold = 'fan'` in the browser console makes a hold open it again (AI-Worm). Hold on for about half a second: the rest of the map darkens and the skill classes fan out above the copy (below or beside it when there is no room): **Stealth** and **Recon**, and **Attack** once the worm has an attack that needs no target (*Spread on its own*, *Steal passwords*, *Exploit firewall*). A class is purple while its cluster can run one of its skills now. Swipe onto a class: its skills fan out beyond it (dashed when not possible here and now). The skill under the finger is named at the top of the map: what it does here, or why it cannot, with its cost and the estimated recharge. Let go on a skill to run it; let go anywhere else and nothing happens. *Mutate* opens the skill tree. Machines that lie low wear a moon badge. With the zoom (the default) skills other than the attack orders cannot be run from the map.
+  - The **skill fan** is still there behind a switch, for testing: `WG.game.config.hold = 'fan'` in the browser console makes a hold open it again (AI-Worm). Hold on for about half a second: the rest of the map darkens and the skill classes fan out above the copy (below or beside it when there is no room): **Stealth** and **Recon**, and **Attack** once the worm has an attack that needs no target (*Spread on its own*, *Steal passwords*, *Exploit firewall*). A class is purple while its cluster can run one of its skills now. Swipe onto a class: its skills fan out beyond it (dashed when not possible here and now). The skill under the finger is named at the top of the map: what it does here, or why it cannot, with its cost and the estimated recharge. Let go on a skill to run it; let go anywhere else and nothing happens. *Mutate* opens the skill tree. Machines that lie low wear a moon badge. With the zoom (the default) skills other than the attack orders cannot be run from the map.
   - **Swipe** from a copy towards a machine its cluster can reach: a red glow follows the finger and snaps onto the machine. Let go there and the cluster attacks it from then on (see *Attacks are orders* above). A dotted red line with a turning ring marks the order, grey while the cluster can do nothing about it. One order per copy; the same swipe again stops it.
   - **Swipe** from a copy onto another copy: from then on only copies count (the other machines fade) and every copy the finger passes is picked, with a red line from the first one. Let go and they all relay to the first copy, which becomes a message board (its cluster recharges the board's cost): one cluster.
   - **Hold and drag INFECT** at a level's start: see *Level start* above.

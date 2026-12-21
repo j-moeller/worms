@@ -5,14 +5,17 @@
  *                                                                   within reach after that)
  * and a direct activation (Enter or Space on a machine or a prompt bubble, a click on a bubble) becomes
  *   { type: 'activate', node }.
- * All of it goes to one sink, the gesture machine. The browser's own long-press menu stays out of the way. */
+ * All of it goes to one sink (the gesture machine, as screen.js wires it). The browser's own long-press menu
+ * stays out of the way. */
 (function () {
   'use strict';
-  const WG = window.WG, game = WG.game;
+  const WG = window.WG;
 
-  function attach(wrap, sink) {
+  WG.game.define('input', ['map'], ({ map }) => ({ attach: (wrap, sink) => attach(map, wrap, sink) }));
+
+  function attach(map, wrap, sink) {
     let pid = null;
-    const at = (type, e) => ({ type, pid: e.pointerId, x: e.clientX, y: e.clientY, node: game.map.nodeAt(e.clientX, e.clientY) });
+    const at = (type, e) => ({ type, pid: e.pointerId, x: e.clientX, y: e.clientY, node: map.nodeAt(e.clientX, e.clientY) });
     const down = (e) => {
       if (pid !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const g = e.target.closest('[data-node]');
@@ -57,6 +60,4 @@
       wrap.removeEventListener('contextmenu', menu);
     };
   }
-
-  game.input = { attach };
 })();

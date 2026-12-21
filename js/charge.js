@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const WG = window.WG;
-  const { reduceMotion, buzz, swallowClick } = WG.kit;
+  const { reduceMotion, buzz, swallowClick, pulse } = WG.kit;
 
   /* ---------- INFECT: hold to fill the button; full, it turns into the glow on the finger ----------
    * Dropped on the target, the glow stays there until the caller lets it sink in or fade; dropped
@@ -19,7 +19,7 @@
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
       let phase = 'button', fill = 0, held = false, pid = null, kbd = false, raf = 0, last = 0, endT = 0, endMs = 0, ended = null;
       let fx = 0, fy = 0; // the finger, client px
-      const o = { x: 0, y: 0, r: 0, a: 0, snap: false };
+      const o = { x: 0, y: 0, r: 0, a: 0, snap: false, pt: 0, pa: 0 }; // pt, pa: the beat's time and strength
       let glowEl = null, coreEl = null;
       const mid = () => { const r = btn.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
       const drop = () => { if (glowEl) { glowEl.remove(); coreEl.remove(); glowEl = coreEl = null; } };
@@ -42,7 +42,7 @@
         held = false;
         btn.classList.add('gone');
         const c = mid();
-        Object.assign(o, { x: c.x, y: c.y, r: 10, a: 0, snap: false });
+        Object.assign(o, { x: c.x, y: c.y, r: 10, a: 0, snap: false, pt: 0, pa: 0 });
         if (!kbd && reduceMotion) Object.assign(o, { x: fx, y: fy });
         buzz(12);
         if (onGlow) onGlow();
@@ -89,6 +89,9 @@
           else o.a = o.a0 * (1 - endT);
           if (endT >= 1) { stop(); ended.res(); return; }
         }
+        // on the finger (or on its way by itself) the glow beats; on the machine, going back or sinking it holds still
+        o.pt += dt;
+        o.pa += (((phase === 'drag' || phase === 'auto') && !o.snap ? 1 : 0) - o.pa) * k(120);
         if (phase !== 'button') draw();
         raf = requestAnimationFrame(tick);
       }
@@ -99,9 +102,10 @@
           box.append(glowEl, coreEl);
         }
         const b = box.getBoundingClientRect(), x = (o.x - b.left).toFixed(1), y = (o.y - b.top).toFixed(1);
-        glowEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${(Math.max(0, o.r) / 50).toFixed(3)})`;
-        glowEl.style.opacity = o.a.toFixed(2);
-        coreEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        const beat = pulse(o.pt, o.pa);
+        glowEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${((Math.max(0, o.r) / 50) * beat.orb).toFixed(3)})`;
+        glowEl.style.opacity = (o.a * beat.a).toFixed(2);
+        coreEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${beat.core.toFixed(3)})`;
         coreEl.style.opacity = (o.snap || phase === 'sink' ? 0 : o.a).toFixed(2);
       }
       // the finger

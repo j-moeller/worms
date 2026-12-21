@@ -41,15 +41,21 @@
   const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
   const easeBack = (t) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  // The beat of the glow on the finger (a swipe's orb, the INFECT glow): ms since it began, amp 0..1 (it eases
-  // in and out). Gives what to multiply the glow's radius, its dot's radius and its opacity by. Still with
-  // reduced motion.
-  const PULSE_MS = 1000;
+  // The glow on the finger (a swipe's orb, the INFECT glow) beats like a heart: two beats a cycle, lub-dub, each
+  // a fast rise and a slow release, then a rest. ms: since it began (it begins at rest), amp 0..1 (it eases in
+  // and out). Gives what to multiply the glow's radius, its dot's radius and its opacity by. Still with reduced
+  // motion.
+  const HEART = { cycle: 1000, lead: 120, second: 300, rise: 60, release: 220, dub: 0.8 };
+  const beat = (t) => (t < 0 ? 0 : t < HEART.rise ? 1 - (1 - t / HEART.rise) ** 2 : Math.exp(-(t - HEART.rise) / HEART.release));
+  const heart = (ms) => {
+    const C = HEART.cycle, t = (((ms - HEART.lead) % C) + C) % C;
+    return Math.max(beat(t), HEART.dub * beat(t - HEART.second), HEART.dub * beat(t + C - HEART.second)); // the last term: the dub's tail across the cycle
+  };
   const STILL = Object.freeze({ orb: 1, core: 1, a: 1 });
   const pulse = (ms, amp = 1) => {
     if (reduceMotion || amp <= 0) return STILL;
-    const b = 0.5 - 0.5 * Math.cos((2 * Math.PI * ms) / PULSE_MS); // 0 → 1 → 0
-    return { orb: 1 + 0.16 * b * amp, core: 1 + 0.6 * b * amp, a: 1 - 0.18 * amp * (1 - b) }; // swells and brightens
+    const b = heart(ms) * amp;
+    return { orb: 1 + 0.38 * b, core: 1 + 1.3 * b, a: 1 - 0.3 * amp + 0.3 * b }; // swells and brightens
   };
   function tween(ms, fn, ease = easeOut) {
     return new Promise((res) => {
